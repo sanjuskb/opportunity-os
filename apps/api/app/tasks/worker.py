@@ -152,7 +152,10 @@ async def on_startup(ctx: dict[str, Any]) -> None:
     db = DatabaseManager(settings)
     ctx["db"] = db
     ctx["session_factory"] = db.session_factory
-    ctx["embedding_adapter"] = CanonicalEmbeddingAdapter(cpu_threads=settings.TORCH_NUM_THREADS)
+    ctx["embedding_adapter"] = CanonicalEmbeddingAdapter(
+        cpu_threads=settings.TORCH_NUM_THREADS,
+        allow_subprocess_bridge=(not settings.is_production),
+    )
     if hasattr(db, "engine"):
         deps = await check_worker_dependencies(db, ctx.get("redis"))
         if not deps["database"] or not deps["redis"]:
@@ -200,6 +203,7 @@ def _default_worker_functions() -> list[Any]:
     from app.tasks.jobs import (
         aggregate_analytics_metrics,
         process_uploaded_resume,
+        refresh_live_opportunities_and_monitors,
         run_olostep_research_job,
         sync_crustdata_company,
     )
@@ -212,6 +216,7 @@ def _default_worker_functions() -> list[Any]:
         run_olostep_research_job,
         sync_crustdata_company,
         aggregate_analytics_metrics,
+        refresh_live_opportunities_and_monitors,
     ]
 
 
@@ -220,13 +225,17 @@ def _default_cron_jobs() -> list[Any]:
         from arq.cron import cron
 
         from app.tasks.embeddings import backfill_missing_embeddings, check_opportunity_deadlines
-        from app.tasks.jobs import aggregate_analytics_metrics
+        from app.tasks.jobs import (
+            aggregate_analytics_metrics,
+            refresh_live_opportunities_and_monitors,
+        )
     except ImportError:
         return []
 
     return [
         cron(backfill_missing_embeddings, minute={0, 15, 30, 45}),
         cron(check_opportunity_deadlines, minute=5),
+        cron(refresh_live_opportunities_and_monitors, minute=10),
         cron(aggregate_analytics_metrics, minute=35),
     ]
 

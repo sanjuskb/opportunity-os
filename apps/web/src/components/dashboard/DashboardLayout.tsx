@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Compass,
   FileText,
@@ -25,6 +25,7 @@ import {
   Network,
   Building2,
   School,
+  FlaskConical,
 } from 'lucide-react';
 import { APP_CONFIG } from '@opportunity-os/shared-config';
 import { useMockStore, UserRole } from '../../lib/mock-data/mockStore';
@@ -45,6 +46,7 @@ interface DashboardLayoutProps {
 
 export function DashboardLayout({ children }: DashboardLayoutProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const { user, signOut } = useAuth();
   const { userRole, setUserRole, setIsVoiceAssistantOpen, activeLanguage, setActiveLanguage } =
     useMockStore();
@@ -73,10 +75,30 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   const displayCollege = studentProfile?.collegeName || user?.email || 'NexteRaS Workspace';
 
   const handleRoleChange = (role: UserRole) => {
-    setUserRole(role);
-    if (user) {
-      void updateProfile.mutateAsync({ userRole: role }).catch(() => undefined);
+    if (role === 'student') {
+      setUserRole('student');
+      if (user) {
+        void updateProfile.mutateAsync({ userRole: 'student' }).catch(() => undefined);
+      }
+      return;
     }
+    const isVerifiedCompany =
+      role === 'company' &&
+      userProfile?.roleVerificationStatus === 'verified' &&
+      Boolean(userProfile?.verifiedOrganizationId);
+    const isVerifiedUniversity =
+      role === 'university' &&
+      userProfile?.roleVerificationStatus === 'verified' &&
+      Boolean(userProfile?.verifiedUniversityName);
+
+    if (isVerifiedCompany || isVerifiedUniversity) {
+      setUserRole(role);
+      if (user) {
+        void updateProfile.mutateAsync({ userRole: role }).catch(() => undefined);
+      }
+      return;
+    }
+    router.push('/role-selection');
   };
 
   const handleLangChange = (code: string) => {
@@ -97,7 +119,8 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
   const studentNavItems = [
     { label: 'Overview', href: '/overview', icon: Compass },
-    { label: 'Opportunities', href: '/opportunities', icon: Search, badge: 'Live' },
+    { label: 'Opportunities', href: '/opportunities', icon: Search, badge: 'Env A' },
+    { label: 'Sandbox Partners', href: '/sandbox/companies', icon: FlaskConical, badge: 'Env B' },
     { label: 'Career Passport', href: '/career-passport', icon: Award, badge: 'Verified' },
     { label: 'ATS Resume Studio', href: '/resume', icon: FileText },
     { label: 'Applications', href: '/applications', icon: Briefcase },

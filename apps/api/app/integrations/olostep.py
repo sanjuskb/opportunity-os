@@ -135,7 +135,15 @@ class OlostepClient:
         self._settings = app_settings or settings
         self._transport = transport
         self._cache: dict[str, tuple[float, dict[str, Any]]] = {}
-        self.usage_stats: dict[str, int] = {"requests": 0, "cache_hits": 0, "errors": 0}
+        self.usage_stats: dict[str, int] = {
+            "requests": 0,
+            "cache_hits": 0,
+            "errors": 0,
+            "credits_consumed": 0,
+            "total_latency_ms": 0,
+        }
+        self.last_status_code: int | None = None
+        self.last_error_message: str | None = None
 
     @property
     def is_configured(self) -> bool:
@@ -188,23 +196,31 @@ class OlostepClient:
         }
 
         last_exc: Exception | None = None
+        started = time.monotonic()
+        self.last_error_message = None
         async with httpx.AsyncClient(timeout=30.0, transport=self._transport) as client:
             for attempt in range(max_retries + 1):
                 try:
                     self.usage_stats["requests"] += 1
                     resp = await client.request(method, url, headers=headers, json=payload)
+                    self.last_status_code = resp.status_code
                     if resp.status_code in {429, 500, 502, 503, 504} and attempt < max_retries:
                         await asyncio.sleep(0.5 * (2**attempt))
                         continue
                     if resp.status_code >= 400:
                         self.usage_stats["errors"] += 1
+                        self.last_error_message = f"HTTP {resp.status_code}"
                         raise OlostepError(
                             f"Olostep API returned HTTP {resp.status_code}",
                             status_code=resp.status_code,
                             retryable=resp.status_code in {429, 500, 502, 503, 504},
                         )
+                    self.usage_stats["total_latency_ms"] += int((time.monotonic() - started) * 1000)
                     data = resp.json()
                     parsed: dict[str, Any] = data if isinstance(data, dict) else {"data": data}
+                    credits_used = parsed.get("credits_consumed")
+                    if isinstance(credits_used, int):
+                        self.usage_stats["credits_consumed"] += credits_used
                     if key:
                         self._cache[key] = (time.monotonic() + cache_ttl_seconds, parsed)
                     return parsed, False
@@ -214,6 +230,7 @@ class OlostepClient:
                         await asyncio.sleep(0.5 * (2**attempt))
                         continue
                     self.usage_stats["errors"] += 1
+                    self.last_error_message = type(exc).__name__
                     raise OlostepError(
                         f"Olostep transport error: {type(exc).__name__}",
                         status_code=502,
@@ -347,3 +364,52 @@ class OlostepClient:
             "POST", "/monitors", payload={"url": safe_url, "frequency": frequency}
         )
         return data
+
+    async def get_batch_status(self, batch_id: str) -> dict[str, Any]:
+        data, _ = await self._request("GET", f"/batches/{batch_id.strip()}", cache_ttl_seconds=0)
+        return data
+
+    async def get_crawl_status(self, crawl_id: str) -> dict[str, Any]:
+        data, _ = await self._request("GET", f"/crawls/{crawl_id.strip()}", cache_ttl_seconds=0)
+        return data
+
+    async def verify_public_url_liveness(self, url: str) -> tuple[str, int | None, str | None]:
+        """Verify live accessibility of an external opportunity URL without bypassing anti-bot gates."""
+        try:
+            safe_url = validate_public_http_url(url)
+        except ValueError as exc:
+            return "unable_to_verify", None, str(exc)
+
+        try:
+            async with httpx.AsyncClient(
+                timeout=12.0,
+                follow_redirects=True,
+                transport=self._transport,
+                headers={"User-Agent": "NexteRaS-OpportunityVerifier/1.0"},
+            ) as client:
+                resp = await client.head(safe_url)
+                if resp.status_code == 405:
+                    resp = await client.get(safe_url)
+                code = resp.status_code
+                if 200 <= code < 400:
+                    body_low = (
+                        (resp.text or "")[:1500].lower() if resp.request.method == "GET" else ""
+                    )
+                    if any(
+                        tok in body_low
+                        for tok in (
+                            "job is no longer available",
+                            "position has been filled",
+                            "expired",
+                            "404 not found",
+                        )
+                    ):
+                        return "potentially_expired", code, "Page text indicates closure."
+                    return "accessible_verified", code, None
+                if code in (404, 410):
+                    return "expired_or_removed", code, f"HTTP {code}"
+                if code in (403, 429):
+                    return "unable_to_verify", code, f"Access gated (HTTP {code})"
+                return "potentially_expired", code, f"HTTP {code}"
+        except httpx.HTTPError as exc:
+            return "unable_to_verify", None, type(exc).__name__

@@ -36,7 +36,7 @@ def _start_sandbox_portal_server() -> tuple[HTTPServer, str]:
             return
 
         def do_GET(self) -> None:  # noqa: N802
-            if self.path.startswith("/captcha-portal"):
+            if self.path.startswith("/sandbox/captcha-portal"):
                 html = (
                     "<html><body><h1>Security Gate</h1>"
                     "<p>Please verify you are human before continuing.</p>"
@@ -44,12 +44,12 @@ def _start_sandbox_portal_server() -> tuple[HTTPServer, str]:
                     "<form><input name='full_name' /><button type='submit'>Apply</button></form>"
                     "</body></html>"
                 )
-            elif self.path.startswith("/submitted"):
+            elif self.path.startswith("/sandbox/submitted"):
                 html = "<html><body><h1>Application Confirmed</h1></body></html>"
             else:
                 html = (
                     "<html><body><h1>Intern Portal</h1>"
-                    "<form action='/submitted' method='get'>"
+                    "<form action='/sandbox/submitted' method='get'>"
                     "<input name='full_name' /><input name='email' type='email' />"
                     "<input name='college' /><input name='cgpa' />"
                     "<textarea name='summary'></textarea>"
@@ -139,8 +139,31 @@ async def test_playwright_sandbox_prepare_halt_captcha_and_approved_submit_live(
                     location="Bangalore",
                     description="Playwright sandbox test role.",
                     type="internship",
-                    source_url=f"{base_url}/apply",
-                    source_provider="direct_portal",
+                    source_url=f"{base_url}/sandbox/apply",
+                    source_provider="simulation_sandbox",
+                    opportunity_environment="simulation",
+                    is_simulated=True,
+                    source_type="simulation_sandbox",
+                    application_execution_mode="sandbox_autonomous",
+                    is_active=True,
+                )
+            )
+            real_opp_id = uuid4()
+            real_app_id = uuid4()
+            session.add(
+                Opportunity(
+                    id=real_opp_id,
+                    title="External Real Corp Intern",
+                    organization="External Real Corp",
+                    location="Bengaluru",
+                    description="External real employer opportunity.",
+                    type="internship",
+                    source_url="https://careers.example.com/jobs/123",
+                    source_provider="olostep",
+                    opportunity_environment="real",
+                    is_simulated=False,
+                    source_type="external_web",
+                    application_execution_mode="external_manual",
                     is_active=True,
                 )
             )
@@ -153,7 +176,25 @@ async def test_playwright_sandbox_prepare_halt_captcha_and_approved_submit_live(
                     status="drafting",
                 )
             )
+            session.add(
+                Application(
+                    id=real_app_id,
+                    user_id=user_id,
+                    opportunity_id=real_opp_id,
+                    status="drafting",
+                )
+            )
             await session.commit()
+
+        # 0. Autonomous Playwright MUST fail 403 on real-world Environment A opportunities
+        async with db.session_factory() as session:
+            with pytest.raises(ProblemDetailError) as exc_real:
+                await prepare_application_automation(
+                    session,
+                    user_id=user_id,
+                    application_id=real_app_id,
+                )
+            assert exc_real.value.status_code == 403
 
         # 1. Prepare automation: fills form, captures screenshot, STOPS at awaiting_approval
         async with db.session_factory() as session:
@@ -161,7 +202,7 @@ async def test_playwright_sandbox_prepare_halt_captcha_and_approved_submit_live(
                 session,
                 user_id=user_id,
                 application_id=app_id,
-                portal_url=f"{base_url}/apply",
+                portal_url=f"{base_url}/sandbox/apply",
             )
             assert prep.status == "awaiting_approval"
             assert prep.approval_request_id is not None
@@ -201,7 +242,7 @@ async def test_playwright_sandbox_prepare_halt_captcha_and_approved_submit_live(
                 session,
                 user_id=user_id,
                 application_id=app_id,
-                portal_url=f"{base_url}/captcha-portal",
+                portal_url=f"{base_url}/sandbox/captcha-portal",
             )
             assert halted.status == "requires_manual_completion"
             assert halted.approval_request_id is None
@@ -212,9 +253,10 @@ async def test_playwright_sandbox_prepare_halt_captcha_and_approved_submit_live(
         assert agg["total_users"] >= 1
     finally:
         async with db.session_factory() as session:
-            opp_obj = await session.get(Opportunity, opp_id)
-            if opp_obj is not None:
-                await session.delete(opp_obj)
+            for cleanup_id in (opp_id, real_opp_id):
+                opp_obj = await session.get(Opportunity, cleanup_id)
+                if opp_obj is not None:
+                    await session.delete(opp_obj)
             await session.execute(
                 text("DELETE FROM auth.users WHERE id = CAST(:uid AS uuid)"),
                 {"uid": str(user_id)},

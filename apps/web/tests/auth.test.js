@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { sanitizeNextPath } from '../src/lib/auth/redirect.ts';
 import { isProtectedPath, shouldFailClosedWithoutConfig } from '../src/lib/auth/route-guard.ts';
 import { getSupabasePublicConfig } from '../src/lib/supabase/env.ts';
+import { OAUTH_PROVIDERS, extractOAuthProfileFields, formatAuthDeliveryError } from '../src/lib/auth/oauth.ts';
+import * as oauthHelpers from '../src/lib/auth/oauth.ts';
 
 test('getSupabasePublicConfig prefers NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', () => {
   const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -173,4 +175,29 @@ test('Google OAuth initiation, 6-digit Email OTP, session refresh, and logout co
 
   await mockSupabase.auth.signOut();
   assert.equal(token, '');
+});
+
+test('GitHub and LinkedIn OIDC providers, metadata extraction, and SMTP fallback helper', async () => {
+  assert.deepEqual(
+    OAUTH_PROVIDERS.map((p) => p.id),
+    ['google', 'github', 'linkedin_oidc']
+  );
+
+  assert.deepEqual(
+    extractOAuthProfileFields({ user_name: 'sanju-dev', avatar_url: 'https://avatars.githubusercontent.com/u/1' }),
+    { fullName: 'sanju-dev', avatarUrl: 'https://avatars.githubusercontent.com/u/1' }
+  );
+
+  assert.deepEqual(
+    extractOAuthProfileFields({ given_name: 'Sanju', family_name: 'Kumar', picture: 'https://media.licdn.com/pic.jpg' }),
+    { fullName: 'Sanju Kumar', avatarUrl: 'https://media.licdn.com/pic.jpg' }
+  );
+
+  assert.equal(
+    formatAuthDeliveryError('Error sending confirmation email').includes('Supabase SMTP'),
+    true
+  );
+  assert.equal(formatAuthDeliveryError('Invalid login credentials'), 'Invalid login credentials');
+  assert.equal('shouldTriggerDevEmailFallback' in oauthHelpers, false);
+  assert.equal('requestDevEmailFallbackViaApi' in oauthHelpers, false);
 });

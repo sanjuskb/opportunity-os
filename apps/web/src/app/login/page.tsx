@@ -7,6 +7,8 @@ import { ArrowRight, ShieldCheck, Mail, KeyRound } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { getSupabasePublicConfig } from '@/lib/supabase/env';
 import { sanitizeNextPath } from '@/lib/auth/redirect';
+import { formatAuthDeliveryError } from '@/lib/auth/oauth';
+import { OAuthButtons } from '@/components/auth/OAuthButtons';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 
@@ -15,16 +17,18 @@ const RESEND_COOLDOWN_SECONDS = 60;
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = sanitizeNextPath(searchParams.get('next'), '/opportunities');
+  const nextPath = sanitizeNextPath(searchParams.get('next'), '/overview');
   const urlError = searchParams.get('error');
   const isConfigured = Boolean(getSupabasePublicConfig());
 
+  const [authMethod, setAuthMethod] = useState<'password' | 'otp'>('password');
   const [step, setStep] = useState<'email' | 'otp'>('email');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [otp, setOtp] = useState('');
   const [cooldown, setCooldown] = useState(0);
-  const [loadingGoogle, setLoadingGoogle] = useState(false);
   const [loadingOtp, setLoadingOtp] = useState(false);
+  const [needsConfirmEmail, setNeedsConfirmEmail] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(
     urlError ? 'Authentication could not be completed. Please try again.' : null
   );
@@ -38,29 +42,40 @@ function LoginContent() {
     return () => window.clearInterval(timer);
   }, [cooldown]);
 
-  async function handleGoogleLogin() {
-    if (!isConfigured) {
-      setErrorMessage('Supabase public environment variables are not configured.');
+  // Automatically complete sign-in if the user verifies via Magic Link in another tab.
+  useEffect(() => {
+    if (!isConfigured) return;
+    const supabase = createClient();
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && session) {
+        router.push(nextPath);
+        router.refresh();
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, [isConfigured, nextPath, router]);
+
+  async function dispatchEmailOtp(trimmedEmail: string) {
+    const supabase = createClient();
+    const emailRedirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`;
+    const { error } = await supabase.auth.signInWithOtp({
+      email: trimmedEmail,
+      options: {
+        shouldCreateUser: true,
+        emailRedirectTo,
+      },
+    });
+    if (!error) {
+      setStep('otp');
+      setCooldown(RESEND_COOLDOWN_SECONDS);
+      setStatusMessage(
+        `Sign-in email sent to ${trimmedEmail}. Click the sign-in link in your inbox, or enter a 6-digit OTP code if included in your email.`
+      );
       return;
     }
-    setErrorMessage(null);
-    setStatusMessage(null);
-    setLoadingGoogle(true);
-    try {
-      const supabase = createClient();
-      const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`;
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: { redirectTo },
-      });
-      if (error) {
-        setErrorMessage(error.message);
-        setLoadingGoogle(false);
-      }
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Google sign-in failed.');
-      setLoadingGoogle(false);
-    }
+    setErrorMessage(formatAuthDeliveryError(error.message));
   }
 
   async function handleSendOtp(e: React.FormEvent) {
@@ -77,22 +92,35 @@ function LoginContent() {
 
     setErrorMessage(null);
     setStatusMessage(null);
+    setNeedsConfirmEmail(false);
     setLoadingOtp(true);
     try {
       const supabase = createClient();
-      const { error } = await supabase.auth.signInWithOtp({
-        email: trimmedEmail,
-        options: { shouldCreateUser: true },
-      });
-      if (error) {
-        setErrorMessage(error.message);
+      if (authMethod === 'password') {
+        if (!password) {
+          setErrorMessage('Please enter your password.');
+          return;
+        }
+        const { error } = await supabase.auth.signInWithPassword({
+          email: trimmedEmail,
+          password,
+        });
+        if (error) {
+          if (error.message.toLowerCase().includes('email not confirmed')) {
+            setNeedsConfirmEmail(true);
+          }
+          setErrorMessage(error.message);
+          return;
+        }
+        setStatusMessage('Signed in successfully. Redirecting...');
+        router.push(nextPath);
+        router.refresh();
         return;
       }
-      setStep('otp');
-      setCooldown(RESEND_COOLDOWN_SECONDS);
-      setStatusMessage(`A 6-digit verification code has been sent to ${trimmedEmail}.`);
+
+      await dispatchEmailOtp(trimmedEmail);
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to send verification code.');
+      setErrorMessage(err instanceof Error ? formatAuthDeliveryError(err.message) : 'Failed to sign in.');
     } finally {
       setLoadingOtp(false);
     }
@@ -114,17 +142,17 @@ function LoginContent() {
       const { error } = await supabase.auth.verifyOtp({
         email: email.trim(),
         token: cleanedOtp,
-        type: 'email',
+        type: needsConfirmEmail ? 'signup' : 'email',
       });
       if (error) {
-        setErrorMessage(error.message);
+        setErrorMessage(formatAuthDeliveryError(error.message));
         return;
       }
       setStatusMessage('Signed in successfully. Redirecting...');
       router.push(nextPath);
       router.refresh();
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Verification failed.');
+      setErrorMessage(err instanceof Error ? formatAuthDeliveryError(err.message) : 'Verification failed.');
     } finally {
       setLoadingOtp(false);
     }
@@ -136,19 +164,9 @@ function LoginContent() {
     setStatusMessage(null);
     setLoadingOtp(true);
     try {
-      const supabase = createClient();
-      const { error } = await supabase.auth.signInWithOtp({
-        email: email.trim(),
-        options: { shouldCreateUser: true },
-      });
-      if (error) {
-        setErrorMessage(error.message);
-        return;
-      }
-      setCooldown(RESEND_COOLDOWN_SECONDS);
-      setStatusMessage(`A new 6-digit verification code was sent to ${email.trim()}.`);
+      await dispatchEmailOtp(email.trim());
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Failed to resend code.');
+      setErrorMessage(err instanceof Error ? formatAuthDeliveryError(err.message) : 'Failed to resend code.');
     } finally {
       setLoadingOtp(false);
     }
@@ -171,7 +189,7 @@ function LoginContent() {
           </Link>
           <h1 className="text-xl font-bold tracking-tight text-white">Sign In to Your Workspace</h1>
           <p className="text-xs text-slate-400">
-            Continue with Google or verify with a 6-digit Supabase Email OTP code.
+            Continue with Google, GitHub, LinkedIn, password, email verification link, or Supabase OTP.
           </p>
         </div>
 
@@ -187,9 +205,24 @@ function LoginContent() {
           {errorMessage && (
             <div
               role="alert"
-              className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-300"
+              className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-300 space-y-2"
             >
-              {errorMessage}
+              <div>{errorMessage}</div>
+              {needsConfirmEmail && email.trim() && (
+                <button
+                  type="button"
+                  disabled={loadingOtp}
+                  onClick={() => {
+                    setAuthMethod('otp');
+                    setErrorMessage(null);
+                    setLoadingOtp(true);
+                    void dispatchEmailOtp(email.trim()).finally(() => setLoadingOtp(false));
+                  }}
+                  className="inline-flex items-center rounded bg-rose-500/20 border border-rose-400/40 px-2.5 py-1 text-[11px] font-semibold text-rose-100 hover:bg-rose-500/30"
+                >
+                  Send Verification Link / Code Instead
+                </button>
+              )}
             </div>
           )}
 
@@ -199,14 +232,16 @@ function LoginContent() {
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={handleGoogleLogin}
-            disabled={loadingGoogle || loadingOtp || !isConfigured}
-            className="w-full flex items-center justify-center gap-3 rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 hover:bg-slate-100 disabled:opacity-50 transition"
-          >
-            <span>{loadingGoogle ? 'Redirecting to Google...' : 'Continue with Google'}</span>
-          </button>
+          <OAuthButtons
+            nextPath={nextPath}
+            mode="signin"
+            disabled={loadingOtp}
+            isConfigured={isConfigured}
+            onStart={() => {
+              setStatusMessage(null);
+            }}
+            onError={setErrorMessage}
+          />
 
           <div className="relative flex items-center py-1">
             <div className="flex-grow border-t border-slate-800" />
@@ -216,6 +251,39 @@ function LoginContent() {
 
           {step === 'email' ? (
             <form onSubmit={handleSendOtp} className="space-y-4">
+              <div className="grid grid-cols-2 gap-2 p-1 rounded-lg border border-slate-800 bg-[#0B0F19]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMethod('password');
+                    setErrorMessage(null);
+                  }}
+                  className={`flex items-center justify-center gap-1.5 py-1.5 rounded text-xs font-semibold transition ${
+                    authMethod === 'password'
+                      ? 'bg-slate-800 text-cyan-300'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  <span>Password</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMethod('otp');
+                    setErrorMessage(null);
+                  }}
+                  className={`flex items-center justify-center gap-1.5 py-1.5 rounded text-xs font-semibold transition ${
+                    authMethod === 'otp'
+                      ? 'bg-slate-800 text-cyan-300'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  <span>Email Link / OTP</span>
+                </button>
+              </div>
+
               <Input
                 label="College or Organization Email"
                 type="email"
@@ -226,16 +294,43 @@ function LoginContent() {
                 placeholder="name@college.edu.in"
               />
 
+              {authMethod === 'password' && (
+                <div className="space-y-1">
+                  <Input
+                    label="Password"
+                    type="password"
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    placeholder="••••••••"
+                  />
+                  <div className="text-right">
+                    <Link href="/forgot-password" className="text-[11px] text-cyan-400 hover:underline">
+                      Forgot password?
+                    </Link>
+                  </div>
+                </div>
+              )}
+
               <Button
                 type="submit"
                 variant="glow"
                 size="md"
                 className="w-full"
                 isLoading={loadingOtp}
-                disabled={loadingOtp || loadingGoogle || !isConfigured}
+                disabled={loadingOtp || !isConfigured}
               >
                 <Mail className="h-4 w-4" />
-                <span>{loadingOtp ? 'Sending Code...' : 'Continue with Email OTP'}</span>
+                <span>
+                  {loadingOtp
+                    ? authMethod === 'password'
+                      ? 'Signing In...'
+                      : 'Sending Verification...'
+                    : authMethod === 'password'
+                    ? 'Sign In to Dashboard'
+                    : 'Continue with Email Link / OTP'}
+                </span>
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </form>

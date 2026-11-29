@@ -209,19 +209,31 @@ export default function ApplicationsPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {(app.status === 'drafting' || app.status === 'eligible') && (
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          disabled={!user}
-                          isLoading={prepareMutation.isPending}
-                          onClick={() => void handlePrepare(app.id)}
+                      {opp && (opp.opportunityEnvironment !== 'simulation' && !opp.isSimulated) ? (
+                        <a
+                          href={opp.sourceUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center px-3 py-1.5 rounded-lg border border-cyan-500/40 bg-cyan-950/30 text-xs font-semibold text-cyan-300 hover:bg-cyan-950/60"
                         >
-                          <Bot className="h-3.5 w-3.5 mr-1" />
-                          <span>Prepare Form</span>
-                        </Button>
+                          <span>Apply Externally (Manual)</span>
+                          <ArrowRight className="h-3.5 w-3.5 ml-1" />
+                        </a>
+                      ) : (
+                        (app.status === 'drafting' || app.status === 'eligible') && (
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            disabled={!user}
+                            isLoading={prepareMutation.isPending}
+                            onClick={() => void handlePrepare(app.id)}
+                          >
+                            <Bot className="h-3.5 w-3.5 mr-1" />
+                            <span>Prepare Sandbox Form</span>
+                          </Button>
+                        )
                       )}
-                      {app.status === 'approved' && matchedApproval && (
+                      {app.status === 'approved' && matchedApproval && (!opp || opp.opportunityEnvironment === 'simulation' || opp.isSimulated) && (
                         <Button
                           variant="glow"
                           size="sm"

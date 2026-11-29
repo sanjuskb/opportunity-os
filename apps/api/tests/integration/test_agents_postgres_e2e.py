@@ -57,16 +57,16 @@ def _start_portal_server() -> tuple[HTTPServer, str]:
             return
 
         def do_GET(self) -> None:  # noqa: N802
-            if self.path.startswith("/captcha"):
+            if self.path.startswith("/sandbox/captcha"):
                 html = (
                     "<html><body><div class='g-recaptcha'></div>"
                     "<form><input name='full_name' /><button type='submit'>Go</button></form></body></html>"
                 )
-            elif self.path.startswith("/submitted"):
+            elif self.path.startswith("/sandbox/submitted"):
                 html = "<html><body><h1>Confirmed Submission</h1></body></html>"
             else:
                 html = (
-                    "<html><body><form action='/submitted' method='get'>"
+                    "<html><body><form action='/sandbox/submitted' method='get'>"
                     "<input name='full_name' /><input name='email' type='email' />"
                     "<input name='college' /><input name='cgpa' />"
                     "<textarea name='summary'></textarea>"
@@ -146,8 +146,12 @@ async def test_autonomous_langgraph_postgres_saver_and_playwright_resume_e2e() -
                     location="Bengaluru",
                     type="internship",
                     description="Backend engineering intern role",
-                    source_url=f"{base_url}/apply",
+                    source_url=f"{base_url}/sandbox/apply",
                     source_provider="direct_portal",
+                    source_type="simulation_sandbox",
+                    opportunity_environment="simulation",
+                    is_simulated=True,
+                    application_execution_mode="sandbox_autonomous",
                     is_active=True,
                 )
             )
@@ -184,7 +188,7 @@ async def test_autonomous_langgraph_postgres_saver_and_playwright_resume_e2e() -
                     "workflowType": "full_pipeline",
                     "language": "mr",
                     "targetOpportunityId": str(opp_id),
-                    "portalUrl": f"{base_url}/apply",
+                    "portalUrl": f"{base_url}/sandbox/apply",
                     "enableWebResearch": False,
                     "runPlaywright": True,
                 },

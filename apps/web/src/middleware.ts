@@ -50,8 +50,8 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (user && pathname === '/login') {
-    const safeNext = sanitizeNextPath(request.nextUrl.searchParams.get('next'), '/opportunities');
+  if (user && (pathname === '/login' || pathname === '/register')) {
+    const safeNext = sanitizeNextPath(request.nextUrl.searchParams.get('next'), '/overview');
     const targetUrl = new URL(safeNext, request.nextUrl.origin);
     return NextResponse.redirect(targetUrl);
   }

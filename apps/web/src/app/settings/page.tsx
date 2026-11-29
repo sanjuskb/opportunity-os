@@ -12,47 +12,50 @@ import { Select } from '../../components/ui/Select';
 import { useMockStore } from '../../lib/mock-data/mockStore';
 import { useAuth } from '@/components/auth/AuthProvider';
 import {
-  useStudentProfile,
-  useUpdateUserProfile,
-  useUpsertStudentProfile,
-  useUserProfile,
+  useCanonicalCareerPassport,
+  usePatchCanonicalCareerPassport,
 } from '@/lib/queries/useOpportunityOs';
 
 export default function SettingsPage() {
   const { user, loading, signOut } = useAuth();
   const { activeLanguage, setActiveLanguage } = useMockStore();
-  const { data: userProfile } = useUserProfile();
-  const { data: studentProfile } = useStudentProfile();
-  const updateProfile = useUpdateUserProfile();
-  const upsertStudent = useUpsertStudentProfile();
+  const { data: canonical } = useCanonicalCareerPassport();
+  const patchCanonical = usePatchCanonicalCareerPassport();
 
   const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [githubUrl, setGithubUrl] = useState('');
+  const [linkedinUrl, setLinkedinUrl] = useState('');
   const [collegeName, setCollegeName] = useState('');
   const [degree, setDegree] = useState('B.Tech');
   const [branch, setBranch] = useState('Computer Science');
   const [graduationYear, setGraduationYear] = useState(2027);
   const [cgpa, setCgpa] = useState('8.5');
+  const [careerGoals, setCareerGoals] = useState('');
+  const [preferredLocationsCsv, setPreferredLocationsCsv] = useState('');
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (userProfile) {
-      setFullName(userProfile.fullName ?? '');
-      if (userProfile.preferredLanguage) {
-        setActiveLanguage(userProfile.preferredLanguage as typeof activeLanguage);
-      }
+    if (!canonical) return;
+    const sp = canonical.studentProfile;
+    setFullName(canonical.fullName ?? '');
+    if (canonical.preferredLanguage) {
+      setActiveLanguage(canonical.preferredLanguage as typeof activeLanguage);
     }
-  }, [userProfile, setActiveLanguage]);
-
-  useEffect(() => {
-    if (studentProfile) {
-      setCollegeName(studentProfile.collegeName ?? '');
-      setDegree(studentProfile.degree ?? 'B.Tech');
-      setBranch(studentProfile.branch ?? 'Computer Science');
-      setGraduationYear(studentProfile.graduationYear ?? 2027);
-      setCgpa(studentProfile.cgpa != null ? String(studentProfile.cgpa) : '8.5');
+    if (sp) {
+      setPhone(sp.phone ?? '');
+      setGithubUrl(sp.githubUrl ?? '');
+      setLinkedinUrl(sp.linkedinUrl ?? '');
+      setCollegeName(sp.collegeName ?? '');
+      setDegree(sp.degree ?? 'B.Tech');
+      setBranch(sp.branch ?? 'Computer Science');
+      setGraduationYear(sp.graduationYear ?? 2027);
+      setCgpa(sp.cgpa != null ? String(sp.cgpa) : '');
+      setCareerGoals(sp.careerGoals ?? '');
+      setPreferredLocationsCsv((sp.preferredLocations ?? []).join(', '));
     }
-  }, [studentProfile]);
+  }, [canonical, setActiveLanguage]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,19 +63,23 @@ export default function SettingsPage() {
     setErrorMsg(null);
     setSavedSuccess(false);
     try {
-      await updateProfile.mutateAsync({
+      await patchCanonical.mutateAsync({
         fullName: fullName.trim() || undefined,
         preferredLanguage: activeLanguage,
+        phone: phone.trim() || null,
+        githubUrl: githubUrl.trim() || null,
+        linkedinUrl: linkedinUrl.trim() || null,
+        collegeName: collegeName.trim() || undefined,
+        degree: degree.trim() || undefined,
+        branch: branch.trim() || undefined,
+        graduationYear,
+        cgpa: cgpa.trim() ? parseFloat(cgpa) : undefined,
+        careerGoals: careerGoals.trim() || null,
+        preferredLocations: preferredLocationsCsv
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
       });
-      if (collegeName.trim()) {
-        await upsertStudent.mutateAsync({
-          collegeName: collegeName.trim(),
-          degree: degree.trim() || 'B.Tech',
-          branch: branch.trim() || 'Computer Science',
-          graduationYear,
-          cgpa: parseFloat(cgpa) || undefined,
-        });
-      }
       setSavedSuccess(true);
       window.setTimeout(() => setSavedSuccess(false), 3000);
     } catch (err) {
@@ -85,17 +92,20 @@ export default function SettingsPage() {
       <div className="space-y-6 max-w-4xl">
         <div className="flex items-center justify-between pb-4 border-b border-slate-800">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white">Account & Preferences</h1>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-white">Account &amp; Preferences</h1>
             <p className="text-xs sm:text-sm text-slate-400 mt-1">
-              Manage your personal academic credentials and 9-language Voice Copilot settings.
+              Updates here sync directly into your Canonical Career Passport, Resume Studio, Matching &amp; Voice AI.
             </p>
           </div>
+          <Link href="/career-passport">
+            <Button variant="outline" size="sm">Open Full Career Passport</Button>
+          </Link>
         </div>
 
         {savedSuccess && (
           <div className="p-4 rounded-xl border border-emerald-500/40 bg-emerald-950/30 text-emerald-300 text-xs flex items-center gap-2">
             <Check className="h-4 w-4" />
-            <span>Profile settings saved to PostgreSQL successfully.</span>
+            <span>Profile &amp; Canonical Career Passport synchronized to PostgreSQL successfully.</span>
           </div>
         )}
 
@@ -149,20 +159,37 @@ export default function SettingsPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <User className="h-4 w-4 text-cyan-400" />
-                <span>Personal & Academic Information</span>
+                <span>Personal, Contact &amp; Academic Information</span>
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Input label="Full Name" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
+                <Input label="Phone Number" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 9876543210" />
+                <Input label="GitHub URL" value={githubUrl} onChange={(e) => setGithubUrl(e.target.value)} placeholder="https://github.com/..." />
+                <Input label="LinkedIn URL" value={linkedinUrl} onChange={(e) => setLinkedinUrl(e.target.value)} placeholder="https://linkedin.com/in/..." />
                 <Input label="College / University" value={collegeName} onChange={(e) => setCollegeName(e.target.value)} />
+                <Input label="Preferred Locations" value={preferredLocationsCsv} onChange={(e) => setPreferredLocationsCsv(e.target.value)} placeholder="Bengaluru, Hyderabad, Remote" />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
                 <Input label="Degree" value={degree} onChange={(e) => setDegree(e.target.value)} />
                 <Input label="Branch / Major" value={branch} onChange={(e) => setBranch(e.target.value)} />
+                <Input
+                  label="Batch Year"
+                  type="number"
+                  value={String(graduationYear)}
+                  onChange={(e) => setGraduationYear(Number(e.target.value) || 2027)}
+                />
                 <Input label="Verified CGPA" value={cgpa} onChange={(e) => setCgpa(e.target.value)} />
               </div>
+
+              <Input
+                label="Career Goals"
+                value={careerGoals}
+                onChange={(e) => setCareerGoals(e.target.value)}
+                placeholder="Describe target internship / full-time roles"
+              />
             </CardContent>
           </Card>
 
@@ -170,7 +197,7 @@ export default function SettingsPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Globe className="h-4 w-4 text-violet-400" />
-                <span>Language & Voice Preferences</span>
+                <span>Language &amp; Voice Preferences</span>
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -194,7 +221,7 @@ export default function SettingsPage() {
               type="submit"
               variant="glow"
               size="md"
-              isLoading={updateProfile.isPending || upsertStudent.isPending}
+              isLoading={patchCanonical.isPending}
               disabled={!user}
             >
               <Save className="h-4 w-4 mr-1.5" />

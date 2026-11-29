@@ -205,6 +205,16 @@ async def get_current_user(
     return verifier.verify_token(credentials.credentials)
 
 
+async def get_optional_current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
+    verifier: Annotated[SupabaseJWTVerifier, Depends(get_jwt_verifier)],
+) -> AuthenticatedUser | None:
+    """Extract and verify Supabase Bearer JWT when provided; otherwise return None."""
+    if credentials is None or credentials.scheme.lower() != "bearer" or not credentials.credentials:
+        return None
+    return verifier.verify_token(credentials.credentials)
+
+
 def require_supabase_role(*allowed_roles: str):  # type: ignore[no-untyped-def]
     """Dependency factory enforcing Supabase JWT role (separate from app-level roles)."""
 

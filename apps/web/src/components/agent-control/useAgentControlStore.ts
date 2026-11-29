@@ -86,12 +86,15 @@ const NODE_ID_ALIASES: Record<string, string> = {
   'agent-dedup-vector': 'agent-dedup-vector',
   'agent-monitor': 'agent-monitor',
   'agent-eligibility': 'agent-eligibility',
+  'agent-digilocker': 'agent-digilocker',
   'agent-resume': 'agent-resume',
   'agent-nli-verifier': 'agent-nli-verifier',
   'agent-form-mapper': 'agent-form-mapper',
   'agent-approval-gate': 'agent-approval-gate',
   'agent-playwright': 'agent-playwright',
-  'agent-mock-interview': 'agent-mock-interview',
+  'agent-voice-copilot': 'agent-voice-copilot',
+  'agent-interview-ai': 'agent-interview-ai',
+  'agent-mock-interview': 'agent-interview-ai',
 };
 
 function mapBackendEvent(
@@ -144,7 +147,7 @@ function computeMetrics(agents: AgentNode[], workflows: WorkflowPipeline[], pend
     failedCount: agents.filter((a) => a.status === 'failed').length,
     disconnectedCount: agents.filter((a) => a.status === 'disconnected').length,
     pendingApprovals,
-    eventsPerMinute: Math.max(eventCount * 4, 12),
+    eventsPerMinute: eventCount * 4,
     avgLatencyMs: 64,
     activeWorkflows: workflows.length,
   };
@@ -320,25 +323,39 @@ export const useAgentControlStore = create<AgentControlState>((set, get) => ({
       const hits = touchedNodeCounts.get(a.id) ?? 0;
       let status: AgentStatus = a.status;
       if (a.id === 'agent-approval-gate') {
-        status = hasPending ? 'awaiting_approval' : 'active';
+        status = hasPending ? 'awaiting_approval' : hits > 0 ? 'active' : 'idle';
       } else if (hits > 0 && latestSession?.isActive) {
         status = 'busy';
       } else if (hits > 0) {
         status = 'active';
+      } else {
+        status = 'idle';
       }
       return {
         ...a,
         status,
-        currentTask: lastTaskByNode.get(a.id) ?? a.currentTask,
-        executionCount: a.executionCount + (hits > 0 ? 0 : 0),
-        lastActive: hits > 0 ? 'Synced' : a.lastActive,
+        currentTask:
+          lastTaskByNode.get(a.id) ??
+          (sessions.length > 0
+            ? 'Standby • Synced with PostgreSQL telemetry'
+            : 'Idle • Awaiting live workflow launch'),
+        executionCount: hits,
+        successRate:
+          sessions.length > 0
+            ? Math.round(
+                (sessions.filter((s) => !String(s.state?.currentStage || '').includes('fail')).length /
+                  sessions.length) *
+                  1000
+              ) / 10
+            : 100.0,
+        lastActive: hits > 0 ? 'Synced' : sessions.length > 0 ? 'Standby' : 'Ready',
       };
     });
 
     const mappedEvents =
       events.length > 0
         ? [...events].reverse().map((ev) => mapBackendEvent(ev, updatedAgents, pendingApprovals.length))
-        : state.events;
+        : [];
 
     // Reflect live pipeline stages if a real session exists
     const stageStr = String(latestSession?.state?.currentStage || '');

@@ -43,7 +43,7 @@ export function FinalCTASection() {
         </h2>
 
         <p className="text-slate-300 text-base sm:text-lg max-w-2xl mx-auto leading-relaxed drop-shadow-sm">
-          AI Career Intelligence &amp; Autonomous Employability System. Verify your skills, tailor your resume with 94%+ ATS precision, and speak to your career copilot in 7 native languages.
+          AI Career Intelligence &amp; Autonomous Employability System. Verify your skills, tailor your resume with grounded ATS intelligence, and speak to your career copilot in 9 native languages.
         </p>
 
         <ScrollRevealCard delayMs={200} replay={true} className="flex flex-wrap items-center justify-center gap-4 pt-4">

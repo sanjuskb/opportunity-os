@@ -1,11 +1,13 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { X, Mic, MicOff, Sparkles, Globe, ArrowRight, Send } from 'lucide-react';
 import Link from 'next/link';
 import { APP_CONFIG } from '@opportunity-os/shared-config';
 import { useMockStore } from '../../lib/mock-data/mockStore';
 import { useAuth } from '../auth/AuthProvider';
+import { QUERY_KEYS } from '../../lib/queries/useOpportunityOs';
 import { getMessages } from '../../lib/i18n/messages';
 import { AudioStreamingService } from '../../lib/voice/audioStreamer';
 
@@ -80,6 +82,7 @@ function buildVoiceWsUrl(ticket: string): string {
 }
 
 export function VoiceDrawer() {
+  const qc = useQueryClient();
   const { user, apiClient } = useAuth();
   const {
     isVoiceAssistantOpen,
@@ -117,7 +120,10 @@ export function VoiceDrawer() {
     if (isVoiceListening) {
       streamerRef.current?.stopMicrophone();
       setIsVoiceListening(false);
-      if (user && currentText) {
+      if (streamerRef.current && streamStatus === 'live') {
+        streamerRef.current.disconnect();
+        streamerRef.current = null;
+      } else if (user && currentText) {
         try {
           await apiClient.createVoiceSession({
             detectedLanguage: activeLanguage,
@@ -129,6 +135,7 @@ export function VoiceDrawer() {
           // Session log persistence should not interrupt user
         }
       }
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.voiceSessions });
       return;
     }
 
@@ -151,8 +158,21 @@ export function VoiceDrawer() {
       const wsUrl = buildVoiceWsUrl(ticketRes.ticket);
       const streamer = new AudioStreamingService({
         onStatusChange: (nextStatus) => setStreamStatus(nextStatus),
-        onUserTranscript: (text) => setCurrentText((prev) => `${prev} ${text}`.trim()),
-        onAiTranscript: (text) => setCurrentAiResponse((prev) => `${prev} ${text}`.trim()),
+        onUserTranscript: (text) => setCurrentText((prev) => `${prev}${text}`.trimStart()),
+        onAiTranscript: (text) => setCurrentAiResponse((prev) => `${prev}${text}`.trimStart()),
+        onTurnComplete: () => {
+          void qc.invalidateQueries({ queryKey: QUERY_KEYS.voiceSessions });
+          void qc.invalidateQueries({ queryKey: QUERY_KEYS.resumes });
+          void qc.invalidateQueries({ queryKey: QUERY_KEYS.applications });
+          void qc.invalidateQueries({ queryKey: QUERY_KEYS.approvals });
+          void qc.invalidateQueries({ queryKey: QUERY_KEYS.interviewSessions });
+          void qc.invalidateQueries({ queryKey: QUERY_KEYS.monitors });
+          void qc.invalidateQueries({ queryKey: QUERY_KEYS.agentSessions });
+          void qc.invalidateQueries({ queryKey: QUERY_KEYS.canonicalPassport });
+        },
+        onSessionPersisted: () => {
+          void qc.invalidateQueries({ queryKey: QUERY_KEYS.voiceSessions });
+        },
         onError: (msg) => setStatusError(msg),
       });
       streamerRef.current?.disconnect();
@@ -181,13 +201,25 @@ export function VoiceDrawer() {
 
     setBusy(true);
     try {
-      const res = await apiClient.chatWithAssistant({
-        message: trimmed,
-        language: activeLanguage,
-        conversationId,
-      });
-      setConversationId(res.conversationId);
-      setCurrentAiResponse(res.reply);
+      if (streamStatus === 'live' && streamerRef.current) {
+        setCurrentAiResponse('');
+        streamerRef.current.sendTextTurn(trimmed, activeLanguage);
+      } else {
+        const res = await apiClient.chatWithAssistant({
+          message: trimmed,
+          language: activeLanguage,
+          conversationId,
+        });
+        setConversationId(res.conversationId);
+        setCurrentAiResponse(res.reply);
+        void qc.invalidateQueries({ queryKey: QUERY_KEYS.conversations });
+        void qc.invalidateQueries({ queryKey: QUERY_KEYS.resumes });
+        void qc.invalidateQueries({ queryKey: QUERY_KEYS.applications });
+        void qc.invalidateQueries({ queryKey: QUERY_KEYS.approvals });
+        void qc.invalidateQueries({ queryKey: QUERY_KEYS.interviewSessions });
+        void qc.invalidateQueries({ queryKey: QUERY_KEYS.monitors });
+        void qc.invalidateQueries({ queryKey: QUERY_KEYS.agentSessions });
+      }
     } catch (err) {
       setStatusError(err instanceof Error ? err.message : 'Could not reach Career Copilot.');
     } finally {
@@ -215,8 +247,13 @@ export function VoiceDrawer() {
             type="button"
             onClick={() => {
               streamerRef.current?.disconnect();
+              streamerRef.current = null;
               setIsVoiceListening(false);
               setIsVoiceAssistantOpen(false);
+              window.setTimeout(() => {
+                void qc.invalidateQueries({ queryKey: QUERY_KEYS.voiceSessions });
+                void qc.invalidateQueries({ queryKey: QUERY_KEYS.conversations });
+              }, 250);
             }}
             className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
             aria-label="Close voice assistant"
@@ -281,11 +318,20 @@ export function VoiceDrawer() {
             </button>
           </div>
 
-          <div className="space-y-1">
+          <div className="space-y-2">
             <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
               {isVoiceListening ? localized.listening : localized.tapMicrophone}
             </div>
             <p className="text-xs text-slate-300 max-w-xs">{localized.greeting}</p>
+            {(isVoiceListening || streamStatus === 'live') && (
+              <button
+                type="button"
+                onClick={() => streamerRef.current?.interrupt()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-950/30 px-3 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-950/60"
+              >
+                <span>Interrupt AI Playback</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -338,6 +384,8 @@ export function VoiceDrawer() {
           className="flex gap-2"
         >
           <input
+            id="voice-drawer-text-input"
+            name="voiceQuery"
             type="text"
             value={textInput}
             onChange={(e) => setTextInput(e.target.value)}

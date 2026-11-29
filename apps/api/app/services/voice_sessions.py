@@ -297,30 +297,40 @@ async def execute_career_tool(
         return res.model_dump(mode="json")
 
     if tool_name == "get_career_passport":
-        profile = await StudentProfileRepository(session).get_by_user_id(user_id)
-        passport = (
-            await session.execute(
-                select(CareerPassport).where(CareerPassport.student_id == profile.id)
+        from app.services.career_passports import CareerPassportService
+
+        try:
+            canonical = await CareerPassportService(session).get_canonical_passport(user_id)
+            return canonical.model_dump(mode="json")
+        except Exception:
+            profile = await StudentProfileRepository(session).get_by_user_id(user_id)
+            passport = (
+                await session.execute(
+                    select(CareerPassport).where(CareerPassport.student_id == profile.id)
+                )
+                if profile is not None
+                else None
             )
-            if profile is not None
-            else None
-        )
-        cp_row = passport.scalar_one_or_none() if passport is not None else None
-        return {
-            "profile": {
-                "collegeName": profile.college_name if profile else None,
-                "degree": profile.degree if profile else None,
-                "branch": profile.branch if profile else None,
-                "cgpa": float(profile.cgpa) if profile and profile.cgpa is not None else None,
-                "graduationYear": profile.graduation_year if profile else None,
-            },
-            "careerPassport": {
-                "projects": list(cp_row.projects or []) if cp_row else [],
-                "certifications": list(cp_row.certifications or []) if cp_row else [],
-                "coursework": list(cp_row.coursework or []) if cp_row else [],
-                "verifiedAchievements": list(cp_row.verified_achievements or []) if cp_row else [],
-            },
-        }
+            cp_row = passport.scalar_one_or_none() if passport is not None else None
+            return {
+                "profile": {
+                    "collegeName": profile.college_name if profile else None,
+                    "degree": profile.degree if profile else None,
+                    "branch": profile.branch if profile else None,
+                    "cgpa": float(profile.cgpa) if profile and profile.cgpa is not None else None,
+                    "graduationYear": profile.graduation_year if profile else None,
+                    "skills": list(profile.skills or []) if profile else [],
+                },
+                "careerPassport": {
+                    "projects": list(cp_row.projects or []) if cp_row else [],
+                    "workExperience": list(getattr(cp_row, "work_experience", None) or [])
+                    if cp_row
+                    else [],
+                    "certifications": list(cp_row.certifications or []) if cp_row else [],
+                    "coursework": list(cp_row.coursework or []) if cp_row else [],
+                    "verifiedAchievements": list(cp_row.verified_achievements or []) if cp_row else [],
+                },
+            }
 
     if tool_name == "list_applications":
         apps = list(
@@ -341,9 +351,143 @@ async def execute_career_tool(
                     "id": str(app.id),
                     "opportunityId": str(app.opportunity_id),
                     "status": app.status,
+                    "confirmationCode": getattr(app, "confirmation_code", None),
                 }
                 for app in apps
             ]
+        }
+
+    if tool_name == "generate_resume_from_passport":
+        from app.services.resumes import ResumeService
+
+        gen_opp_uuid: UUID | None = None
+        if args.get("opportunity_id"):
+            try:
+                gen_opp_uuid = UUID(str(args["opportunity_id"]))
+            except ValueError:
+                gen_opp_uuid = None
+        gen_res = await ResumeService(session).generate_from_passport(
+            user_id,
+            title=str(args["title"]) if args.get("title") else None,
+            opportunity_id=gen_opp_uuid,
+            custom_focus=str(args["custom_focus"]) if args.get("custom_focus") else None,
+        )
+        return {
+            "resumeId": str(gen_res.id),
+            "title": gen_res.title,
+            "pdfUrl": f"/api/v1/resumes/{gen_res.id}/pdf",
+            "docxUrl": f"/api/v1/resumes/{gen_res.id}/docx",
+        }
+
+    if tool_name == "tailor_resume":
+        from app.repositories.resumes import ResumeRepository
+        from app.schemas.common import ResumeTailorRequest
+        from app.services.resumes import ResumeService
+
+        raw_opp_id = args.get("opportunity_id")
+        if not raw_opp_id:
+            return {"error": "opportunity_id is required"}
+        try:
+            tailor_opp_uuid = UUID(str(raw_opp_id))
+        except ValueError:
+            return {"error": "Invalid opportunity_id UUID"}
+        res_svc = ResumeService(session)
+        existing = await ResumeRepository(session).list_for_user(user_id, limit=1)
+        master_id = (
+            existing[0].id
+            if existing
+            else (await res_svc.generate_from_passport(user_id, opportunity_id=tailor_opp_uuid)).id
+        )
+        custom = await res_svc.tailor_resume(
+            master_id,
+            user_id,
+            ResumeTailorRequest(
+                opportunity_id=tailor_opp_uuid,
+                custom_focus=str(args["custom_focus"]) if args.get("custom_focus") else None,
+            ),
+        )
+        return {
+            "resumeId": str(master_id),
+            "versionNumber": custom.version_number,
+            "alignmentScore": custom.alignment_score,
+            "verifiedClaimsCount": len(custom.verified_claims),
+        }
+
+    if tool_name == "prepare_application":
+        from app.agents.contracts import AgentRunRequest, record_agent_event
+        from app.agents.orchestrator import AgentOrchestratorService
+
+        prep_opp_uuid: UUID | None = None
+        if args.get("opportunity_id"):
+            try:
+                prep_opp_uuid = UUID(str(args["opportunity_id"]))
+            except ValueError:
+                prep_opp_uuid = None
+        lang = str(args.get("language") or "en")
+        valid_lang = lang if lang in ("en", "hi", "te", "ta", "kn", "ml", "bn", "mr", "gu") else "en"
+        run_res = await AgentOrchestratorService(session).launch_workflow(
+            user_id,
+            AgentRunRequest(
+                query=str(args.get("query") or "Prepare internship application"),
+                workflow_type="full_pipeline",
+                language=valid_lang,  # type: ignore[arg-type]
+                target_opportunity_id=prep_opp_uuid,
+                run_playwright=False,
+            ),
+        )
+        await record_agent_event(
+            session,
+            session_id=run_res.session_id,
+            node_name="agent-voice-copilot",
+            event_type="delegation",
+            payload={"agentCode": "M13", "trigger": "voice_or_chat_tool"},
+        )
+        await session.commit()
+        return {
+            "sessionId": str(run_res.session_id),
+            "status": run_res.status,
+            "applicationId": str(run_res.application_id) if run_res.application_id else None,
+            "approvalRequestId": str(run_res.approval_request_id)
+            if run_res.approval_request_id
+            else None,
+            "message": run_res.message,
+        }
+
+    if tool_name == "start_mock_interview":
+        from app.services.interview import create_starter_interview_session
+
+        iv = await create_starter_interview_session(
+            session,
+            user_id=user_id,
+            target_role=str(args.get("target_role") or "Software Engineering Intern"),
+            language=str(args.get("language") or "en"),
+        )
+        await session.commit()
+        return {
+            "sessionId": str(iv.id),
+            "targetRole": iv.target_role,
+            "language": iv.language,
+            "questionCount": len(iv.questions or []),
+        }
+
+    if tool_name == "create_watchtower_monitor":
+        from app.schemas.common import MonitorCreateRequest
+        from app.services.intelligence import IntelligenceService
+
+        freq = str(args.get("frequency") or "daily")
+        safe_freq = freq if freq in ("hourly", "daily", "weekly") else "daily"
+        mon = await IntelligenceService(session).create_monitor(
+            user_id,
+            MonitorCreateRequest(
+                target_organization=str(args.get("target_organization") or "Target Company"),
+                target_url=str(args["target_url"]) if args.get("target_url") else None,
+                frequency=safe_freq,  # type: ignore[arg-type]
+            ),
+        )
+        return {
+            "monitorId": str(mon.id),
+            "targetOrganization": mon.target_organization,
+            "isActive": mon.is_active,
         }
 
     return {"error": f"Unknown tool: {tool_name}"}

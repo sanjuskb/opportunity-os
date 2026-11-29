@@ -2,13 +2,28 @@
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
+import logging
+from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID
 
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.errors import ProblemDetailError
 from app.core.security import AuthenticatedUser
-from app.models.entities import Education, Profile, StudentProfile
+from app.models.entities import (
+    Education,
+    Organization,
+    Profile,
+    RoleUpgradeRequest,
+    StudentEmbedding,
+    StudentProfile,
+)
 from app.repositories.profiles import ProfileRepository
 from app.repositories.student_profiles import StudentProfileRepository
 from app.schemas.common import (
@@ -16,13 +31,79 @@ from app.schemas.common import (
     EducationItemResponse,
     ProfileResponse,
     ProfileUpdateRequest,
+    RoleUpgradeRequestCreate,
+    RoleUpgradeRequestResponse,
     StudentProfileResponse,
     StudentProfileUpsertRequest,
 )
 
+logger = logging.getLogger("opportunity_os.profiles")
+
+_CONSUMER_EMAIL_DOMAINS = frozenset(
+    {
+        "gmail.com",
+        "yahoo.com",
+        "outlook.com",
+        "hotmail.com",
+        "live.com",
+        "icloud.com",
+        "proton.me",
+        "protonmail.com",
+    }
+)
+_ACADEMIC_DOMAIN_SUFFIXES = (".ac.in", ".edu.in", ".edu", ".res.in", ".ernet.in")
+
+
+async def try_upsert_student_embedding(
+    session: AsyncSession,
+    user_id: UUID,
+    text_source: str,
+    *,
+    embedding_adapter: Any | None = None,
+) -> bool:
+    """Compute and persist 384-dim MiniLM student embedding non-fatally when backend is available."""
+    cleaned = " ".join((text_source or "").split())[:4000]
+    if len(cleaned) < 5:
+        return False
+    adapter = embedding_adapter
+    if adapter is None:
+        from app.ml.embeddings import CanonicalEmbeddingAdapter
+
+        adapter = CanonicalEmbeddingAdapter(
+            cpu_threads=settings.TORCH_NUM_THREADS,
+            allow_subprocess_bridge=(not settings.is_production),
+        )
+    try:
+        vector, model_id, _ = adapter.embed_one(cleaned)
+        digest = hashlib.sha256(cleaned.encode("utf-8")).hexdigest()
+        async with session.begin_nested():
+            stmt = (
+                pg_insert(StudentEmbedding)
+                .values(
+                    user_id=user_id,
+                    embedding_minilm_384=vector,
+                    content_hash=digest,
+                    embedding_model_id=model_id,
+                )
+                .on_conflict_do_update(
+                    index_elements=["user_id"],
+                    set_={
+                        "embedding_minilm_384": vector,
+                        "content_hash": digest,
+                        "embedding_model_id": model_id,
+                        "updated_at": func.now(),
+                    },
+                )
+            )
+            await session.execute(stmt)
+        return True
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Student embedding update skipped (%s).", type(exc).__name__)
+        return False
+
 
 class ProfileService:
-    """Business logic for public.profiles."""
+    """Business logic for public.profiles and verified workspace role transitions."""
 
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
@@ -30,6 +111,13 @@ class ProfileService:
 
     async def get_profile(self, current_user: AuthenticatedUser) -> ProfileResponse:
         profile = await self._repo.get_by_user_id(current_user.user_id)
+        if profile is None and hasattr(self._repo, "ensure_for_user"):
+            profile = await self._repo.ensure_for_user(
+                current_user.user_id, email=current_user.email
+            )
+            if profile is not None:
+                with contextlib.suppress(Exception):
+                    await self._session.commit()
         if profile is None:
             raise ProblemDetailError(
                 status_code=404,
@@ -42,13 +130,73 @@ class ProfileService:
     async def update_profile(
         self, current_user: AuthenticatedUser, payload: ProfileUpdateRequest
     ) -> ProfileResponse:
+        if hasattr(self._repo, "ensure_for_user"):
+            await self._repo.ensure_for_user(
+                current_user.user_id,
+                email=current_user.email,
+                full_name=payload.full_name,
+                preferred_language=payload.preferred_language,
+                user_role="student",
+            )
+
+        existing = await self._repo.get_by_user_id(current_user.user_id)
+        if existing is None:
+            raise ProblemDetailError(
+                status_code=404,
+                problem_type="urn:problem:not_found",
+                title="Profile Not Found",
+                detail="Authenticated user profile does not exist.",
+            )
+
+        requested_role = payload.user_role
+        if requested_role is not None and requested_role != (existing.user_role or "student"):
+            if requested_role == "student":
+                pass
+            elif requested_role == "company":
+                if (
+                    getattr(existing, "role_verification_status", "verified") != "verified"
+                    or getattr(existing, "verified_organization_id", None) is None
+                ):
+                    raise ProblemDetailError(
+                        status_code=403,
+                        problem_type="urn:problem:role_verification_required",
+                        title="Verified Corporate Recruiter Status Required",
+                        detail=(
+                            "Self-elevation to 'company' via profile update is disabled. "
+                            "Submit corporate work email or invite verification via POST /api/v1/users/me/role-request."
+                        ),
+                    )
+            elif requested_role == "university" and (
+                getattr(existing, "role_verification_status", "verified") != "verified"
+                or not getattr(existing, "verified_university_name", None)
+            ):
+                raise ProblemDetailError(
+                    status_code=403,
+                    problem_type="urn:problem:role_verification_required",
+                    title="Verified University Authority Required",
+                    detail=(
+                        "Self-elevation to 'university' via profile update is disabled. "
+                        "Submit an accredited institutional (.ac.in/.edu.in/.edu) verification via POST /api/v1/users/me/role-request."
+                    ),
+                )
+
         profile = await self._repo.update_by_user_id(
             current_user.user_id,
             full_name=payload.full_name,
             avatar_url=payload.avatar_url,
             preferred_language=payload.preferred_language,
-            user_role=payload.user_role,
+            user_role=requested_role,
         )
+        assert profile is not None
+        await self._session.commit()
+        return self._to_response(profile, current_user.supabase_role)
+
+    async def request_role_upgrade(
+        self, current_user: AuthenticatedUser, payload: RoleUpgradeRequestCreate
+    ) -> RoleUpgradeRequestResponse:
+        if hasattr(self._repo, "ensure_for_user"):
+            await self._repo.ensure_for_user(current_user.user_id, email=current_user.email)
+        profile = await self._repo.get_by_user_id(current_user.user_id)
         if profile is None:
             raise ProblemDetailError(
                 status_code=404,
@@ -56,8 +204,111 @@ class ProfileService:
                 title="Profile Not Found",
                 detail="Authenticated user profile does not exist.",
             )
+
+        work_email = payload.work_email.strip().lower()
+        if "@" not in work_email:
+            raise ProblemDetailError(
+                status_code=422,
+                problem_type="urn:problem:validation_failed",
+                title="Invalid Work Email",
+                detail="Provide a valid organizational email address.",
+            )
+        domain = work_email.split("@", 1)[1]
+        invite_ok = bool(
+            settings.PORTAL_INVITE_CODE.strip()
+            and payload.invite_code
+            and payload.invite_code.strip() == settings.PORTAL_INVITE_CODE.strip()
+        )
+        if domain in _CONSUMER_EMAIL_DOMAINS and not invite_ok:
+            raise ProblemDetailError(
+                status_code=422,
+                problem_type="urn:problem:institutional_email_required",
+                title="Institutional or Corporate Domain Required",
+                detail=f"Public consumer domain '{domain}' cannot verify a {payload.requested_role} workspace.",
+            )
+
+        approved = False
+        now = datetime.now(UTC)
+        if payload.requested_role == "university":
+            is_acad = any(domain.endswith(sfx) for sfx in _ACADEMIC_DOMAIN_SUFFIXES)
+            approved = is_acad or invite_ok
+            if approved:
+                profile.user_role = "university"
+                profile.role_verification_status = "verified"
+                profile.verified_university_name = payload.organization_name.strip()
+        elif payload.requested_role == "company":
+            # Corporate domain (non-consumer) OR matching portal invite code auto-provisions verified org link
+            approved = (domain not in _CONSUMER_EMAIL_DOMAINS and "." in domain) or invite_ok
+            if approved:
+                org = (
+                    await self._session.execute(
+                        select(Organization).where(Organization.domain == domain)
+                    )
+                ).scalar_one_or_none()
+                if org is None:
+                    org = Organization(
+                        name=payload.organization_name.strip(),
+                        domain=domain,
+                        is_verified=True,
+                    )
+                    self._session.add(org)
+                    await self._session.flush()
+                    await self._session.refresh(org)
+                profile.user_role = "company"
+                profile.role_verification_status = "verified"
+                profile.verified_organization_id = org.id
+
+        req_row = RoleUpgradeRequest(
+            user_id=current_user.user_id,
+            requested_role=payload.requested_role,
+            organization_name=payload.organization_name.strip(),
+            work_email=work_email,
+            verification_evidence=payload.verification_evidence,
+            status="approved" if approved else "pending",
+            reviewed_by=current_user.user_id if approved else None,
+            reviewed_at=now if approved else None,
+        )
+        self._session.add(req_row)
         await self._session.commit()
-        return self._to_response(profile, current_user.supabase_role)
+        await self._session.refresh(req_row)
+        return RoleUpgradeRequestResponse(
+            id=req_row.id,
+            user_id=req_row.user_id,
+            requested_role=req_row.requested_role,
+            organization_name=req_row.organization_name,
+            work_email=req_row.work_email,
+            verification_evidence=req_row.verification_evidence,
+            status=req_row.status,
+            reviewed_at=req_row.reviewed_at,
+            created_at=req_row.created_at,
+        )
+
+    async def list_role_upgrade_requests(self, user_id: UUID) -> list[RoleUpgradeRequestResponse]:
+        rows = list(
+            (
+                await self._session.execute(
+                    select(RoleUpgradeRequest)
+                    .where(RoleUpgradeRequest.user_id == user_id)
+                    .order_by(RoleUpgradeRequest.created_at.desc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [
+            RoleUpgradeRequestResponse(
+                id=r.id,
+                user_id=r.user_id,
+                requested_role=r.requested_role,
+                organization_name=r.organization_name,
+                work_email=r.work_email,
+                verification_evidence=r.verification_evidence,
+                status=r.status,
+                reviewed_at=r.reviewed_at,
+                created_at=r.created_at,
+            )
+            for r in rows
+        ]
 
     @staticmethod
     def _to_response(profile: Profile, supabase_role: str) -> ProfileResponse:
@@ -68,6 +319,10 @@ class ProfileService:
             avatar_url=profile.avatar_url,
             preferred_language=profile.preferred_language or "en",
             user_role=profile.user_role or "student",
+            role_verification_status=getattr(profile, "role_verification_status", "verified")
+            or "verified",
+            verified_organization_id=getattr(profile, "verified_organization_id", None),
+            verified_university_name=getattr(profile, "verified_university_name", None),
             supabase_role=supabase_role,
         )
 
@@ -75,10 +330,16 @@ class ProfileService:
 class StudentProfileService:
     """Business logic for public.student_profiles and public.education."""
 
-    def __init__(self, session: AsyncSession) -> None:
+    def __init__(
+        self,
+        session: AsyncSession,
+        *,
+        embedding_adapter: Any | None = None,
+    ) -> None:
         self._session = session
         self._repo = StudentProfileRepository(session)
         self._profile_repo = ProfileRepository(session)
+        self._embedding_adapter = embedding_adapter
 
     async def get_student_profile(self, user_id: UUID) -> StudentProfileResponse:
         student = await self._repo.get_by_user_id(user_id)
@@ -92,9 +353,15 @@ class StudentProfileService:
         return self._to_response(student)
 
     async def upsert_student_profile(
-        self, user_id: UUID, payload: StudentProfileUpsertRequest
+        self,
+        user_id: UUID,
+        payload: StudentProfileUpsertRequest,
+        *,
+        email: str | None = None,
     ) -> StudentProfileResponse:
         parent_profile = await self._profile_repo.get_by_user_id(user_id)
+        if parent_profile is None and hasattr(self._profile_repo, "ensure_for_user"):
+            parent_profile = await self._profile_repo.ensure_for_user(user_id, email=email)
         if parent_profile is None:
             raise ProblemDetailError(
                 status_code=404,
@@ -118,6 +385,28 @@ class StudentProfileService:
             skills=payload.skills,
             preferred_locations=payload.preferred_locations,
             open_to_relocate=payload.open_to_relocate,
+            phone=payload.phone,
+            linkedin_url=payload.linkedin_url,
+            github_url=payload.github_url,
+            portfolio_url=payload.portfolio_url,
+            interests=payload.interests,
+            career_goals=payload.career_goals,
+            preferred_roles=payload.preferred_roles,
+            preferred_industries=payload.preferred_industries,
+            languages=payload.languages,
+        )
+        from app.repositories.career_passports import CareerPassportRepository
+        from app.services.career_passports import build_canonical_student_text
+
+        refreshed_student = await self._repo.get_by_user_id(user_id)
+        passport = await CareerPassportRepository(self._session).get_by_user_id(user_id)
+        edu_rows = await self._repo.list_education_for_user(user_id)
+        stu_text = build_canonical_student_text(refreshed_student, passport, edu_rows)
+        await try_upsert_student_embedding(
+            self._session,
+            user_id,
+            stu_text,
+            embedding_adapter=self._embedding_adapter,
         )
         await self._session.commit()
         refreshed = await self._repo.get_by_user_id(user_id)
@@ -147,6 +436,18 @@ class StudentProfileService:
                 title="Student Profile Not Found",
                 detail="Create your student profile before adding education records.",
             )
+        from app.repositories.career_passports import CareerPassportRepository
+        from app.services.career_passports import build_canonical_student_text
+
+        student = await self._repo.get_by_user_id(user_id)
+        passport = await CareerPassportRepository(self._session).get_by_user_id(user_id)
+        edu_rows = await self._repo.list_education_for_user(user_id)
+        await try_upsert_student_embedding(
+            self._session,
+            user_id,
+            build_canonical_student_text(student, passport, edu_rows),
+            embedding_adapter=self._embedding_adapter,
+        )
         await self._session.commit()
         return self._edu_to_response(created)
 
@@ -159,6 +460,18 @@ class StudentProfileService:
                 title="Education Record Not Found",
                 detail="Requested education record does not exist.",
             )
+        from app.repositories.career_passports import CareerPassportRepository
+        from app.services.career_passports import build_canonical_student_text
+
+        student = await self._repo.get_by_user_id(user_id)
+        passport = await CareerPassportRepository(self._session).get_by_user_id(user_id)
+        edu_rows = await self._repo.list_education_for_user(user_id)
+        await try_upsert_student_embedding(
+            self._session,
+            user_id,
+            build_canonical_student_text(student, passport, edu_rows),
+            embedding_adapter=self._embedding_adapter,
+        )
         await self._session.commit()
 
     @staticmethod
@@ -196,5 +509,14 @@ class StudentProfileService:
             open_to_relocate=(
                 True if student.open_to_relocate is None else bool(student.open_to_relocate)
             ),
+            phone=getattr(student, "phone", None),
+            linkedin_url=getattr(student, "linkedin_url", None),
+            github_url=getattr(student, "github_url", None),
+            portfolio_url=getattr(student, "portfolio_url", None),
+            interests=list(getattr(student, "interests", None) or []),
+            career_goals=getattr(student, "career_goals", None),
+            preferred_roles=list(getattr(student, "preferred_roles", None) or []),
+            preferred_industries=list(getattr(student, "preferred_industries", None) or []),
+            languages=list(getattr(student, "languages", None) or []),
             education=[cls._edu_to_response(ed) for ed in student.education_records],
         )

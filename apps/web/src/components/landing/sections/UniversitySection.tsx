@@ -37,7 +37,7 @@ export function UniversitySection() {
               </h2>
 
               <p className="text-slate-400 text-base sm:text-lg leading-relaxed">
-                Automate collegiate placement tracking. Institutional placement officers securely sign and verify student semester marksheets via DigiLocker and track cohort readiness in real time.
+                Automate collegiate placement tracking. Institutional placement officers review and attest student semester records in the University Portal and track cohort readiness in real time.
               </p>
 
               <div className="space-y-3 pt-2">
@@ -89,7 +89,7 @@ export function UniversitySection() {
               </div>
 
               <div className="p-4 rounded-xl bg-emerald-950/20 border border-emerald-500/20 space-y-1">
-                <div className="text-xs font-semibold text-white">DigiLocker Signing Gateway</div>
+                <div className="text-xs font-semibold text-white">University Attestation Gateway</div>
                 <div className="text-xs text-slate-400">32 student semester marksheets verified and signed today.</div>
               </div>
             </div>

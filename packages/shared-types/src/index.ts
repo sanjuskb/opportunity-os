@@ -41,7 +41,22 @@ export interface UserProfile {
   avatarUrl?: string | null;
   preferredLanguage: string;
   userRole?: 'student' | 'company' | 'university';
+  roleVerificationStatus?: string;
+  verifiedOrganizationId?: string | null;
+  verifiedUniversityName?: string | null;
   supabaseRole: string;
+}
+
+export interface RoleUpgradeRequestRecord {
+  id: string;
+  userId: string;
+  requestedRole: 'company' | 'university';
+  organizationName: string;
+  workEmail: string;
+  verificationEvidence?: string | null;
+  status: 'pending' | 'approved' | 'rejected';
+  reviewedAt?: string | null;
+  createdAt?: string | null;
 }
 
 export interface EducationItem {
@@ -71,6 +86,15 @@ export interface ApiStudentProfile {
   skills?: string[];
   preferredLocations?: string[];
   openToRelocate?: boolean;
+  phone?: string | null;
+  linkedinUrl?: string | null;
+  githubUrl?: string | null;
+  portfolioUrl?: string | null;
+  interests?: string[];
+  careerGoals?: string | null;
+  preferredRoles?: string[];
+  preferredIndustries?: string[];
+  languages?: string[];
   education: EducationItem[];
 }
 
@@ -107,6 +131,15 @@ export interface StudentProfileUpsertPayload {
   skills?: string[];
   preferredLocations?: string[];
   openToRelocate?: boolean;
+  phone?: string | null;
+  linkedinUrl?: string | null;
+  githubUrl?: string | null;
+  portfolioUrl?: string | null;
+  interests?: string[];
+  careerGoals?: string | null;
+  preferredRoles?: string[];
+  preferredIndustries?: string[];
+  languages?: string[];
 }
 
 export interface EducationCreatePayload {
@@ -125,8 +158,41 @@ export interface CareerPassport {
   coursework: Array<Record<string, unknown>>;
   certifications: Array<Record<string, unknown>>;
   projects: Array<Record<string, unknown>>;
+  workExperience: Array<Record<string, unknown>>;
   lastUpdated?: string | null;
 }
+
+export interface CanonicalResumeSummary {
+  id: string;
+  title: string;
+  updatedAt?: string | null;
+}
+
+export interface CanonicalCareerPassport {
+  userId: string;
+  email: string;
+  fullName?: string | null;
+  avatarUrl?: string | null;
+  preferredLanguage: string;
+  userRole: string;
+  studentProfile?: ApiStudentProfile | null;
+  education: EducationItem[];
+  careerPassport?: CareerPassport | null;
+  resumes: CanonicalResumeSummary[];
+  completenessScore: number;
+  missingSections: string[];
+}
+
+export type CanonicalCareerPassportPatchPayload = Partial<StudentProfileUpsertPayload> & {
+  fullName?: string | null;
+  avatarUrl?: string | null;
+  preferredLanguage?: IndianLanguage;
+  projects?: Array<Record<string, unknown>>;
+  certifications?: Array<Record<string, unknown>>;
+  coursework?: Array<Record<string, unknown>>;
+  verifiedAchievements?: Array<Record<string, unknown>>;
+  workExperience?: Array<Record<string, unknown>>;
+};
 
 export interface Opportunity {
   id: string;
@@ -157,6 +223,19 @@ export interface ApiOpportunity {
   deadline?: string | null;
   sourceUrl: string;
   sourceProvider: string;
+  sourceType?: string;
+  sourceDomain?: string | null;
+  opportunityEnvironment?: 'real' | 'simulation';
+  isSimulated?: boolean;
+  simulationCompanyId?: string | null;
+  applicationExecutionMode?: 'external_manual' | 'sandbox_autonomous' | 'internal_direct';
+  verificationStatus?: string;
+  verificationCheckedAt?: string | null;
+  country?: string | null;
+  state?: string | null;
+  city?: string | null;
+  workMode?: string | null;
+  experienceLevel?: string | null;
   retrievalTimestamp?: string | null;
   isActive: boolean;
   requiredSkills: string[];
@@ -323,6 +402,15 @@ export interface ResumeRecord {
   extractionConfidence?: number | null;
   createdAt?: string | null;
   updatedAt?: string | null;
+}
+
+export interface ResumeVersionRecord {
+  id: string;
+  resumeId: string;
+  versionNumber: number;
+  content: Record<string, unknown>;
+  pdfUrl?: string | null;
+  createdAt?: string | null;
 }
 
 export interface ResumeAnalyzeResult {
@@ -528,3 +616,53 @@ export interface MlHealthStatus {
   ml_available: boolean;
   details: Record<string, unknown>;
 }
+
+export interface OlostepMetricsRecord {
+  totalCalls: number;
+  byOperation: Record<string, number>;
+  totalResultsFound: number;
+  totalAccepted: number;
+  totalFilteredNoise: number;
+  avgLatencyMs: number;
+  errorCount: number;
+  recentLogs: Array<{
+    operation: string;
+    queryOrUrl: string;
+    countryCode?: string | null;
+    locationFilter?: string | null;
+    httpStatus?: number | null;
+    resultsFound: number;
+    resultsAccepted: number;
+    resultsFilteredNoise: number;
+    latencyMs: number;
+    createdAt?: string | null;
+  }>;
+}
+
+export interface SimulationCompanyRecord {
+  id: string;
+  slug: string;
+  name: string;
+  tagline: string;
+  description: string;
+  industry: string;
+  headquarters: string;
+  logoSvgUrl?: string | null;
+  bannerColor?: string | null;
+  hiringAnnouncements: string[];
+  simulationBadge: string;
+  opportunities: ApiOpportunity[];
+}
+
+export interface SandboxSubmissionResult {
+  applicationId: string;
+  opportunityId: string;
+  simulationCompanyName: string;
+  confirmationCode: string;
+  status: string;
+  submittedAt: string;
+  resumeFilename?: string | null;
+  questionnaireSummary?: Record<string, unknown>;
+}
+
+export type OAuthProviderId = 'google' | 'github' | 'linkedin_oidc';

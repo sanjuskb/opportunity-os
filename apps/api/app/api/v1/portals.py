@@ -16,6 +16,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ProblemDetailError
+from app.core.observability import track_product_event
 from app.core.security import AuthenticatedUser, require_supabase_role
 from app.core.security_middleware import rate_limit
 from app.db.session import get_db_session
@@ -46,9 +47,16 @@ logger = logging.getLogger("opportunity_os.portals")
 
 
 async def _require_workspace_role(
-    session: AsyncSession, user_id: UUID, allowed: tuple[str, ...]
+    session: AsyncSession,
+    user_id: UUID,
+    allowed: tuple[str, ...],
+    *,
+    email: str | None = None,
 ) -> Profile:
-    profile = await ProfileRepository(session).get_by_user_id(user_id)
+    repo = ProfileRepository(session)
+    profile = await repo.get_by_user_id(user_id)
+    if profile is None and hasattr(repo, "ensure_for_user"):
+        profile = await repo.ensure_for_user(user_id, email=email)
     if profile is None:
         raise ProblemDetailError(
             status_code=404,
@@ -146,6 +154,11 @@ async def create_interview_session(
     session.add(row)
     await session.commit()
     await session.refresh(row)
+    track_product_event(
+        current_user.user_id,
+        "interview_session_started",
+        {"targetRole": payload.target_role, "language": payload.language},
+    )
     return _to_interview_response(row)
 
 
@@ -414,7 +427,7 @@ async def create_company_opportunity(
     session: _DbSession,
 ) -> dict[str, Any]:
     """Publish a verified opportunity directly from an authenticated Company workspace."""
-    await _require_workspace_role(session, current_user.user_id, ("company",))
+    comp_profile = await _require_workspace_role(session, current_user.user_id, ("company",))
     try:
         safe_url = validate_public_http_url(payload.source_url)
     except ValueError as exc:
@@ -428,6 +441,7 @@ async def create_company_opportunity(
     opp = Opportunity(
         title=payload.title,
         organization=payload.organization,
+        organization_id=getattr(comp_profile, "verified_organization_id", None),
         location=payload.location,
         type=payload.type,
         description=payload.description,
@@ -529,15 +543,19 @@ async def list_company_applicants(
     limit: int = Query(default=30, ge=1, le=100),
 ) -> list[CompanyApplicantItem]:
     """List submitted/active student applications for recruiter review."""
-    await _require_workspace_role(session, current_user.user_id, ("company",))
+    comp_profile = await _require_workspace_role(session, current_user.user_id, ("company",))
+    org_id = getattr(comp_profile, "verified_organization_id", None)
     stmt = (
         select(Application, Opportunity, Profile, StudentProfile)
         .join(Opportunity, Application.opportunity_id == Opportunity.id)
         .join(Profile, Application.user_id == Profile.id)
         .outerjoin(StudentProfile, StudentProfile.user_id == Profile.id)
-        .order_by(desc(Application.created_at))
-        .limit(limit)
     )
+    if org_id is not None:
+        stmt = stmt.where(
+            (Opportunity.organization_id == org_id) | (Opportunity.organization_id.is_(None))
+        )
+    stmt = stmt.order_by(desc(Application.created_at)).limit(limit)
     rows = (await session.execute(stmt)).all()
     return [
         CompanyApplicantItem(
@@ -565,7 +583,8 @@ async def advance_company_application(
     session: _DbSession,
 ) -> CompanyApplicantItem:
     """Advance an application status from the Company recruiter pipeline and notify candidate."""
-    await _require_workspace_role(session, current_user.user_id, ("company",))
+    comp_profile = await _require_workspace_role(session, current_user.user_id, ("company",))
+    org_id = getattr(comp_profile, "verified_organization_id", None)
     app = await session.get(Application, application_id)
     if app is None:
         raise ProblemDetailError(
@@ -573,6 +592,19 @@ async def advance_company_application(
             problem_type="urn:problem:not_found",
             title="Application Not Found",
             detail="Target application does not exist.",
+        )
+    opp = await session.get(Opportunity, app.opportunity_id)
+    if (
+        org_id is not None
+        and opp is not None
+        and opp.organization_id is not None
+        and opp.organization_id != org_id
+    ):
+        raise ProblemDetailError(
+            status_code=403,
+            problem_type="urn:problem:forbidden",
+            title="Cross-Organization Action Forbidden",
+            detail="You may only manage applicants for your organization's postings.",
         )
     await session.execute(
         update(Application).where(Application.id == application_id).values(status=payload.status)

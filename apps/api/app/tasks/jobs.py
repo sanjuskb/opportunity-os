@@ -53,7 +53,11 @@ async def process_uploaded_resume(
         embedded = False
         if adapter is not None and raw_text.strip():
             try:
-                vector = adapter.encode_texts([raw_text])[0]
+                vector = (
+                    adapter.embed_texts([raw_text])[0].vectors[0]
+                    if False
+                    else adapter.embed_one(raw_text)[0]
+                )
                 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
                 from app.models.entities import StudentEmbedding
@@ -100,7 +104,9 @@ async def run_olostep_research_job(
     effective_query = f"{query} {location}".strip() if location else query
 
     async with session_factory() as session:
-        res = await IntelligenceService(session).research_opportunities(
+        res = await IntelligenceService(
+            session, embedding_adapter=ctx.get("embedding_adapter")
+        ).research_opportunities(
             user_id,
             ResearchDiscoverRequest(query=effective_query, enrich_companies=True),
         )
@@ -158,3 +164,13 @@ async def aggregate_analytics_metrics(ctx: dict[str, Any]) -> dict[str, Any]:
         )
         await session.commit()
         return {"status": "aggregated", **snapshot}
+
+
+async def refresh_live_opportunities_and_monitors(ctx: dict[str, Any]) -> dict[str, Any]:
+    """Scheduled Watchtower + Olostep/Crustdata ingestion cron task."""
+    session_factory: async_sessionmaker[AsyncSession] = ctx["session_factory"]
+    async with session_factory() as session:
+        summary = await IntelligenceService(
+            session, embedding_adapter=ctx.get("embedding_adapter")
+        ).sync_live_catalog_and_monitors(limit_per_query=8)
+        return {"status": "synced", **summary}

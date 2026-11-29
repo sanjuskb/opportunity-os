@@ -3,7 +3,18 @@ import logging
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    Header,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,8 +22,10 @@ from app.agents.orchestrator import AgentOrchestratorService
 from app.api.v1.automation import ops_router
 from app.api.v1.ml import eligibility_router, ml_router
 from app.api.v1.portals import portals_router
+from app.api.v1.sandbox import sandbox_router
 from app.api.v1.voice import voice_router
 from app.core.config import settings
+from app.core.observability import track_product_event
 from app.core.security import AuthenticatedUser, require_supabase_role
 from app.core.security_middleware import rate_limit
 from app.db.session import DatabaseManager, check_db_health, get_db_session
@@ -25,6 +38,8 @@ from app.schemas.common import (
     ApprovalDecisionRequest,
     ApprovalDecisionResponse,
     ApprovalRequestResponse,
+    CanonicalCareerPassportPatchRequest,
+    CanonicalCareerPassportResponse,
     CareerPassportItemCreateRequest,
     CareerPassportResponse,
     CompanyEnrichRequest,
@@ -37,7 +52,9 @@ from app.schemas.common import (
     HealthResponse,
     MonitorCreateRequest,
     MonitorResponse,
+    MonitorUpdateRequest,
     NotificationResponse,
+    OlostepMetricsResponse,
     OpportunityDiscoverRequest,
     OpportunityResponse,
     OrganizationResponse,
@@ -53,9 +70,13 @@ from app.schemas.common import (
     ResumeCreateRequest,
     ResumeCustomizationResponse,
     ResumeDownloadUrlResponse,
+    ResumeGenerateFromPassportRequest,
     ResumeResponse,
     ResumeTailorRequest,
+    ResumeUpdateRequest,
     ResumeVersionResponse,
+    RoleUpgradeRequestCreate,
+    RoleUpgradeRequestResponse,
     SaveOpportunityRequest,
     SaveOpportunityResponse,
     StudentProfileResponse,
@@ -83,6 +104,7 @@ v1_router.include_router(ml_router)
 v1_router.include_router(eligibility_router)
 v1_router.include_router(ops_router)
 v1_router.include_router(portals_router)
+v1_router.include_router(sandbox_router)
 
 _AuthenticatedUser = Annotated[AuthenticatedUser, Depends(require_supabase_role("authenticated"))]
 _DbSession = Annotated[AsyncSession, Depends(get_db_session)]
@@ -152,8 +174,36 @@ async def update_me(
     current_user: _AuthenticatedUser,
     session: _DbSession,
 ) -> ProfileResponse:
-    """Update editable profile fields (email cannot be modified here)."""
+    """Update editable profile fields (email and unverified role escalation disallowed)."""
     return await ProfileService(session).update_profile(current_user, payload)
+
+
+@v1_router.post(
+    "/users/me/role-request",
+    response_model=RoleUpgradeRequestResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Users"],
+)
+async def request_role_upgrade(
+    payload: RoleUpgradeRequestCreate,
+    current_user: _AuthenticatedUser,
+    session: _DbSession,
+) -> RoleUpgradeRequestResponse:
+    """Submit corporate/institutional verification to unlock company or university workspaces."""
+    return await ProfileService(session).request_role_upgrade(current_user, payload)
+
+
+@v1_router.get(
+    "/users/me/role-requests",
+    response_model=list[RoleUpgradeRequestResponse],
+    tags=["Users"],
+)
+async def list_my_role_requests(
+    current_user: _AuthenticatedUser,
+    session: _DbSession,
+) -> list[RoleUpgradeRequestResponse]:
+    """List workspace role verification requests submitted by the authenticated user."""
+    return await ProfileService(session).list_role_upgrade_requests(current_user.user_id)
 
 
 @v1_router.get(
@@ -175,13 +225,15 @@ async def get_my_student_profile(
     tags=["Users"],
 )
 async def upsert_my_student_profile(
+    request: Request,
     payload: StudentProfileUpsertRequest,
     current_user: _AuthenticatedUser,
     session: _DbSession,
 ) -> StudentProfileResponse:
     """Create or update the authenticated student's academic profile."""
-    return await StudentProfileService(session).upsert_student_profile(
-        current_user.user_id, payload
+    adapter = getattr(request.app.state, "embedding_adapter", None)
+    return await StudentProfileService(session, embedding_adapter=adapter).upsert_student_profile(
+        current_user.user_id, payload, email=current_user.email
     )
 
 
@@ -205,12 +257,16 @@ async def list_my_education(
     tags=["Users"],
 )
 async def add_my_education(
+    request: Request,
     payload: EducationCreateRequest,
     current_user: _AuthenticatedUser,
     session: _DbSession,
 ) -> EducationItemResponse:
     """Add an academic education record to the authenticated student's profile."""
-    return await StudentProfileService(session).add_education(current_user.user_id, payload)
+    adapter = getattr(request.app.state, "embedding_adapter", None)
+    return await StudentProfileService(session, embedding_adapter=adapter).add_education(
+        current_user.user_id, payload
+    )
 
 
 @v1_router.delete(
@@ -219,17 +275,62 @@ async def add_my_education(
     tags=["Users"],
 )
 async def delete_my_education(
+    request: Request,
     education_id: UUID,
     current_user: _AuthenticatedUser,
     session: _DbSession,
 ) -> None:
     """Delete an education record owned by the authenticated student."""
-    await StudentProfileService(session).delete_education(current_user.user_id, education_id)
+    adapter = getattr(request.app.state, "embedding_adapter", None)
+    await StudentProfileService(session, embedding_adapter=adapter).delete_education(
+        current_user.user_id, education_id
+    )
 
 
 # ---------------------------------------------------------------------------
 # Career Passport APIs
 # ---------------------------------------------------------------------------
+
+
+@v1_router.get(
+    "/career-passport/canonical",
+    response_model=CanonicalCareerPassportResponse,
+    tags=["Career Passport"],
+)
+async def get_canonical_career_passport(
+    current_user: _AuthenticatedUser,
+    session: _DbSession,
+) -> CanonicalCareerPassportResponse:
+    """Fetch unified Canonical Career Passport merging profile, academics, education, goals & resumes."""
+    return await CareerPassportService(session).get_canonical_passport(
+        current_user.user_id, email=current_user.email
+    )
+
+
+@v1_router.patch(
+    "/career-passport/canonical",
+    response_model=CanonicalCareerPassportResponse,
+    tags=["Career Passport"],
+)
+async def patch_canonical_career_passport(
+    request: Request,
+    payload: CanonicalCareerPassportPatchRequest,
+    current_user: _AuthenticatedUser,
+    session: _DbSession,
+) -> CanonicalCareerPassportResponse:
+    """Partially update any Career Passport domain slice transactionally and sync student embeddings."""
+    adapter = getattr(request.app.state, "embedding_adapter", None)
+    res = await CareerPassportService(session, embedding_adapter=adapter).patch_canonical_passport(
+        current_user.user_id,
+        payload,
+        email=current_user.email,
+    )
+    track_product_event(
+        current_user.user_id,
+        "canonical_passport_updated",
+        {"completenessScore": res.completeness_score},
+    )
+    return res
 
 
 @v1_router.get("/career-passport", response_model=CareerPassportResponse, tags=["Career Passport"])
@@ -247,12 +348,16 @@ async def get_career_passport(
     tags=["Career Passport"],
 )
 async def add_career_passport_item(
+    request: Request,
     payload: CareerPassportItemCreateRequest,
     current_user: _AuthenticatedUser,
     session: _DbSession,
 ) -> CareerPassportResponse:
-    """Add a verified achievement, coursework, certification, or project item."""
-    return await CareerPassportService(session).add_item(current_user.user_id, payload)
+    """Add a verified achievement, coursework, certification, project, or work experience item."""
+    adapter = getattr(request.app.state, "embedding_adapter", None)
+    return await CareerPassportService(session, embedding_adapter=adapter).add_item(
+        current_user.user_id, payload
+    )
 
 
 @v1_router.delete(
@@ -261,12 +366,16 @@ async def add_career_passport_item(
     tags=["Career Passport"],
 )
 async def delete_career_passport_item(
+    request: Request,
     item_id: str,
     current_user: _AuthenticatedUser,
     session: _DbSession,
 ) -> CareerPassportResponse:
     """Remove an item from the authenticated student's Career Passport."""
-    return await CareerPassportService(session).delete_item(current_user.user_id, item_id)
+    adapter = getattr(request.app.state, "embedding_adapter", None)
+    return await CareerPassportService(session, embedding_adapter=adapter).delete_item(
+        current_user.user_id, item_id
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -284,6 +393,11 @@ async def list_opportunities(
     cursor: str | None = Query(default=None),
     limit: int = Query(default=20, ge=1, le=100),
     type: str | None = Query(default=None, alias="type"),  # noqa: A002
+    environment: Literal["all", "real", "simulation"] | None = Query(default=None),
+    country: str | None = Query(default=None, max_length=80),
+    state: str | None = Query(default=None, max_length=120),
+    city: str | None = Query(default=None, max_length=120),
+    work_mode: Literal["onsite", "hybrid", "remote"] | None = Query(default=None),
     q: str | None = Query(default=None, min_length=1, max_length=200),
     active_only: bool = Query(default=True),
     sort_order: Literal["asc", "desc"] = Query(default="desc"),
@@ -293,6 +407,11 @@ async def list_opportunities(
         cursor=cursor,
         limit=limit,
         opp_type=type,
+        environment=environment,
+        country=country,
+        state=state,
+        city=city,
+        work_mode=work_mode,
         search_query=q,
         active_only=active_only,
         sort_order=sort_order,
@@ -499,6 +618,11 @@ async def decide_approval(
         rejection_reason=payload.rejection_reason,
         execute_submission=payload.execute_submission,
     )
+    track_product_event(
+        current_user.user_id,
+        "approval_decided",
+        {"approved": payload.approved, "workflowResumed": bool(resumed.get("workflow_resumed"))},
+    )
     return decision.model_copy(
         update={
             "workflow_resumed": bool(resumed.get("workflow_resumed", False)),
@@ -590,6 +714,53 @@ async def create_resume(
 ) -> ResumeResponse:
     """Create a resume record owned by the authenticated user."""
     return await ResumeService(session).create_resume(current_user.user_id, payload)
+
+
+@v1_router.post(
+    "/resumes/generate",
+    response_model=ResumeResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Resumes"],
+    dependencies=[Depends(rate_limit("resume_generate", limit=20, window_seconds=60))],
+)
+async def generate_resume_from_passport(
+    payload: ResumeGenerateFromPassportRequest,
+    current_user: _AuthenticatedUser,
+    session: _DbSession,
+) -> ResumeResponse:
+    """Automatically generate an ATS-clean structured resume directly from Canonical Career Passport."""
+    res = await ResumeService(session).generate_from_passport(
+        current_user.user_id,
+        title=payload.title,
+        opportunity_id=payload.opportunity_id,
+        custom_focus=payload.custom_focus,
+    )
+    track_product_event(
+        current_user.user_id,
+        "resume_generated_from_passport",
+        {"resumeId": str(res.id)},
+    )
+    return res
+
+
+@v1_router.patch(
+    "/resumes/{resume_id}",
+    response_model=ResumeResponse,
+    tags=["Resumes"],
+)
+async def update_resume(
+    resume_id: UUID,
+    payload: ResumeUpdateRequest,
+    current_user: _AuthenticatedUser,
+    session: _DbSession,
+) -> ResumeResponse:
+    """Update resume title or structured sections and record an immutable ResumeVersion."""
+    return await ResumeService(session).update_resume(
+        resume_id,
+        current_user.user_id,
+        title=payload.title,
+        master_content=payload.master_content,
+    )
 
 
 @v1_router.post(
@@ -697,7 +868,13 @@ async def tailor_resume(
     session: _DbSession,
 ) -> ResumeCustomizationResponse:
     """Tailor an owned resume to a target opportunity using NLI-grounded Passport evidence."""
-    return await ResumeService(session).tailor_resume(resume_id, current_user.user_id, payload)
+    res = await ResumeService(session).tailor_resume(resume_id, current_user.user_id, payload)
+    track_product_event(
+        current_user.user_id,
+        "resume_tailored",
+        {"resumeId": str(resume_id), "opportunityId": str(payload.opportunity_id)},
+    )
+    return res
 
 
 @v1_router.get(
@@ -717,6 +894,27 @@ async def export_resume_pdf(
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@v1_router.get(
+    "/resumes/{resume_id}/docx",
+    tags=["Resumes"],
+)
+async def export_resume_docx(
+    resume_id: UUID,
+    current_user: _AuthenticatedUser,
+    session: _DbSession,
+    version: int | None = Query(default=None, ge=1),
+) -> Response:
+    """Render and download an ATS-clean DOCX for the resume (latest or specified version)."""
+    docx_bytes, filename = await ResumeService(session).export_docx(
+        resume_id, current_user.user_id, version_number=version
+    )
+    return Response(
+        content=docx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
@@ -755,11 +953,79 @@ async def research_live_opportunities(
     """Run live web opportunity research via Olostep, deduplicate, and persist with provenance."""
     olostep_client = getattr(request.app.state, "olostep_client", None)
     crustdata_client = getattr(request.app.state, "crustdata_client", None)
+    embedding_adapter = getattr(request.app.state, "embedding_adapter", None)
     return await IntelligenceService(
         session,
         olostep_client=olostep_client,
         crustdata_client=crustdata_client,
+        embedding_adapter=embedding_adapter,
     ).research_opportunities(current_user.user_id, payload)
+
+
+@v1_router.get(
+    "/research/olostep/metrics",
+    response_model=OlostepMetricsResponse,
+    tags=["Research"],
+)
+async def get_olostep_telemetry(
+    current_user: _AuthenticatedUser,
+    session: _DbSession,
+) -> OlostepMetricsResponse:
+    """Return aggregated Olostep search/scrape/monitor usage and quality metrics."""
+    _ = current_user.user_id
+    return await IntelligenceService(session).get_olostep_metrics()
+
+
+@v1_router.post(
+    "/research/verify-freshness",
+    tags=["Research"],
+    dependencies=[Depends(rate_limit("research_verify", limit=10, window_seconds=60))],
+)
+async def verify_real_opportunities_freshness(
+    request: Request,
+    current_user: _AuthenticatedUser,
+    session: _DbSession,
+    limit: int = Query(default=15, ge=1, le=50),
+) -> dict[str, int]:
+    """Re-verify public accessibility and expiry state of real-world opportunities."""
+    olostep_client = getattr(request.app.state, "olostep_client", None)
+    return await IntelligenceService(
+        session, olostep_client=olostep_client
+    ).verify_opportunities_freshness(user_id=current_user.user_id, limit=limit)
+
+
+@v1_router.post(
+    "/research/olostep/webhook",
+    tags=["Research"],
+)
+async def receive_olostep_webhook(
+    request: Request,
+    session: _DbSession,
+    x_olostep_secret: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Authenticated webhook receiver for Olostep monitor/crawl completion notifications."""
+    expected = settings.OLOSTEP_WEBHOOK_SECRET.strip()
+    if not expected or x_olostep_secret != expected:
+        from app.core.errors import ProblemDetailError
+
+        raise ProblemDetailError(
+            status_code=403,
+            problem_type="urn:problem:forbidden",
+            title="Invalid Olostep Webhook Signature",
+            detail="Missing or invalid X-Olostep-Secret webhook credential.",
+        )
+    body = await request.json()
+    from app.models.entities import AnalyticsEvent
+
+    session.add(
+        AnalyticsEvent(
+            user_id=None,
+            event_name="olostep_webhook_received",
+            event_metadata=body if isinstance(body, dict) else {"payload": body},
+        )
+    )
+    await session.commit()
+    return {"accepted": True}
 
 
 @v1_router.post(
@@ -841,6 +1107,23 @@ async def create_watchtower_monitor(
     olostep_client = getattr(request.app.state, "olostep_client", None)
     return await IntelligenceService(session, olostep_client=olostep_client).create_monitor(
         current_user.user_id, payload
+    )
+
+
+@v1_router.patch(
+    "/watchtower/monitors/{monitor_id}",
+    response_model=MonitorResponse,
+    tags=["Watchtower"],
+)
+async def update_watchtower_monitor(
+    monitor_id: UUID,
+    payload: MonitorUpdateRequest,
+    current_user: _AuthenticatedUser,
+    session: _DbSession,
+) -> MonitorResponse:
+    """Update frequency, URL, organization, or active state for an owned Watchtower monitor."""
+    return await IntelligenceService(session).update_monitor(
+        current_user.user_id, monitor_id, payload
     )
 
 

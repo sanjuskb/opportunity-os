@@ -37,13 +37,13 @@ export function StudentSection() {
               </h2>
 
               <p className="text-slate-400 text-base sm:text-lg leading-relaxed">
-                Never get rejected by opaque algorithms. NexteRaS verifies your degree, marks, and projects directly via DigiLocker and GitHub, then tailors your resume with 94%+ ATS alignment.
+                Never get rejected by opaque algorithms. NexteRaS anchors your degree, marks, and projects to a university-attested Career Passport, then tailors grounded resumes for maximum ATS alignment.
               </p>
 
               <div className="space-y-3 pt-2">
                 <div className="flex items-center gap-3 text-sm text-slate-300">
                   <CheckCircle2 className="h-4 w-4 text-cyan-400 shrink-0" />
-                  <span>AICTE & UGC DigiLocker accreditation directly attached to your profile.</span>
+                  <span>University-attested academic records directly attached to your profile.</span>
                 </div>
                 <div className="flex items-center gap-3 text-sm text-slate-300">
                   <CheckCircle2 className="h-4 w-4 text-cyan-400 shrink-0" />
@@ -82,7 +82,7 @@ export function StudentSection() {
                   </div>
                 </div>
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                  <ShieldCheck className="h-3.5 w-3.5" /> DigiLocker Verified
+                  <ShieldCheck className="h-3.5 w-3.5" /> University Attested
                 </span>
               </div>
 

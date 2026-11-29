@@ -1,55 +1,135 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { GraduationCap, Building2, School } from 'lucide-react';
+import { GraduationCap, Building2, School, KeyRound, Mail } from 'lucide-react';
 import { APP_CONFIG } from '@opportunity-os/shared-config';
 import { createClient } from '@/lib/supabase/client';
 import { getSupabasePublicConfig } from '@/lib/supabase/env';
+import { formatAuthDeliveryError } from '@/lib/auth/oauth';
+import { OAuthButtons } from '@/components/auth/OAuthButtons';
 import { useMockStore } from '../../lib/mock-data/mockStore';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
+
+const RESEND_COOLDOWN_SECONDS = 60;
 
 export default function RegisterPage() {
   const router = useRouter();
   const isConfigured = Boolean(getSupabasePublicConfig());
   const { userRole, setUserRole, setActiveLanguage } = useMockStore();
 
+  const [authMethod, setAuthMethod] = useState<'password' | 'otp'>('password');
   const [step, setStep] = useState<'form' | 'otp'>('form');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [otp, setOtp] = useState('');
+  const [cooldown, setCooldown] = useState(0);
   const [language, setLanguage] = useState<string>(APP_CONFIG.DEFAULT_LANGUAGE);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
-  const handleSendOtp = async (e: React.FormEvent) => {
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldown]);
+
+  // If the user clicks the Supabase confirmation link in another tab, advance immediately.
+  useEffect(() => {
+    if (!isConfigured) return;
+    const supabase = createClient();
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if ((event === 'SIGNED_IN' || event === 'USER_UPDATED') && session) {
+        router.push('/onboarding');
+        router.refresh();
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, [isConfigured, router]);
+
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setStatusMsg(null);
     if (!isConfigured) {
       setErrorMsg('Supabase public credentials are not configured.');
       return;
     }
+    const cleanEmail = email.trim();
+    if (authMethod === 'password' && password.length < 8) {
+      setErrorMsg('Password must be at least 8 characters.');
+      return;
+    }
+
     setIsLoading(true);
     try {
       const supabase = createClient();
-      const { error } = await supabase.auth.signInWithOtp({
-        email: email.trim(),
-        options: {
-          shouldCreateUser: true,
-          data: { full_name: fullName.trim(), preferred_language: language, user_role: userRole },
-        },
-      });
-      if (error) {
-        setErrorMsg(error.message);
-        return;
-      }
+      const emailRedirectTo = `${window.location.origin}/auth/callback?next=/onboarding`;
+      const userData = {
+        full_name: fullName.trim(),
+        preferred_language: language,
+        requested_role: userRole,
+        user_role: 'student',
+      };
       setActiveLanguage(language as typeof APP_CONFIG.DEFAULT_LANGUAGE);
-      setStep('otp');
+
+      if (authMethod === 'password') {
+        const { data, error } = await supabase.auth.signUp({
+          email: cleanEmail,
+          password,
+          options: {
+            emailRedirectTo,
+            data: userData,
+          },
+        });
+        if (error) {
+          setErrorMsg(formatAuthDeliveryError(error.message));
+          return;
+        }
+        if (data.session) {
+          router.push('/onboarding');
+          router.refresh();
+          return;
+        }
+        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          setErrorMsg('An account with this email already exists. Please sign in on the Login page.');
+          return;
+        }
+        setStatusMsg(
+          `Verification email dispatched to ${cleanEmail}. Click the confirmation link in your inbox, or enter your 6-digit OTP code below.`
+        );
+        setCooldown(RESEND_COOLDOWN_SECONDS);
+        setStep('otp');
+      } else {
+        const { error } = await supabase.auth.signInWithOtp({
+          email: cleanEmail,
+          options: {
+            shouldCreateUser: true,
+            emailRedirectTo,
+            data: userData,
+          },
+        });
+        if (error) {
+          setErrorMsg(formatAuthDeliveryError(error.message));
+          return;
+        }
+        setStatusMsg(
+          `Verification email sent to ${cleanEmail}. Enter the 6-digit OTP code from your email or click the confirmation link.`
+        );
+        setCooldown(RESEND_COOLDOWN_SECONDS);
+        setStep('otp');
+      }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Registration failed.');
+      setErrorMsg(err instanceof Error ? formatAuthDeliveryError(err.message) : 'Registration failed.');
     } finally {
       setIsLoading(false);
     }
@@ -58,22 +138,65 @@ export default function RegisterPage() {
   const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    const cleanedOtp = otp.replace(/\D/g, '').slice(0, 6);
+    if (cleanedOtp.length !== 6) {
+      setErrorMsg('Enter the 6-digit code from your email, or click the confirmation link in your inbox.');
+      return;
+    }
     setIsLoading(true);
     try {
       const supabase = createClient();
+      const verifyType = (authMethod === 'password' ? 'signup' : 'email') as 'signup' | 'email';
       const { error } = await supabase.auth.verifyOtp({
         email: email.trim(),
-        token: otp.trim(),
-        type: 'email',
+        token: cleanedOtp,
+        type: verifyType,
       });
       if (error) {
-        setErrorMsg(error.message);
+        setErrorMsg(formatAuthDeliveryError(error.message));
         return;
       }
       router.push('/onboarding');
       router.refresh();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'OTP verification failed.');
+      setErrorMsg(err instanceof Error ? formatAuthDeliveryError(err.message) : 'OTP verification failed.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleResend = async () => {
+    if (cooldown > 0 || isLoading || !isConfigured) return;
+    setErrorMsg(null);
+    setIsLoading(true);
+    const cleanEmail = email.trim();
+    try {
+      const supabase = createClient();
+      const emailRedirectTo = `${window.location.origin}/auth/callback?next=/onboarding`;
+      if (authMethod === 'password') {
+        const { error } = await supabase.auth.resend({
+          type: 'signup',
+          email: cleanEmail,
+          options: { emailRedirectTo },
+        });
+        if (error) {
+          setErrorMsg(formatAuthDeliveryError(error.message));
+          return;
+        }
+      } else {
+        const { error } = await supabase.auth.signInWithOtp({
+          email: cleanEmail,
+          options: { shouldCreateUser: true, emailRedirectTo },
+        });
+        if (error) {
+          setErrorMsg(formatAuthDeliveryError(error.message));
+          return;
+        }
+      }
+      setCooldown(RESEND_COOLDOWN_SECONDS);
+      setStatusMsg(`Verification resent to ${cleanEmail}.`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? formatAuthDeliveryError(err.message) : 'Could not resend verification.');
     } finally {
       setIsLoading(false);
     }
@@ -144,15 +267,69 @@ export default function RegisterPage() {
               {errorMsg}
             </div>
           )}
+          {statusMsg && (
+            <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3 text-xs text-emerald-200">
+              {statusMsg}
+            </div>
+          )}
+
+          {step === 'form' && (
+            <>
+              <OAuthButtons
+                nextPath="/onboarding"
+                mode="signup"
+                disabled={isLoading}
+                isConfigured={isConfigured}
+                onStart={() => {
+                  setStatusMsg(null);
+                }}
+                onError={setErrorMsg}
+              />
+              <div className="relative flex items-center py-1">
+                <div className="flex-grow border-t border-slate-800" />
+                <span className="mx-3 text-[11px] uppercase tracking-wider text-slate-500">
+                  or create with email
+                </span>
+                <div className="flex-grow border-t border-slate-800" />
+              </div>
+            </>
+          )}
 
           {step === 'form' ? (
-            <form onSubmit={handleSendOtp} className="space-y-4">
+            <form onSubmit={handleRegisterSubmit} className="space-y-4">
+              <div className="grid grid-cols-2 gap-2 p-1 rounded-lg border border-slate-800 bg-[#0B0F19]">
+                <button
+                  type="button"
+                  onClick={() => setAuthMethod('password')}
+                  className={`flex items-center justify-center gap-1.5 py-1.5 rounded text-xs font-semibold transition ${
+                    authMethod === 'password'
+                      ? 'bg-slate-800 text-cyan-300'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  <span>Email + Password</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAuthMethod('otp')}
+                  className={`flex items-center justify-center gap-1.5 py-1.5 rounded text-xs font-semibold transition ${
+                    authMethod === 'otp'
+                      ? 'bg-slate-800 text-cyan-300'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  <span>Magic Link / OTP</span>
+                </button>
+              </div>
+
               <Input
                 label="Full Name"
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 required
-                placeholder="Sanju S. Kumar"
+                placeholder="Full Name (e.g. Aarav Sharma)"
               />
               <Input
                 label="College or Organization Email"
@@ -162,6 +339,16 @@ export default function RegisterPage() {
                 required
                 placeholder="name@college.edu.in"
               />
+              {authMethod === 'password' && (
+                <Input
+                  label="Password (min. 8 characters)"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  placeholder="••••••••"
+                />
+              )}
               <Select
                 label="Preferred Operating & Voice Language"
                 value={language}
@@ -172,31 +359,63 @@ export default function RegisterPage() {
                 }))}
               />
               <Button type="submit" variant="glow" size="md" className="w-full" isLoading={isLoading}>
-                <span>Send 6-Digit Verification Code</span>
+                <span>
+                  {authMethod === 'password'
+                    ? 'Create Account & Verify Email'
+                    : 'Send Verification Link or Code'}
+                </span>
               </Button>
             </form>
           ) : (
             <form onSubmit={handleVerifyOtp} className="space-y-4">
-              <p className="text-xs text-slate-300">
-                Enter the 6-digit verification code sent to <span className="text-cyan-300">{email}</span>.
-              </p>
+              <div className="rounded-lg border border-cyan-500/20 bg-cyan-950/20 p-3 text-xs text-slate-300 space-y-1">
+                <p>
+                  We sent verification instructions to <span className="text-cyan-300">{email}</span>.
+                </p>
+                <p className="text-[11px] text-slate-400">
+                  If your email contains a confirmation link button, click it to go straight to Onboarding.
+                  If your Supabase template includes a 6-digit OTP token, enter it below.
+                </p>
+              </div>
               <Input
-                label="Verification Code"
+                label="6-Digit Verification Code (if received)"
                 value={otp}
                 onChange={(e) => setOtp(e.target.value)}
-                required
+                inputMode="numeric"
+                maxLength={6}
                 placeholder="123456"
               />
               <Button type="submit" variant="glow" size="md" className="w-full" isLoading={isLoading}>
-                <span>Verify & Continue to Onboarding</span>
+                <span>Verify 6-Digit Code &amp; Continue</span>
               </Button>
+              <div className="flex items-center justify-between text-xs text-slate-400">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStep('form');
+                    setOtp('');
+                    setErrorMsg(null);
+                  }}
+                  className="hover:text-white"
+                >
+                  Change email
+                </button>
+                <button
+                  type="button"
+                  disabled={cooldown > 0 || isLoading}
+                  onClick={() => void handleResend()}
+                  className="text-cyan-400 hover:text-cyan-300 disabled:text-slate-600"
+                >
+                  {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend Email'}
+                </button>
+              </div>
             </form>
           )}
 
           <p className="text-center text-xs text-slate-400">
             Already registered?{' '}
             <Link href="/login" className="text-cyan-400 hover:underline font-semibold">
-              Sign in with Email or Google
+              Sign in with Password, OTP, Google, GitHub or LinkedIn
             </Link>
           </p>
         </div>

@@ -38,6 +38,8 @@ def configure_observability(cfg: Settings) -> None:
         try:
             from posthog import Posthog
 
+            if _posthog_client is not None:
+                shutdown_observability()
             _posthog_client = Posthog(
                 project_api_key=cfg.POSTHOG_API_KEY.strip(),
                 host=cfg.POSTHOG_HOST.strip() or "https://us.i.posthog.com",

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { getSupabasePublicConfig } from '@/lib/supabase/env';
+import { formatAuthDeliveryError } from '@/lib/auth/oauth';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 
@@ -22,19 +23,20 @@ export default function ForgotPasswordPage() {
       setErrorMsg('Supabase public configuration is not available in this environment.');
       return;
     }
+    const trimmedEmail = email.trim();
     setSubmitting(true);
     try {
       const supabase = createClient();
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      const { error } = await supabase.auth.resetPasswordForEmail(trimmedEmail, {
         redirectTo: `${window.location.origin}/auth/callback?next=/settings`,
       });
       if (error) {
-        setErrorMsg(error.message);
+        setErrorMsg(formatAuthDeliveryError(error.message));
         return;
       }
       setIsSubmitted(true);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Unable to dispatch reset link.');
+      setErrorMsg(err instanceof Error ? formatAuthDeliveryError(err.message) : 'Unable to dispatch reset link.');
     } finally {
       setSubmitting(false);
     }

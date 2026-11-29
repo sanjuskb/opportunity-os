@@ -5,6 +5,8 @@ export interface VoiceStreamCallbacks {
   onUserTranscript?: (text: string) => void;
   onAiTranscript?: (text: string) => void;
   onToolExecuted?: (toolName: string) => void;
+  onTurnComplete?: () => void;
+  onSessionPersisted?: (status?: string) => void;
   onError?: (message: string) => void;
 }
 
@@ -18,6 +20,7 @@ export class AudioStreamingService {
   private inputAudioContext: AudioContext | null = null;
   private playbackAudioContext: AudioContext | null = null;
   private processorNode: ScriptProcessorNode | null = null;
+  private workletNode: AudioWorkletNode | null = null;
   private nextPlaybackTime = 0;
   private activeSources: AudioBufferSourceNode[] = [];
   private callbacks: VoiceStreamCallbacks;
@@ -33,6 +36,7 @@ export class AudioStreamingService {
       socket.binaryType = 'arraybuffer';
       this.ws = socket;
 
+      let isLive = false;
       const timer = window.setTimeout(() => {
         if (socket.readyState !== WebSocket.OPEN) {
           socket.close();
@@ -58,18 +62,21 @@ export class AudioStreamingService {
           const msg = JSON.parse(event.data) as Record<string, unknown>;
           const ev = String(msg.event || '');
           if (ev === 'live_connected') {
+            isLive = true;
             this.callbacks.onStatusChange?.('live');
             resolve(true);
           } else if (ev === 'session_acknowledged') {
             // Wait briefly for live_connected; otherwise caller uses fallback or text_turn
             window.setTimeout(() => {
-              if (this.ws?.readyState === WebSocket.OPEN) {
+              if (!isLive && this.ws?.readyState === WebSocket.OPEN) {
                 this.callbacks.onStatusChange?.('fallback');
               }
               resolve(true);
-            }, 600);
+            }, 900);
           } else if (ev === 'live_degraded') {
-            this.callbacks.onStatusChange?.('fallback');
+            if (!isLive) {
+              this.callbacks.onStatusChange?.('fallback');
+            }
             resolve(true);
           } else if (ev === 'user_transcript' && typeof msg.text === 'string') {
             this.callbacks.onUserTranscript?.(msg.text);
@@ -77,6 +84,10 @@ export class AudioStreamingService {
             this.callbacks.onAiTranscript?.(msg.text);
           } else if (ev === 'tool_executed' && typeof msg.tool === 'string') {
             this.callbacks.onToolExecuted?.(msg.tool);
+          } else if (ev === 'turn_complete') {
+            this.callbacks.onTurnComplete?.();
+          } else if (ev === 'session_persisted') {
+            this.callbacks.onSessionPersisted?.(typeof msg.status === 'string' ? msg.status : undefined);
           } else if (ev === 'audio_delta' && typeof msg.data === 'string') {
             this.playBase64Pcm24k(msg.data);
           } else if (ev === 'playback_cancelled') {
@@ -119,6 +130,27 @@ export class AudioStreamingService {
     const ctx = new AudioCtx({ sampleRate: 16000 });
     this.inputAudioContext = ctx;
     const source = ctx.createMediaStreamSource(stream);
+
+    if (ctx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
+      try {
+        await ctx.audioWorklet.addModule('/pcm-worklet-processor.js');
+        const worklet = new AudioWorkletNode(ctx, 'pcm-capture-worklet');
+        this.workletNode = worklet;
+        worklet.port.onmessage = (ev: MessageEvent<Float32Array>) => {
+          if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+          const pcm = downsampleToPcm16(ev.data, ctx.sampleRate, 16000);
+          if (pcm.byteLength > 0) {
+            this.ws.send(pcm.buffer);
+          }
+        };
+        source.connect(worklet);
+        worklet.connect(ctx.destination);
+        return;
+      } catch {
+        // Gracefully fall back to ScriptProcessorNode below when worklet asset is blocked
+      }
+    }
+
     const processor = ctx.createScriptProcessor(4096, 1, 1);
     this.processorNode = processor;
 
@@ -154,6 +186,10 @@ export class AudioStreamingService {
   }
 
   stopMicrophone(): void {
+    if (this.workletNode) {
+      this.workletNode.disconnect();
+      this.workletNode = null;
+    }
     if (this.processorNode) {
       this.processorNode.disconnect();
       this.processorNode = null;
@@ -173,10 +209,29 @@ export class AudioStreamingService {
   disconnect(): void {
     this.stopMicrophone();
     this.stopPlayback();
-    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
-      this.ws.close();
-    }
+    const sock = this.ws;
     this.ws = null;
+    if (!sock) return;
+    if (sock.readyState === WebSocket.OPEN) {
+      try {
+        sock.send(JSON.stringify({ event: 'end_session' }));
+      } catch {
+        // Ignore send errors on closing sockets
+      }
+      window.setTimeout(() => {
+        try {
+          if (sock.readyState === WebSocket.OPEN || sock.readyState === WebSocket.CONNECTING) {
+            sock.close();
+          }
+        } catch {
+          // Ignore already-closed sockets
+        }
+      }, 150);
+      return;
+    }
+    if (sock.readyState === WebSocket.CONNECTING) {
+      sock.close();
+    }
   }
 
   private stopPlayback(): void {

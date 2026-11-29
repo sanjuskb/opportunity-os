@@ -63,7 +63,7 @@ export default function ApplicantPipelinePage() {
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-bold text-white text-base">{app.candidateName}</span>
                       <span className="text-xs text-cyan-300">{app.opportunityTitle}</span>
-                      <Badge variant="slate">{app.status}</Badge>
+                      <Badge variant={app.status === 'accepted' ? 'emerald' : 'slate'}>{app.status}</Badge>
                     </div>
                     <div className="text-xs text-slate-400">
                       {app.collegeName} {app.cgpa != null ? `• CGPA ${app.cgpa}` : ''}
@@ -71,12 +71,13 @@ export default function ApplicantPipelinePage() {
                   </div>
                   <div className="flex gap-2">
                     <Button
-                      variant="primary"
+                      variant={app.status === 'accepted' ? 'secondary' : 'primary'}
                       size="sm"
+                      disabled={app.status === 'accepted'}
                       isLoading={advanceMutation.isPending}
                       onClick={() => void advanceMutation.mutate({ id: app.applicationId, status: 'accepted' })}
                     >
-                      Advance / Shortlist
+                      {app.status === 'accepted' ? 'Shortlisted' : 'Advance / Shortlist'}
                     </Button>
                   </div>
                 </CardContent>

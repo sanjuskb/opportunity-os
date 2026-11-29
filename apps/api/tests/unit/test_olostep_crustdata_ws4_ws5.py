@@ -180,3 +180,62 @@ async def test_crustdata_client_enrich_job_search_cache_and_unconfigured_guard()
 
     jobs = await client.search_jobs("Software Engineering Intern", limit=5)
     assert len(jobs) == 1
+
+    # Also verify Crustdata 2025-11-01 nested matches -> company_data -> basic_info parsing
+    def _nested_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "matched_on": "domain",
+                    "match_type": "exact",
+                    "matches": [
+                        {
+                            "confidence_score": 1.0,
+                            "company_data": {
+                                "crustdata_company_id": 622928,
+                                "basic_info": {
+                                    "name": "Postman",
+                                    "primary_domain": "postman.com",
+                                    "employee_count_range": "501-1000",
+                                    "company_type": "Privately Held",
+                                    "markets": ["PRIVATE", "API Platform"],
+                                    "description": "Postman is the world's leading API platform.",
+                                },
+                            },
+                        }
+                    ],
+                }
+            ],
+        )
+
+    nested_client = CrustdataClient(
+        Settings(CRUSTDATA_API_KEY="crust_live_test_key_12345"),
+        transport=httpx.MockTransport(_nested_handler),
+    )
+    nested_org = await nested_client.identify_or_enrich_company(domain="postman.com")
+    assert nested_org is not None
+    assert nested_org.name == "Postman"
+    assert nested_org.domain == "postman.com"
+    assert nested_org.headcount_range == "501-1000"
+    assert nested_org.funding_stage == "Privately Held"
+    assert nested_org.industry == "PRIVATE, API Platform"
+    assert "API platform" in (nested_org.description or "")
+
+
+def test_extract_org_name_filters_dates_prepositions_and_telegram_noise() -> None:
+    from app.services.intelligence import _extract_org_name
+
+    assert _extract_org_name("Backend Intern - 6 May 2026", "https://acme.ai/jobs/1") == "Acme"
+    assert _extract_org_name("SDE Intern - In", "https://careers.razorpay.com/sde") == "Careers"
+    assert _extract_org_name("AI Intern - 2026", "https://stripe.com/jobs") == "Stripe"
+    assert (
+        _extract_org_name(
+            "Hiring - Off Campus Drive Updates – Telegram", "https://unstop.com/o/123"
+        )
+        == "Unstop"
+    )
+    assert (
+        _extract_org_name("ML Intern at WhatBytes | Bengaluru", "https://whatbytes.com/jobs")
+        == "WhatBytes"
+    )

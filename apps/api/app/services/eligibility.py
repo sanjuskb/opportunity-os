@@ -131,7 +131,13 @@ def _aggregate_student_skills(
                     _add(str(s))
 
     if passport:
-        for bucket in (passport.projects, passport.certifications, passport.coursework):
+        for bucket in (
+            passport.projects,
+            passport.work_experience,
+            passport.certifications,
+            passport.coursework,
+            passport.verified_achievements,
+        ):
             if isinstance(bucket, list):
                 for item in bucket:
                     if isinstance(item, dict):
