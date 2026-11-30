@@ -10,6 +10,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { QUERY_KEYS } from '../../lib/queries/useOpportunityOs';
 import { getMessages } from '../../lib/i18n/messages';
 import { AudioStreamingService } from '../../lib/voice/audioStreamer';
+import { SafeMarkdown } from '../ui/SafeMarkdown';
 
 const DEMO_VOICE_QUERIES: Record<
   string,
@@ -358,7 +359,7 @@ export function VoiceDrawer() {
                   <Sparkles className="h-3.5 w-3.5 text-violet-400" />
                   <span>NexteRaS Intelligence:</span>
                 </div>
-                <p className="text-slate-200 leading-relaxed whitespace-pre-wrap">{currentAiResponse}</p>
+                <SafeMarkdown text={currentAiResponse} className="leading-relaxed" />
                 <div className="pt-1">
                   <Link
                     href={currentScenario.actionLink}

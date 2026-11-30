@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { EmailOtpType } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
-import { sanitizeNextPath } from '@/lib/auth/redirect';
+import { sanitizeNextPath, getDefaultWorkspaceRoute } from '@/lib/auth/redirect';
 
 const VALID_OTP_TYPES = new Set<EmailOtpType>([
   'signup',
@@ -12,12 +12,38 @@ const VALID_OTP_TYPES = new Set<EmailOtpType>([
   'email',
 ]);
 
+async function resolveCallbackDestination(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  rawNext: string | null,
+  fallbackPath: string
+): Promise<string> {
+  if (rawNext) {
+    return sanitizeNextPath(rawNext, fallbackPath);
+  }
+  try {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (user?.id) {
+      const { data } = await supabase
+        .from('profiles')
+        .select('user_role')
+        .eq('id', user.id)
+        .maybeSingle();
+      return getDefaultWorkspaceRoute((data?.user_role as string | undefined) ?? null);
+    }
+  } catch {
+    // Fall back safely to default workspace route
+  }
+  return fallbackPath;
+}
+
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get('code');
   const tokenHash = searchParams.get('token_hash');
   const otpTypeRaw = searchParams.get('type');
-  const nextPath = sanitizeNextPath(searchParams.get('next'), '/overview');
+  const rawNext = searchParams.get('next');
 
   try {
     const supabase = await createClient();
@@ -27,7 +53,8 @@ export async function GET(request: Request) {
       if (error) {
         return NextResponse.redirect(`${origin}/login?error=oauth_exchange_failed`);
       }
-      return NextResponse.redirect(`${origin}${nextPath}`);
+      const dest = await resolveCallbackDestination(supabase, rawNext, '/overview');
+      return NextResponse.redirect(`${origin}${dest}`);
     }
 
     if (tokenHash && otpTypeRaw && VALID_OTP_TYPES.has(otpTypeRaw as EmailOtpType)) {
@@ -38,7 +65,8 @@ export async function GET(request: Request) {
       if (error) {
         return NextResponse.redirect(`${origin}/login?error=email_verification_failed`);
       }
-      return NextResponse.redirect(`${origin}${nextPath}`);
+      const dest = await resolveCallbackDestination(supabase, rawNext, '/overview');
+      return NextResponse.redirect(`${origin}${dest}`);
     }
 
     return NextResponse.redirect(`${origin}/login?error=missing_oauth_code`);

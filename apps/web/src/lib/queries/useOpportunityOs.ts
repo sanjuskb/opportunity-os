@@ -76,12 +76,13 @@ export function useUpdateUserProfile() {
   });
 }
 
-export function useStudentProfile() {
+export function useStudentProfile(options?: { enabled?: boolean }) {
   const { user, apiClient, loading } = useAuth();
+  const extraEnabled = options?.enabled ?? true;
   return useQuery({
     queryKey: QUERY_KEYS.studentProfile,
     queryFn: () => apiClient.getStudentProfile(),
-    enabled: Boolean(user) && !loading,
+    enabled: extraEnabled && Boolean(user) && !loading,
     retry: false,
   });
 }

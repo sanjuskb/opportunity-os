@@ -1,13 +1,14 @@
 'use client';
 
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowRight, ShieldCheck, Mail, KeyRound } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { getSupabasePublicConfig } from '@/lib/supabase/env';
-import { sanitizeNextPath } from '@/lib/auth/redirect';
+import { getDefaultWorkspaceRoute, sanitizeNextPath } from '@/lib/auth/redirect';
 import { formatAuthDeliveryError } from '@/lib/auth/oauth';
+import { useAuth } from '@/components/auth/AuthProvider';
 import { OAuthButtons } from '@/components/auth/OAuthButtons';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -17,7 +18,9 @@ const RESEND_COOLDOWN_SECONDS = 60;
 function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = sanitizeNextPath(searchParams.get('next'), '/overview');
+  const { apiClient } = useAuth();
+  const rawNextParam = searchParams.get('next');
+  const nextPath = sanitizeNextPath(rawNextParam, '/overview');
   const urlError = searchParams.get('error');
   const isConfigured = Boolean(getSupabasePublicConfig());
 
@@ -33,6 +36,30 @@ function LoginContent() {
     urlError ? 'Authentication could not be completed. Please try again.' : null
   );
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  const navigatingRef = useRef(false);
+
+  const navigateAfterAuth = useCallback(
+    async (accessToken?: string) => {
+      if (navigatingRef.current) return;
+      navigatingRef.current = true;
+      let dest = nextPath;
+      if (!rawNextParam) {
+        if (accessToken) {
+          apiClient.setToken(accessToken);
+        }
+        try {
+          const profile = await apiClient.getMyProfile();
+          dest = getDefaultWorkspaceRoute(profile.userRole);
+        } catch {
+          dest = '/overview';
+        }
+      }
+      router.push(dest);
+      router.refresh();
+    },
+    [apiClient, nextPath, rawNextParam, router]
+  );
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -50,16 +77,17 @@ function LoginContent() {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
       if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && session) {
-        router.push(nextPath);
-        router.refresh();
+        void navigateAfterAuth(session.access_token);
       }
     });
     return () => subscription.unsubscribe();
-  }, [isConfigured, nextPath, router]);
+  }, [isConfigured, navigateAfterAuth]);
 
   async function dispatchEmailOtp(trimmedEmail: string) {
     const supabase = createClient();
-    const emailRedirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`;
+    const emailRedirectTo = rawNextParam
+      ? `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath)}`
+      : `${window.location.origin}/auth/callback`;
     const { error } = await supabase.auth.signInWithOtp({
       email: trimmedEmail,
       options: {
@@ -101,7 +129,7 @@ function LoginContent() {
           setErrorMessage('Please enter your password.');
           return;
         }
-        const { error } = await supabase.auth.signInWithPassword({
+        const { data, error } = await supabase.auth.signInWithPassword({
           email: trimmedEmail,
           password,
         });
@@ -113,8 +141,7 @@ function LoginContent() {
           return;
         }
         setStatusMessage('Signed in successfully. Redirecting...');
-        router.push(nextPath);
-        router.refresh();
+        await navigateAfterAuth(data.session?.access_token);
         return;
       }
 
@@ -139,7 +166,7 @@ function LoginContent() {
     setLoadingOtp(true);
     try {
       const supabase = createClient();
-      const { error } = await supabase.auth.verifyOtp({
+      const { data, error } = await supabase.auth.verifyOtp({
         email: email.trim(),
         token: cleanedOtp,
         type: needsConfirmEmail ? 'signup' : 'email',
@@ -149,8 +176,7 @@ function LoginContent() {
         return;
       }
       setStatusMessage('Signed in successfully. Redirecting...');
-      router.push(nextPath);
-      router.refresh();
+      await navigateAfterAuth(data.session?.access_token);
     } catch (err) {
       setErrorMessage(err instanceof Error ? formatAuthDeliveryError(err.message) : 'Verification failed.');
     } finally {
@@ -233,7 +259,7 @@ function LoginContent() {
           )}
 
           <OAuthButtons
-            nextPath={nextPath}
+            nextPath={rawNextParam ? nextPath : ''}
             mode="signin"
             disabled={loadingOtp}
             isConfigured={isConfigured}

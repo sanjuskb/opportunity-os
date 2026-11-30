@@ -62,7 +62,7 @@ export default function RoleSelectionPage() {
         if (user) {
           await updateProfile.mutateAsync({ userRole: role });
         }
-        router.push(role === 'company' ? '/company/dashboard' : '/university/dashboard');
+        router.push(role === 'company' ? '/company/dashboard' : role === 'university' ? '/university/dashboard' : '/overview');
       } catch (err) {
         setErrorMsg(err instanceof Error ? err.message : 'Failed to switch role.');
         setSavingRole(null);

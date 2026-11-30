@@ -27,12 +27,12 @@ import { useAuth } from '@/components/auth/AuthProvider';
 import {
   QUERY_KEYS,
   useApplications,
+  useCanonicalCareerPassport,
   useCreateApplication,
   useDiscoverOpportunities,
   useOlostepMetrics,
   useOpportunities,
   useSavedOpportunities,
-  useStudentProfile,
   useToggleSaveOpportunity,
   useVerifyOpportunitiesFreshness,
 } from '@/lib/queries/useOpportunityOs';
@@ -63,7 +63,8 @@ export default function OpportunitiesPage() {
         ? (selectedWorkMode as 'onsite' | 'hybrid' | 'remote')
         : undefined,
   });
-  const { data: studentProfile } = useStudentProfile();
+  const { data: canonicalPassport } = useCanonicalCareerPassport();
+  const studentProfile = canonicalPassport?.studentProfile;
   const { data: savedRows } = useSavedOpportunities();
   const { data: applications } = useApplications();
   const { data: olostepMetrics } = useOlostepMetrics();

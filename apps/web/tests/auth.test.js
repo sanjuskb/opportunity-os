@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitizeNextPath } from '../src/lib/auth/redirect.ts';
+import { sanitizeNextPath, getDefaultWorkspaceRoute } from '../src/lib/auth/redirect.ts';
 import { isProtectedPath, shouldFailClosedWithoutConfig } from '../src/lib/auth/route-guard.ts';
 import { getSupabasePublicConfig } from '../src/lib/supabase/env.ts';
 import { OAUTH_PROVIDERS, extractOAuthProfileFields, formatAuthDeliveryError } from '../src/lib/auth/oauth.ts';
@@ -200,4 +200,11 @@ test('GitHub and LinkedIn OIDC providers, metadata extraction, and SMTP fallback
   assert.equal(formatAuthDeliveryError('Invalid login credentials'), 'Invalid login credentials');
   assert.equal('shouldTriggerDevEmailFallback' in oauthHelpers, false);
   assert.equal('requestDevEmailFallbackViaApi' in oauthHelpers, false);
+});
+
+test('getDefaultWorkspaceRoute routes each role to its workspace home', () => {
+  assert.equal(getDefaultWorkspaceRoute('company'), '/company/dashboard');
+  assert.equal(getDefaultWorkspaceRoute('university'), '/university/dashboard');
+  assert.equal(getDefaultWorkspaceRoute('student'), '/overview');
+  assert.equal(getDefaultWorkspaceRoute(null), '/overview');
 });

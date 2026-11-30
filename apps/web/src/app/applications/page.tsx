@@ -24,6 +24,7 @@ export default function ApplicationsPage() {
   const { user } = useAuth();
   const { data: applications, isLoading } = useApplications();
   const { data: oppPage } = useOpportunities({ limit: 50 });
+  const { data: simOppPage } = useOpportunities({ environment: 'simulation', limit: 50 });
   const { data: pendingApprovals } = usePendingApprovals();
   const { data: browserLogs } = useBrowserLogs();
   const prepareMutation = usePrepareAutomation();
@@ -35,7 +36,16 @@ export default function ApplicationsPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const apps = applications ?? [];
-  const opps = oppPage?.items ?? [];
+  const opps = React.useMemo(() => {
+    const merged = new Map<string, NonNullable<typeof oppPage>['items'][number]>();
+    for (const item of oppPage?.items ?? []) {
+      merged.set(item.id, item);
+    }
+    for (const item of simOppPage?.items ?? []) {
+      merged.set(item.id, item);
+    }
+    return Array.from(merged.values());
+  }, [oppPage?.items, simOppPage?.items]);
   const approvals = pendingApprovals ?? [];
   const logs = browserLogs ?? [];
 
@@ -198,6 +208,9 @@ export default function ApplicationsPage() {
                         >
                           {app.status.replace(/_/g, ' ')}
                         </Badge>
+                        {app.confirmationCode && (
+                          <Badge variant="emerald">Receipt: {app.confirmationCode}</Badge>
+                        )}
                       </div>
                       <div className="text-xs text-slate-400 flex items-center gap-3">
                         <span className="font-medium text-slate-200">{opp?.organization || 'Organization'}</span>
