@@ -1,0 +1,19 @@
+# NexteRaS — Phase 8: Security Regression Report
+
+**Audited & Verified:** 2026-11-30  
+**Scope:** Authentication & JWT verification, Hosted Supabase RLS + PostgREST lockdown (domain + LangGraph checkpoint tables), private `resumes` Storage RLS, SSRF/XSS/sandbox isolation guards, RBAC boundaries, and secret hygiene.
+
+---
+
+## 1. Automated & Live Security Verification Matrix
+
+| Security Control / Test Area | Verification Method / Probe | Observed Outcome | Status |
+| :--- | :--- | :--- | :--- |
+| **Authentication & JWT Cryptographic Enforcement (`ES256`/`RS256` JWKS + `HS256`)** | `pytest tests\unit\test_auth_jwt.py` (**`13 passed in 0.90s`** & `109/109` full suite); live Chromium `/login` verification | Validates `ES256` EC P-256 Hosted JWKS (`kid: 2dc78c79...`), `aud`, `iss`, `exp`, `iat` (`5s` NTP clock-skew leeway; `+30s` future `iat` rejected `401`), rejects `alg=none`, missing `sub`/`role`, malformed UUIDs, and expired JWTs (`401`). | **Verified** |
+| **Fail-Closed Route Protection & Open-Redirect Guard** | `node --test tests\auth.test.js` (`7` auth tests inside **`20/20` web pass**) | Middleware blocks unauthenticated access on all `15` protected route prefixes (`fail-closed` in `production` or when `NEXT_PUBLIC_ALLOW_DEV_BYPASS !== 'true'`); `sanitizeNextPath` blocks `https://`, `//`, `/\` open redirects. | **Verified** |
+| **LangGraph Checkpoint Tables PostgREST Lockdown (`Hosted Supabase`)** | `phase8_security_probe.py` HTTP GET to `${SUPABASE_URL}/rest/v1/{table}` with `anon` key + SQL `pg_tables` / `role_table_grants` check | Hosted `checkpoints`, `checkpoint_blobs`, `checkpoint_writes`, `checkpoint_migrations` all have `rowsecurity = true`, zero `anon`/`authenticated` table grants, and return **HTTP `401`** (`42501 permission denied`) via PostgREST while backend `postgres`/`PostgresSaver` reads/writes normally. | **Verified** |
+| **Domain RLS & Private `resumes` Storage Isolation (`Hosted Supabase`)** | `phase1_db_deep_audit.py` + `phase8_security_probe.py` | `36/36` `public` tables have `RLS enabled = true` (`65` policies); `anon` REST queries to `profiles`, `student_profiles`, `applications`, `resumes`, `opportunity_sources`, `opportunity_embeddings` return `[]` (`0` rows); public Storage fetch to `resumes` bucket returns HTTP **`400` blocked** (`4` owner-folder RLS policies verified). | **Verified** |
+| **Environment A vs Environment B Isolation & SSRF Guards** | `test_architecture_completion.py`, `test_olostep_crustdata_ws4_ws5.py`, plus `phase4_save_vectors_and_verify.py` against Hosted Supabase | `assert_sandbox_opportunity_allowed()` blocks `real` (`external_manual`) opportunities with HTTP **`403`** (`urn:problem:real_external_submission_forbidden`); `validate_public_http_url()` blocks private/loopback/`metadata.google.internal`/`.local`/`.internal` SSRF targets; HTML `<script>`/`on*` handlers stripped; production sandbox blocks localhost targets unless explicitly authorized. | **Verified** |
+| **RBAC Privilege Escalation Boundary** | `test_architecture_completion.py::test_rbac_blocks_unverified_role_self_elevation` & `test_portals_interview_analytics.py` | Unverified Student accounts cannot self-escalate to `company` or `university` roles without domain/invite verification; portal routes enforce verified role access. | **Verified** |
+| **Safe Markdown / Zero Raw HTML Injection** | `apps/web/src/components/ui/SafeMarkdown.tsx` | Parses headings, bold, italic, inline code, and lists strictly into native React elements (`0` `dangerouslySetInnerHTML`, `0` raw HTML rendering). | **Verified** |
+| **Secret Exposure Audit (`apps/web/.env.local`, Git diff)** | `phase7_env_audit.py` + `git status` inspect | `apps/web/.env.local` contains only `5` `NEXT_PUBLIC_*` public config variables; `0` secrets committed or logged. | **Verified** |
