@@ -77,7 +77,7 @@ export function AgentControlHeader() {
         </div>
 
         {/* Right Telemetry Controls (Cadence & Streaming State) */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Cadence Speed */}
           <div className="flex items-center p-0.5 rounded-lg border border-white/[0.08] bg-[#0B0F1A] text-xs font-mono">
             {(['high', 'med', 'low', 'paused'] as const).map((speed) => (
@@ -238,7 +238,7 @@ export function AgentControlHeader() {
         </div>
 
         {/* Search Input Filter */}
-        <div className="relative min-w-[220px]">
+        <div className="relative w-full sm:w-56 min-w-0">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500" />
           <input
             type="text"

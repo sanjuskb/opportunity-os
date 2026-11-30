@@ -115,7 +115,7 @@ export function AgentNetworkGraph({ className = '' }: AgentNetworkGraphProps) {
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
       onWheel={handleWheel}
-      className={`relative w-full h-full min-h-[580px] bg-[#05070B] overflow-hidden select-none cursor-grab ${
+      className={`relative w-full h-full min-h-[340px] sm:min-h-[460px] lg:min-h-[520px] min-w-0 max-w-full bg-[#05070B] overflow-hidden select-none cursor-grab ${
         isDragging ? 'cursor-grabbing' : ''
       } ${className}`}
     >
@@ -140,7 +140,7 @@ export function AgentNetworkGraph({ className = '' }: AgentNetworkGraphProps) {
 
       {/* 2. Interactive SVG Graph Network */}
       <svg
-        className="w-full h-full relative z-10"
+        className="block w-full h-full max-w-full min-w-0 relative z-10"
         viewBox="0 0 1020 720"
         preserveAspectRatio="xMidYMid meet"
       >
@@ -424,7 +424,7 @@ export function AgentNetworkGraph({ className = '' }: AgentNetworkGraphProps) {
       </div>
 
       {/* Legend Badge in top left corner of canvas */}
-      <div className="absolute top-4 left-4 z-20 flex items-center gap-3 px-3 py-1.5 rounded-lg border border-white/[0.07] bg-[#080C14]/75 backdrop-blur-md text-[11px] font-mono text-slate-400">
+      <div className="absolute top-3 left-3 right-3 sm:right-auto max-w-[calc(100%-1.5rem)] z-20 flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 rounded-lg border border-white/[0.07] bg-[#080C14]/75 backdrop-blur-md text-[10px] sm:text-[11px] font-mono text-slate-400">
         <span className="flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full bg-cyan-400 animate-pulse" />
           <span className="text-slate-300">Active Shuttles</span>

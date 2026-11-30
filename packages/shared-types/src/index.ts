@@ -306,6 +306,7 @@ export interface ApplicationRecord {
   status: string;
   appliedAt?: string | null;
   submissionMethod: string;
+  confirmationCode?: string | null;
   createdAt?: string | null;
 }
 

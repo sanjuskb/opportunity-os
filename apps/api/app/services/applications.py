@@ -186,5 +186,6 @@ class ApplicationService:
             status=record.status or "drafting",
             applied_at=record.applied_at,
             submission_method=record.submission_method or "manual",
+            confirmation_code=record.confirmation_code,
             created_at=record.created_at,
         )

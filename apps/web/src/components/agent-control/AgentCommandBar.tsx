@@ -67,7 +67,7 @@ export function AgentCommandBar() {
   ];
 
   return (
-    <div className="border-t border-white/[0.08] bg-[#070A11] p-3 sm:px-6 space-y-2">
+    <div className="border-t border-white/[0.08] bg-[#070A11] p-3 sm:px-6 md:pr-24 space-y-2 min-w-0">
       {commandLog && (
         <div className="text-[11px] font-mono text-cyan-300 bg-cyan-950/30 border border-cyan-800/50 px-3 py-1.5 rounded-lg flex items-center justify-between gap-2">
           <span className="truncate">{commandLog}</span>
@@ -75,7 +75,7 @@ export function AgentCommandBar() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="flex items-center gap-3">
+      <form onSubmit={handleSubmit} className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-3">
         <div className="flex items-center gap-2 pl-2 text-xs font-mono font-bold text-slate-400">
           <Terminal className="h-4 w-4 text-cyan-400" />
           <span className="tracking-wider uppercase">QUERY</span>

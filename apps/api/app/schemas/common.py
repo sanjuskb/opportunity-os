@@ -371,6 +371,7 @@ class ApplicationResponse(CamelModel):
     status: str
     applied_at: datetime | None = None
     submission_method: str
+    confirmation_code: str | None = None
     created_at: datetime | None = None
 
 

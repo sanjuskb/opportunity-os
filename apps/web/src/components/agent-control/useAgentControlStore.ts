@@ -16,6 +16,11 @@ import {
   SystemTelemetryMetrics,
   WorkflowPipeline,
 } from './types';
+import {
+  type AgentPanelId,
+  type ExpandedPanelMode,
+  toggleExpandedPanel,
+} from './panelLayout';
 import { INITIAL_AGENTS, INITIAL_CONNECTIONS, INITIAL_EVENTS, SAMPLE_WORKFLOW_PIPELINES } from './agentData';
 
 interface LiveTelemetryPayload {
@@ -46,12 +51,15 @@ interface AgentControlState {
   isStreaming: boolean;
   zoom: number;
   pan: { x: number; y: number };
+  expandedPanel: ExpandedPanelMode;
   activeWorkflowId: string;
   commandQuery: string;
   commandLog: string | null;
   metrics: SystemTelemetryMetrics;
 
   // Actions
+  setExpandedPanel: (mode: ExpandedPanelMode) => void;
+  toggleExpandPanel: (panel: AgentPanelId) => void;
   setActiveWorkflowId: (id: string) => void;
   setActiveSessionId: (id: string | null) => void;
   setSseConnected: (connected: boolean) => void;
@@ -174,6 +182,7 @@ export const useAgentControlStore = create<AgentControlState>((set, get) => ({
   isStreaming: true,
   zoom: 1,
   pan: { x: 0, y: 0 },
+  expandedPanel: 'none',
   activeWorkflowId: 'wf-app-submit',
   commandQuery: '',
   commandLog: null,
@@ -184,6 +193,9 @@ export const useAgentControlStore = create<AgentControlState>((set, get) => ({
     INITIAL_EVENTS.length
   ),
 
+  setExpandedPanel: (mode) => set({ expandedPanel: mode }),
+  toggleExpandPanel: (panel) =>
+    set((s) => ({ expandedPanel: toggleExpandedPanel(s.expandedPanel, panel) })),
   setActiveWorkflowId: (id) => set({ activeWorkflowId: id }),
   setActiveSessionId: (id) => set({ activeSessionId: id }),
   setSseConnected: (connected) => set({ sseConnected: connected }),
