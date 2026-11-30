@@ -147,7 +147,7 @@ class SupabaseJWTVerifier:
             if issuer:
                 decode_kwargs["issuer"] = issuer
 
-            claims: dict[str, Any] = jwt.decode(token, key, **decode_kwargs)
+            claims: dict[str, Any] = jwt.decode(token, key, leeway=5, **decode_kwargs)
         except ProblemDetailError:
             raise
         except PyJWTError as exc:

@@ -17,7 +17,6 @@ from uuid import UUID
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents.contracts import record_agent_event
 from app.core.config import settings
 from app.core.errors import ProblemDetailError
 from app.models.entities import (
@@ -34,6 +33,26 @@ from app.models.entities import (
 from app.services.resume_pdf import render_resume_pdf
 
 logger = logging.getLogger("opportunity_os.automation.playwright")
+
+
+async def _emit_agent_event(
+    session: AsyncSession,
+    *,
+    session_id: UUID,
+    node_name: str,
+    event_type: str,
+    payload: dict[str, Any] | None = None,
+) -> Any:
+    """Lazy-import record_agent_event to avoid circular init with app.agents.__init__."""
+    from app.agents.contracts import record_agent_event as _persist_agent_event
+
+    return await _persist_agent_event(
+        session,
+        session_id=session_id,
+        node_name=node_name,
+        event_type=event_type,
+        payload=payload,
+    )
 
 _CAPTCHA_OR_MFA_SELECTORS = (
     "iframe[src*='recaptcha']",
@@ -255,7 +274,7 @@ async def prepare_application_automation(
         }
         await session.flush()
 
-    await record_agent_event(
+    await _emit_agent_event(
         session,
         session_id=agent_session.id,
         node_name="playwright_runner",
@@ -327,7 +346,7 @@ async def prepare_application_automation(
                     "gate": gate_detected,
                 }
                 agent_session.is_active = False
-                await record_agent_event(
+                await _emit_agent_event(
                     session,
                     session_id=agent_session.id,
                     node_name="playwright_runner",
@@ -432,7 +451,7 @@ async def prepare_application_automation(
         "status": "awaiting_approval",
         "approvalRequestId": str(approval.id),
     }
-    await record_agent_event(
+    await _emit_agent_event(
         session,
         session_id=agent_session.id,
         node_name="human_approval_gate",
@@ -583,7 +602,7 @@ async def execute_approved_submission(
     await session.execute(
         update(AgentSession).where(AgentSession.id == approval.session_id).values(is_active=False)
     )
-    await record_agent_event(
+    await _emit_agent_event(
         session,
         session_id=approval.session_id,
         node_name="playwright_runner",
