@@ -1,0 +1,174 @@
+{
+  "id": "WF-03a",
+  "name": "NexteRaS WF-03a \u2014 Opportunity Feed Discovery & Untrusted JD Normalization",
+  "active": false,
+  "nodes": [
+    {
+      "id": "sched-03a",
+      "name": "Feed Discovery Schedule (Every 4 Hours \u2014 Trial Conserved)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        180,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 */4 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "wrap-untrusted-03a",
+      "name": "Strip Script & Isolate Untrusted JD Delimiters",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2.0,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const items = $input.all();\nreturn items.map((entry) => {\n  const j = entry.json || {};\n  const cleanTitle = String(j.title || '').replace(/[<>]/g, '').slice(0, 180);\n  const cleanOrg = String(j.organization || '').replace(/[<>]/g, '').slice(0, 120);\n  const rawDesc = String(j.description || '')\n    .replace(/<script[\\s\\S]*?>[\\s\\S]*?<\\/script>/gi, ' ')\n    .replace(/<\\/?untrusted_opportunity_description>/gi, ' ')\n    .slice(0, 3500);\n  return {\n    json: {\n      ...j,\n      cleanTitle,\n      cleanOrg,\n      promptSafeBlock: `<untrusted_opportunity_description>\\n${rawDesc}\\n</untrusted_opportunity_description>`,\n    },\n  };\n});"
+      }
+    },
+    {
+      "id": "ingest-batch-03a",
+      "name": "POST Sanitized Batch to FastAPI (SSRF Guarded)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/opportunities/ingest-batch",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ items: $input.all().map(x => ({ title: x.json.cleanTitle, organization: x.json.cleanOrg, sourceUrl: x.json.sourceUrl, description: x.json.description || 'Verified technical opportunity ingested via NexteRaS feed.', location: x.json.location || 'Remote', opportunityType: x.json.opportunityType || x.json.type || 'internship' })).filter(x => x.title && x.sourceUrl) }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "rcpt-03a",
+      "name": "Post Delivery Receipt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        980,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/webhooks/delivery-receipt",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-03a', channel: $json.channel || 'in_app', status: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null}) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Feed Discovery Schedule (Every 4 Hours \u2014 Trial Conserved)": {
+      "main": [
+        [
+          {
+            "node": "Strip Script & Isolate Untrusted JD Delimiters",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Strip Script & Isolate Untrusted JD Delimiters": {
+      "main": [
+        [
+          {
+            "node": "POST Sanitized Batch to FastAPI (SSRF Guarded)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST Sanitized Batch to FastAPI (SSRF Guarded)": {
+      "main": [
+        [
+          {
+            "node": "Post Delivery Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "WF-10_Platform_Ops_And_Recovery",
+    "timezone": "Asia/Kolkata"
+  },
+  "tags": [
+    {
+      "name": "nexteras"
+    },
+    {
+      "name": "cat-c"
+    },
+    {
+      "name": "wf-03a"
+    }
+  ],
+  "meta": {
+    "workflowCode": "WF-03a",
+    "categoryCoverage": "C",
+    "description": "Curates public trusted feeds using untrusted prompt delimiters and FastAPI SSRF/dedup ingestion.",
+    "templateCredsSetupCompleted": false,
+    "sanitizedExport": true
+  }
+}

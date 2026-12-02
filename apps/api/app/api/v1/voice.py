@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect, s
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.observability import track_product_event
 from app.core.security import AuthenticatedUser, require_supabase_role
 from app.core.security_middleware import rate_limit
 from app.db.session import get_db_session
@@ -62,7 +63,18 @@ async def create_voice_session(
     session: _DbSession,
 ) -> VoiceSessionResponse:
     """Persist a voice interaction telemetry session owned by the authenticated user."""
-    return await VoiceSessionService(session).create_session(current_user.user_id, payload)
+    created = await VoiceSessionService(session).create_session(current_user.user_id, payload)
+    track_product_event(
+        current_user.user_id,
+        "voice_session_completed",
+        {
+            "language": payload.detected_language,
+            "durationSeconds": float(payload.audio_duration_seconds),
+            "status": payload.status,
+            "mode": "api_log",
+        },
+    )
+    return created
 
 
 @voice_router.post(
@@ -177,6 +189,16 @@ async def voice_stream(
                             ),
                         )
                         persisted_session_id = created.id
+                        track_product_event(
+                            user_id,
+                            "voice_session_completed",
+                            {
+                                "language": safe_lang,
+                                "durationSeconds": float(duration_val),
+                                "status": target_status,
+                                "mode": "websocket",
+                            },
+                        )
                     else:
                         row = await db_session.get(VoiceSession, persisted_session_id)
                         if row is not None and row.user_id == user_id:
@@ -310,13 +332,17 @@ async def voice_stream(
                     await _persist_ws_voice_session("interrupted")
                 elif event_type == "end_session":
                     final_status: Literal["completed", "interrupted", "failed"] = (
-                        "completed" if (turn_completed_seen and not was_interrupted) else "interrupted"
+                        "completed"
+                        if (turn_completed_seen and not was_interrupted)
+                        else "interrupted"
                     )
                     await _persist_ws_voice_session(final_status)
                     await _send_json_safe(
                         {
                             "event": "session_persisted",
-                            "sessionId": str(persisted_session_id) if persisted_session_id else None,
+                            "sessionId": str(persisted_session_id)
+                            if persisted_session_id
+                            else None,
                             "status": final_status,
                         }
                     )

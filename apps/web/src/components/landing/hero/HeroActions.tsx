@@ -11,6 +11,7 @@ export function HeroActions() {
         {/* Primary Action Button */}
         <Link
           href="/opportunities"
+          prefetch={false}
           className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-indigo-600 via-indigo-500 to-cyan-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-500/20 hover:from-indigo-500 hover:to-cyan-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500 transition"
         >
           <span>Explore Opportunities</span>
@@ -20,6 +21,7 @@ export function HeroActions() {
         {/* Secondary Action: Career Passport */}
         <Link
           href="/career-passport"
+          prefetch={false}
           className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/80 px-4 py-2.5 text-sm font-medium text-slate-200 hover:bg-slate-700 hover:border-slate-600 hover:text-white transition"
         >
           <span>Career Passport</span>

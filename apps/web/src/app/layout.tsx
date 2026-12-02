@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { AuthProvider } from '@/components/auth/AuthProvider';
+import { PostHogProvider } from '@/components/providers/PostHogProvider';
 import { QueryProvider } from '@/components/providers/QueryProvider';
 import './globals.css';
 
@@ -26,7 +27,9 @@ export default function RootLayout({
       </head>
       <body className="antialiased selection:bg-indigo-500 selection:text-white" suppressHydrationWarning>
         <QueryProvider>
-          <AuthProvider>{children}</AuthProvider>
+          <AuthProvider>
+            <PostHogProvider>{children}</PostHogProvider>
+          </AuthProvider>
         </QueryProvider>
       </body>
     </html>

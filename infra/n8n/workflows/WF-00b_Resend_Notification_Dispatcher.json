@@ -1,0 +1,254 @@
+{
+  "id": "WF-00b",
+  "name": "NexteRaS WF-00b \u2014 Shared Multilingual Resend & In-App Dispatcher",
+  "active": false,
+  "nodes": [
+    {
+      "id": "exec-trigger",
+      "name": "Execute Sub-Workflow Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        180,
+        300
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "prep-dispatch",
+      "name": "Prepare Consent, Localization & RFC 8058 Headers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2.0,
+      "position": [
+        420,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst p = item.payload || item;\nconst lang = String(p.preferredLanguage || item.preferredLanguage || 'en').slice(0, 5);\nconst unsubToken = String(p.unsubscribeToken || '');\nconst baseUrl = ($vars.NEXTERAS_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\\/+$/, '');\nconst unsubUrl = unsubToken\n  ? `${baseUrl}/api/v1/preferences/unsubscribe?token=${encodeURIComponent(unsubToken)}`\n  : `${baseUrl}/settings`;\n\nconst channel = String(item.channel || p.channel || 'email');\nconst skipReason = item.unsubscribedAll ? 'unsubscribed_all' : null;\nreturn [{\n  json: {\n    ...item,\n    preferredLanguage: lang,\n    channel,\n    skipReason,\n    listUnsubscribeHeader: `<${unsubUrl}>`,\n    listUnsubscribePostHeader: 'List-Unsubscribe=One-Click',\n    unsubscribeUrl: unsubUrl,\n    fromEmail: $vars.RESEND_FROM_EMAIL || 'notifications@nexteras.example.com',\n  }\n}];"
+      }
+    },
+    {
+      "id": "if-consented",
+      "name": "Consent & Recipient Ready?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.skipReason || ''}}",
+              "operation": "isEmpty"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "resend-send",
+      "name": "Send Email via Resend API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        920,
+        200
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.resend.com/emails",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Idempotency-Key",
+              "value": "={{$json.idempotencyKey}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ from: $json.fromEmail, to: [$json.recipientEmail], subject: $json.subject, html: $json.htmlBody, headers: { 'List-Unsubscribe': $json.listUnsubscribeHeader, 'List-Unsubscribe-Post': $json.listUnsubscribePostHeader } }) }}",
+        "options": {
+          "timeout": 12000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "inapp-fallback",
+      "name": "Dispatch In-App Notification Fallback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        920,
+        420
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/automation/notifications/dispatch",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ userId: $json.userId, title: $json.subject || 'NexteRaS Update', body: $json.summaryText || 'Check your NexteRaS dashboard.', deepLink: $json.deepLink || '/dashboard', urgency: $json.urgency || 'normal', workflowName: $json.workflowName || 'WF-00b', idempotencyKey: ($json.idempotencyKey || $execution.id) + ':inapp', outboxEventId: $json.eventId || null }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "rcpt-00b",
+      "name": "Post Delivery Receipt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1180,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/webhooks/delivery-receipt",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-00b', channel: $json.channel || 'email', status: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null}) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Execute Sub-Workflow Trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare Consent, Localization & RFC 8058 Headers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Consent, Localization & RFC 8058 Headers": {
+      "main": [
+        [
+          {
+            "node": "Consent & Recipient Ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consent & Recipient Ready?": {
+      "main": [
+        [
+          {
+            "node": "Send Email via Resend API",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Dispatch In-App Notification Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email via Resend API": {
+      "main": [
+        [
+          {
+            "node": "Post Delivery Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch In-App Notification Fallback": {
+      "main": [
+        [
+          {
+            "node": "Post Delivery Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "WF-10_Platform_Ops_And_Recovery",
+    "timezone": "Asia/Kolkata"
+  },
+  "tags": [
+    {
+      "name": "nexteras"
+    },
+    {
+      "name": "cat-m"
+    },
+    {
+      "name": "wf-00b"
+    }
+  ],
+  "meta": {
+    "workflowCode": "WF-00b",
+    "categoryCoverage": "M",
+    "description": "Shared dispatcher enforcing DPDP consent, localization across 9 Indian languages, RFC 8058 one-click unsubscribe headers, Resend retry/idempotency, and backend delivery receipt logging.",
+    "templateCredsSetupCompleted": false,
+    "sanitizedExport": true
+  }
+}

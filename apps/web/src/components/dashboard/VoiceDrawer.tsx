@@ -11,6 +11,7 @@ import { QUERY_KEYS } from '../../lib/queries/useOpportunityOs';
 import { getMessages } from '../../lib/i18n/messages';
 import { AudioStreamingService } from '../../lib/voice/audioStreamer';
 import { SafeMarkdown } from '../ui/SafeMarkdown';
+import { trackEvent } from '@/lib/observability/posthog';
 
 const DEMO_VOICE_QUERIES: Record<
   string,
@@ -181,6 +182,7 @@ export function VoiceDrawer() {
       await streamer.connect(wsUrl, activeLanguage);
       await streamer.startMicrophone();
       setIsVoiceListening(true);
+      trackEvent('voice_session_started', { language: activeLanguage, mode: 'live_ws' });
     } catch (err) {
       setIsVoiceListening(false);
       setStreamStatus('fallback');
@@ -201,6 +203,7 @@ export function VoiceDrawer() {
     }
 
     setBusy(true);
+    trackEvent('voice_session_started', { language: activeLanguage, mode: 'text_copilot' });
     try {
       if (streamStatus === 'live' && streamerRef.current) {
         setCurrentAiResponse('');

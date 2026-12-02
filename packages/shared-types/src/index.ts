@@ -667,3 +667,39 @@ export interface SandboxSubmissionResult {
 }
 
 export type OAuthProviderId = 'google' | 'github' | 'linkedin_oidc';
+
+export type NotificationFrequency = 'instant' | 'daily' | 'weekly' | 'none';
+
+export interface UserPreferences {
+  preferredRoles: string[];
+  preferredLocations: string[];
+  remoteOnly: boolean;
+  minStipend: number;
+  notificationFrequency: NotificationFrequency;
+  emailDigest: boolean;
+  emailUrgent: boolean;
+  whatsappUrgent: boolean;
+  whatsappVerified: boolean;
+  calendarInvites: boolean;
+  timezone: string;
+  quietHoursStart: number;
+  quietHoursEnd: number;
+  unsubscribedAll: boolean;
+}
+
+export interface UserPreferencesUpdatePayload {
+  preferredRoles?: string[];
+  preferredLocations?: string[];
+  remoteOnly?: boolean;
+  minStipend?: number;
+  notificationFrequency?: NotificationFrequency;
+  emailDigest?: boolean;
+  emailUrgent?: boolean;
+  whatsappUrgent?: boolean;
+  whatsappPhone?: string | null;
+  calendarInvites?: boolean;
+  timezone?: string;
+  quietHoursStart?: number;
+  quietHoursEnd?: number;
+  unsubscribedAll?: boolean;
+}

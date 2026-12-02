@@ -1,6 +1,6 @@
 'use client';
 
-import React, { use, useEffect, useState } from 'react';
+import React, { use, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -19,6 +19,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '../../../components/ui
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { useAuth } from '@/components/auth/AuthProvider';
+import { trackEvent } from '@/lib/observability/posthog';
 import {
   useApplications,
   useCreateApplication,
@@ -31,7 +32,7 @@ import {
 
 export default function OpportunityDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { user } = useAuth();
+  const { user, apiClient } = useAuth();
   const { data: opportunity, isLoading } = useOpportunityDetail(id);
   const { data: savedRows } = useSavedOpportunities();
   const { data: applications } = useApplications();
@@ -40,6 +41,20 @@ export default function OpportunityDetailPage({ params }: { params: Promise<{ id
   const runAgent = useRunAgentWorkflow();
   const evalElig = useEvaluateEligibility();
   const [agentBanner, setAgentBanner] = useState<string | null>(null);
+  const viewedOppIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (opportunity?.id && viewedOppIdRef.current !== opportunity.id) {
+      viewedOppIdRef.current = opportunity.id;
+      const isSim =
+        opportunity.opportunityEnvironment === 'simulation' || Boolean(opportunity.isSimulated);
+      trackEvent('opportunity_viewed', {
+        opportunityId: opportunity.id,
+        environment: isSim ? 'simulation' : 'real',
+        opportunityType: opportunity.type,
+      });
+    }
+  }, [opportunity?.id, opportunity?.opportunityEnvironment, opportunity?.isSimulated, opportunity?.type]);
 
   useEffect(() => {
     if (user && opportunity?.id && !evalElig.data && !evalElig.isPending) {
@@ -159,9 +174,18 @@ export default function OpportunityDetailPage({ params }: { params: Promise<{ id
                   <span className="text-emerald-400 font-bold">{opportunity.stipendOrSalary}</span>
                 )}
                 {opportunity.deadline && (
-                  <span className="flex items-center gap-1 text-amber-400">
-                    <Calendar className="h-4 w-4" />
-                    Deadline: {new Date(opportunity.deadline).toLocaleDateString()}
+                  <span className="flex flex-wrap items-center gap-2 text-amber-400">
+                    <span className="flex items-center gap-1">
+                      <Calendar className="h-4 w-4" />
+                      Deadline: {new Date(opportunity.deadline).toLocaleDateString()}
+                    </span>
+                    <a
+                      href={apiClient.getOpportunityCalendarUrl(opportunity.id)}
+                      download={`nexteras-deadline-${opportunity.id}.ics`}
+                      className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/20 transition"
+                    >
+                      Add to Calendar (.ics)
+                    </a>
                   </span>
                 )}
               </div>

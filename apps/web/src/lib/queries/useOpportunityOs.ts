@@ -6,8 +6,10 @@ import type {
   CanonicalCareerPassportPatchPayload,
   EducationCreatePayload,
   StudentProfileUpsertPayload,
+  UserPreferencesUpdatePayload,
 } from '@opportunity-os/shared-types';
 import { useAuth } from '@/components/auth/AuthProvider';
+import { trackEvent } from '@/lib/observability/posthog';
 
 export const QUERY_KEYS = {
   userProfile: ['userProfile'] as const,
@@ -16,6 +18,7 @@ export const QUERY_KEYS = {
   education: ['education'] as const,
   careerPassport: ['careerPassport'] as const,
   canonicalPassport: ['canonicalPassport'] as const,
+  userPreferences: ['userPreferences'] as const,
   opportunities: (params?: Record<string, unknown>) => ['opportunities', params ?? {}] as const,
   opportunityDetail: (id: string) => ['opportunityDetail', id] as const,
   sandboxCompanies: ['sandboxCompanies'] as const,
@@ -202,7 +205,11 @@ export function useToggleSaveOpportunity() {
   return useMutation({
     mutationFn: ({ opportunityId, saved }: { opportunityId: string; saved: boolean }) =>
       apiClient.toggleSaveOpportunity(opportunityId, saved),
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
+      trackEvent('opportunity_saved', {
+        opportunityId: variables.opportunityId,
+        saved: variables.saved,
+      });
       void qc.invalidateQueries({ queryKey: QUERY_KEYS.savedOpportunities });
     },
   });
@@ -229,7 +236,10 @@ export function useCreateApplication() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (opportunityId: string) => apiClient.createApplication(opportunityId),
-    onSuccess: () => {
+    onSuccess: (created) => {
+      trackEvent('application_created', {
+        opportunityId: created.opportunityId,
+      });
       void qc.invalidateQueries({ queryKey: QUERY_KEYS.applications });
     },
   });
@@ -678,6 +688,26 @@ export function useDeleteWatchtowerMonitor() {
     mutationFn: (monitorId: string) => apiClient.deleteWatchtowerMonitor(monitorId),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: QUERY_KEYS.monitors });
+    },
+  });
+}
+
+export function useUserPreferences() {
+  const { user, apiClient, loading } = useAuth();
+  return useQuery({
+    queryKey: QUERY_KEYS.userPreferences,
+    queryFn: () => apiClient.getMyPreferences(),
+    enabled: Boolean(user) && !loading,
+  });
+}
+
+export function useUpdateUserPreferences() {
+  const { apiClient } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: UserPreferencesUpdatePayload) => apiClient.updateMyPreferences(payload),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.userPreferences });
     },
   });
 }

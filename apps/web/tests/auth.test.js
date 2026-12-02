@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sanitizeNextPath, getDefaultWorkspaceRoute } from '../src/lib/auth/redirect.ts';
-import { isProtectedPath, shouldFailClosedWithoutConfig } from '../src/lib/auth/route-guard.ts';
+import {
+  buildSameOriginRedirectUrl,
+  isProtectedPath,
+  shouldFailClosedWithoutConfig,
+} from '../src/lib/auth/route-guard.ts';
 import { getSupabasePublicConfig } from '../src/lib/supabase/env.ts';
 import { OAUTH_PROVIDERS, extractOAuthProfileFields, formatAuthDeliveryError } from '../src/lib/auth/oauth.ts';
 import * as oauthHelpers from '../src/lib/auth/oauth.ts';
@@ -207,4 +211,26 @@ test('getDefaultWorkspaceRoute routes each role to its workspace home', () => {
   assert.equal(getDefaultWorkspaceRoute('university'), '/university/dashboard');
   assert.equal(getDefaultWorkspaceRoute('student'), '/overview');
   assert.equal(getDefaultWorkspaceRoute(null), '/overview');
+});
+
+test('buildSameOriginRedirectUrl preserves forwarded host and fallback host cleanly', () => {
+  const withForwarded = buildSameOriginRedirectUrl(
+    new Headers({
+      'x-forwarded-host': 'nexteras.xyz, internal.proxy',
+      'x-forwarded-proto': 'https',
+      host: 'localhost:3000',
+    }),
+    'http:',
+    'localhost:3000',
+    '/login?next=%2Foverview'
+  );
+  assert.equal(withForwarded.toString(), 'https://nexteras.xyz/login?next=%2Foverview');
+
+  const withHostOnly = buildSameOriginRedirectUrl(
+    new Headers({ host: '127.0.0.1:3000' }),
+    'http:',
+    'localhost:3000',
+    '/login?next=%2Fsettings'
+  );
+  assert.equal(withHostOnly.toString(), 'http://127.0.0.1:3000/login?next=%2Fsettings');
 });

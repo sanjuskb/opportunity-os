@@ -1,0 +1,201 @@
+{
+  "id": "WF-03b",
+  "name": "NexteRaS WF-03b \u2014 Nightly Dead Link & Opportunity Expiration Sweep",
+  "active": false,
+  "nodes": [
+    {
+      "id": "sched-03b",
+      "name": "Nightly Sweep (03:00 UTC)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        180,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 3 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "list-opps-03b",
+      "name": "Fetch Active Opportunity Batch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        420,
+        300
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/opportunities?limit=50",
+        "options": {
+          "timeout": 12000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "probe-url-03b",
+      "name": "Probe Source URL Availability",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        300
+      ],
+      "parameters": {
+        "method": "HEAD",
+        "url": "={{$json.applicationUrl || $json.sourceUrl}}",
+        "options": {
+          "timeout": 10000,
+          "allowUnauthorizedCerts": false,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "if-dead-03b",
+      "name": "HTTP 404/410 Dead Link?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        920,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{$json.statusCode}}",
+              "operation": "equal",
+              "value2": 404
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "expire-opp-03b",
+      "name": "Mark Opportunity Expired in FastAPI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1180,
+        260
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/opportunities/{{$json.id}}/expire",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ reason: \"dead_link_404_sweep\" }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Nightly Sweep (03:00 UTC)": {
+      "main": [
+        [
+          {
+            "node": "Fetch Active Opportunity Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Active Opportunity Batch": {
+      "main": [
+        [
+          {
+            "node": "Probe Source URL Availability",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Probe Source URL Availability": {
+      "main": [
+        [
+          {
+            "node": "HTTP 404/410 Dead Link?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP 404/410 Dead Link?": {
+      "main": [
+        [
+          {
+            "node": "Mark Opportunity Expired in FastAPI",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "WF-10_Platform_Ops_And_Recovery",
+    "timezone": "Asia/Kolkata"
+  },
+  "tags": [
+    {
+      "name": "nexteras"
+    },
+    {
+      "name": "cat-d"
+    },
+    {
+      "name": "wf-03b"
+    }
+  ],
+  "meta": {
+    "workflowCode": "WF-03b",
+    "categoryCoverage": "D",
+    "description": "Probes active opportunity URLs nightly and cleanly deactivates 404/expired listings via backend PATCH.",
+    "templateCredsSetupCompleted": false,
+    "sanitizedExport": true
+  }
+}

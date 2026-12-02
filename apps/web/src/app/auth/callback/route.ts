@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import type { EmailOtpType } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import { sanitizeNextPath, getDefaultWorkspaceRoute } from '@/lib/auth/redirect';
+import { buildSameOriginRedirectUrl } from '@/lib/auth/route-guard';
 
 const VALID_OTP_TYPES = new Set<EmailOtpType>([
   'signup',
@@ -39,11 +40,16 @@ async function resolveCallbackDestination(
 }
 
 export async function GET(request: Request) {
-  const { searchParams, origin } = new URL(request.url);
+  const reqUrl = new URL(request.url);
+  const { searchParams } = reqUrl;
   const code = searchParams.get('code');
   const tokenHash = searchParams.get('token_hash');
   const otpTypeRaw = searchParams.get('type');
   const rawNext = searchParams.get('next');
+  const redirectTo = (pathAndQuery: string) =>
+    NextResponse.redirect(
+      buildSameOriginRedirectUrl(request.headers, reqUrl.protocol, reqUrl.host, pathAndQuery)
+    );
 
   try {
     const supabase = await createClient();
@@ -51,10 +57,10 @@ export async function GET(request: Request) {
     if (code) {
       const { error } = await supabase.auth.exchangeCodeForSession(code);
       if (error) {
-        return NextResponse.redirect(`${origin}/login?error=oauth_exchange_failed`);
+        return redirectTo('/login?error=oauth_exchange_failed');
       }
       const dest = await resolveCallbackDestination(supabase, rawNext, '/overview');
-      return NextResponse.redirect(`${origin}${dest}`);
+      return redirectTo(dest);
     }
 
     if (tokenHash && otpTypeRaw && VALID_OTP_TYPES.has(otpTypeRaw as EmailOtpType)) {
@@ -63,14 +69,14 @@ export async function GET(request: Request) {
         type: otpTypeRaw as EmailOtpType,
       });
       if (error) {
-        return NextResponse.redirect(`${origin}/login?error=email_verification_failed`);
+        return redirectTo('/login?error=email_verification_failed');
       }
       const dest = await resolveCallbackDestination(supabase, rawNext, '/overview');
-      return NextResponse.redirect(`${origin}${dest}`);
+      return redirectTo(dest);
     }
 
-    return NextResponse.redirect(`${origin}/login?error=missing_oauth_code`);
+    return redirectTo('/login?error=missing_oauth_code');
   } catch {
-    return NextResponse.redirect(`${origin}/login?error=auth_unavailable`);
+    return redirectTo('/login?error=auth_unavailable');
   }
 }

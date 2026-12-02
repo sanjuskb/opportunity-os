@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, ArrowRight, ArrowLeft, Globe, GraduationCap, Wrench, Compass, Sparkles, Award } from 'lucide-react';
 import { APP_CONFIG } from '@opportunity-os/shared-config';
 import { useMockStore } from '../../lib/mock-data/mockStore';
 import { useAuth } from '@/components/auth/AuthProvider';
+import { trackEvent } from '@/lib/observability/posthog';
 import { useCanonicalCareerPassport, usePatchCanonicalCareerPassport } from '@/lib/queries/useOpportunityOs';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -26,6 +27,13 @@ export default function OnboardingPage() {
     typeof user?.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : '';
 
   const [step, setStep] = useState(1);
+  const onboardingStartedRef = useRef(false);
+
+  useEffect(() => {
+    if (onboardingStartedRef.current) return;
+    onboardingStartedRef.current = true;
+    trackEvent('onboarding_started', { stepCount: 5 });
+  }, []);
   const [formData, setFormData] = useState({
     preferredLanguage: activeLanguage,
     fullName: authMetaName,
@@ -109,6 +117,10 @@ export default function OnboardingPage() {
           preferredLocations: formData.desiredLocation.split(',').map((s) => s.trim()).filter(Boolean),
           careerGoals: formData.careerGoals.trim() || null,
           bio: `${formData.desiredRole} • ${formData.degree} in ${formData.branch}`,
+        });
+        trackEvent('onboarding_completed', {
+          preferredLanguage: formData.preferredLanguage,
+          skillsCount: formData.skills.length,
         });
       } catch (err) {
         setErrorMsg(err instanceof Error ? err.message : 'Could not save onboarding profile.');
@@ -407,7 +419,15 @@ export default function OnboardingPage() {
             )}
 
             {step < 5 ? (
-              <Button type="button" variant="primary" size="md" onClick={() => setStep(step + 1)}>
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                onClick={() => {
+                  trackEvent('onboarding_step_completed', { stepNumber: step });
+                  setStep(step + 1);
+                }}
+              >
                 <span>Next Step</span>
                 <ArrowRight className="h-4 w-4 ml-1" />
               </Button>

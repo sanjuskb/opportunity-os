@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agents.orchestrator import AgentOrchestratorService
 from app.api.v1.automation import ops_router
 from app.api.v1.ml import eligibility_router, ml_router
+from app.api.v1.n8n_internal import n8n_router
 from app.api.v1.portals import portals_router
 from app.api.v1.sandbox import sandbox_router
 from app.api.v1.voice import voice_router
@@ -105,6 +106,7 @@ v1_router.include_router(eligibility_router)
 v1_router.include_router(ops_router)
 v1_router.include_router(portals_router)
 v1_router.include_router(sandbox_router)
+v1_router.include_router(n8n_router)
 
 _AuthenticatedUser = Annotated[AuthenticatedUser, Depends(require_supabase_role("authenticated"))]
 _DbSession = Annotated[AsyncSession, Depends(get_db_session)]
@@ -620,7 +622,7 @@ async def decide_approval(
     )
     track_product_event(
         current_user.user_id,
-        "approval_decided",
+        "human_approval_completed",
         {"approved": payload.approved, "workflowResumed": bool(resumed.get("workflow_resumed"))},
     )
     return decision.model_copy(
@@ -891,6 +893,11 @@ async def export_resume_pdf(
     pdf_bytes, filename = await ResumeService(session).export_pdf(
         resume_id, current_user.user_id, version_number=version
     )
+    track_product_event(
+        current_user.user_id,
+        "resume_exported",
+        {"resumeId": str(resume_id), "format": "pdf"},
+    )
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
@@ -911,6 +918,11 @@ async def export_resume_docx(
     """Render and download an ATS-clean DOCX for the resume (latest or specified version)."""
     docx_bytes, filename = await ResumeService(session).export_docx(
         resume_id, current_user.user_id, version_number=version
+    )
+    track_product_event(
+        current_user.user_id,
+        "resume_exported",
+        {"resumeId": str(resume_id), "format": "docx"},
     )
     return Response(
         content=docx_bytes,

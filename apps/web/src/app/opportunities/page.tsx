@@ -24,6 +24,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { useAuth } from '@/components/auth/AuthProvider';
+import { trackEvent } from '@/lib/observability/posthog';
 import {
   QUERY_KEYS,
   useApplications,
@@ -126,6 +127,13 @@ export default function OpportunitiesPage() {
         limit: 25,
       });
       setSemanticHits(res.items);
+      trackEvent('opportunity_search_performed', {
+        mode: 'semantic',
+        environmentFilter,
+        resultsCount: res.items.length,
+        hasState: Boolean(selectedState),
+        hasCity: Boolean(selectedCity),
+      });
     } catch {
       setSemanticHits(null);
     }
@@ -166,6 +174,12 @@ export default function OpportunitiesPage() {
         enrichCompanies: true,
       });
       setSemanticHits(res.opportunities);
+      trackEvent('opportunity_search_performed', {
+        mode: 'olostep',
+        environmentFilter: 'real',
+        resultsCount: res.opportunities.length,
+        newlyAdded: res.discoveredCount,
+      });
       void qc.invalidateQueries({ queryKey: ['opportunities'] });
       void qc.invalidateQueries({ queryKey: QUERY_KEYS.olostepMetrics });
       void qc.invalidateQueries({ queryKey: QUERY_KEYS.analyticsOverview });

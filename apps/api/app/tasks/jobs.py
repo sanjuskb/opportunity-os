@@ -82,7 +82,33 @@ async def process_uploaded_resume(
                 embedded = True
             except Exception as exc:
                 logger.warning("Resume background embedding skipped (%s).", type(exc).__name__)
+                from app.services.automation_outbox import enqueue_outbox_event
 
+                await enqueue_outbox_event(
+                    session,
+                    event_type="resume.processing_failed",
+                    aggregate_type="resume",
+                    aggregate_id=resume_id,
+                    user_id=user_id,
+                    idempotency_key=f"wf05:proc_fail:{resume_id}:{resume.file_sha256 or 'na'}",
+                    payload={"resumeId": resume_id_str, "reason": type(exc).__name__},
+                )
+
+        from app.services.automation_outbox import enqueue_outbox_event
+
+        await enqueue_outbox_event(
+            session,
+            event_type="resume.processed",
+            aggregate_type="resume",
+            aggregate_id=resume_id,
+            user_id=user_id,
+            idempotency_key=f"wf05:processed:{resume_id}:{resume.file_sha256 or 'na'}",
+            payload={
+                "resumeId": resume_id_str,
+                "skillsCount": len(skills),
+                "studentEmbedded": embedded,
+            },
+        )
         await session.commit()
         return {
             "status": "processed",
@@ -174,3 +200,21 @@ async def refresh_live_opportunities_and_monitors(ctx: dict[str, Any]) -> dict[s
             session, embedding_adapter=ctx.get("embedding_adapter")
         ).sync_live_catalog_and_monitors(limit_per_query=8)
         return {"status": "synced", **summary}
+
+
+async def dispatch_outbox_events(ctx: dict[str, Any]) -> dict[str, int]:
+    """ARQ background task dispatching transactional outbox events to signed n8n webhooks."""
+    from app.services.automation_outbox import dispatch_pending_outbox_events
+
+    session_factory: async_sessionmaker[AsyncSession] = ctx["session_factory"]
+    async with session_factory() as session:
+        return await dispatch_pending_outbox_events(session)
+
+
+async def purge_automation_logs(ctx: dict[str, Any]) -> dict[str, int]:
+    """Daily ARQ retention purge for dispatched/dead-lettered outbox rows (>90 days)."""
+    from app.services.automation_outbox import purge_expired_automation_records
+
+    session_factory: async_sessionmaker[AsyncSession] = ctx["session_factory"]
+    async with session_factory() as session:
+        return await purge_expired_automation_records(session, retention_days=90)

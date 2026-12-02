@@ -1,0 +1,183 @@
+{
+  "id": "WF-05",
+  "name": "NexteRaS WF-05 \u2014 Resume Analysis, Tailoring & Export Readiness Alerts",
+  "active": false,
+  "nodes": [
+    {
+      "id": "evt-05",
+      "name": "Resume Lifecycle Event Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        180,
+        300
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "switch-05",
+      "name": "Branch Resume Stage",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        420,
+        300
+      ],
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 3,
+        "output": "={{ $json.eventType === 'resume.processing_failed' ? 2 : ($json.eventType === 'resume.tailored' ? 1 : 0) }}"
+      }
+    },
+    {
+      "id": "dispatch-resume-05",
+      "name": "Notify Student Resume Ready / Passport Sync",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/automation/notifications/dispatch",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ userId: $json.userId, title: $json.eventType === 'resume.tailored' ? 'Tailored Resume Ready for Review' : ($json.eventType === 'resume.processing_failed' ? 'Resume Parsing Needs Attention' : 'Resume ATS Analysis Complete'), body: 'Open Resume Studio to review ATS keywords or sync new skills into your Career Passport.', deepLink: '/resume', urgency: 'normal', workflowName: 'WF-05', idempotencyKey: $json.idempotencyKey, outboxEventId: $json.eventId }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "rcpt-05",
+      "name": "Post Delivery Receipt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        980,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/webhooks/delivery-receipt",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-05', channel: $json.channel || 'in_app', status: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null}) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Resume Lifecycle Event Trigger": {
+      "main": [
+        [
+          {
+            "node": "Branch Resume Stage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Branch Resume Stage": {
+      "main": [
+        [
+          {
+            "node": "Notify Student Resume Ready / Passport Sync",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Student Resume Ready / Passport Sync",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Student Resume Ready / Passport Sync",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Student Resume Ready / Passport Sync": {
+      "main": [
+        [
+          {
+            "node": "Post Delivery Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "WF-10_Platform_Ops_And_Recovery",
+    "timezone": "Asia/Kolkata"
+  },
+  "tags": [
+    {
+      "name": "nexteras"
+    },
+    {
+      "name": "cat-f"
+    },
+    {
+      "name": "wf-05"
+    }
+  ],
+  "meta": {
+    "workflowCode": "WF-05",
+    "categoryCoverage": "F",
+    "description": "Coordinates post-parse/tailor/export student readiness alerts without transmitting raw resume bytes.",
+    "templateCredsSetupCompleted": false,
+    "sanitizedExport": true
+  }
+}

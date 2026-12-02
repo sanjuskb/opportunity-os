@@ -75,6 +75,45 @@ async def _require_workspace_role(
     return profile
 
 
+def _normalize_institution_name(name: str | None) -> str:
+    cleaned = "".join(ch.lower() if ch.isalnum() or ch.isspace() else " " for ch in (name or ""))
+    return " ".join(cleaned.split())
+
+
+def _college_matches_university(
+    college_name: str | None, verified_university_name: str | None
+) -> bool:
+    uni = _normalize_institution_name(verified_university_name)
+    col = _normalize_institution_name(college_name)
+    if len(uni) < 3 or len(col) < 3:
+        return False
+    return uni in col or col in uni
+
+
+def _require_verified_company_org(profile: Profile) -> UUID:
+    org_id: UUID | None = getattr(profile, "verified_organization_id", None)
+    if org_id is None:
+        raise ProblemDetailError(
+            status_code=403,
+            problem_type="urn:problem:role_verification_required",
+            title="Verified Organization Required",
+            detail="A verified corporate organization link is required to access company portal data.",
+        )
+    return org_id
+
+
+def _require_verified_university(profile: Profile) -> str:
+    univ_name = str(getattr(profile, "verified_university_name", None) or "").strip()
+    if len(univ_name) < 3:
+        raise ProblemDetailError(
+            status_code=403,
+            problem_type="urn:problem:role_verification_required",
+            title="Verified Institution Required",
+            detail="A verified university affiliation is required to access university portal data.",
+        )
+    return univ_name
+
+
 # ---------------------------------------------------------------------------
 # Interview Simulator
 # ---------------------------------------------------------------------------
@@ -152,12 +191,33 @@ async def create_interview_session(
         status="in_progress",
     )
     session.add(row)
+    if getattr(row, "id", None) is None and hasattr(session, "flush"):
+        await session.flush()
+    if getattr(row, "id", None) is None:
+        from uuid import uuid4
+
+        row.id = uuid4()
+    from app.services.automation_outbox import enqueue_outbox_event
+
+    await enqueue_outbox_event(
+        session,
+        event_type="interview.scheduled",
+        aggregate_type="interview",
+        aggregate_id=row.id,
+        user_id=current_user.user_id,
+        idempotency_key=f"wf08:iv_sched:{row.id}",
+        payload={
+            "interviewSessionId": str(row.id),
+            "targetRole": payload.target_role,
+            "language": payload.language,
+        },
+    )
     await session.commit()
     await session.refresh(row)
     track_product_event(
         current_user.user_id,
-        "interview_session_started",
-        {"targetRole": payload.target_role, "language": payload.language},
+        "mock_interview_started",
+        {"language": payload.language},
     )
     return _to_interview_response(row)
 
@@ -258,8 +318,35 @@ async def submit_interview_response(
     row.feedback = feedback
     row.overall_score = Decimal(str(round(sum(scores) / len(scores), 2))) if scores else None
     row.status = "completed" if len(responses) >= len(questions) else "in_progress"
+    if row.status == "completed":
+        from app.services.automation_outbox import enqueue_outbox_event
+
+        await enqueue_outbox_event(
+            session,
+            event_type="interview.completed",
+            aggregate_type="interview",
+            aggregate_id=row.id,
+            user_id=current_user.user_id,
+            idempotency_key=f"wf08:iv_done:{row.id}",
+            payload={
+                "interviewSessionId": str(row.id),
+                "targetRole": row.target_role,
+                "language": row.language or "en",
+                "overallScore": float(row.overall_score) if row.overall_score is not None else None,
+            },
+        )
     await session.commit()
     await session.refresh(row)
+    if row.status == "completed":
+        track_product_event(
+            current_user.user_id,
+            "mock_interview_completed",
+            {
+                "language": row.language or "en",
+                "questionsCount": len(questions),
+                "overallScore": float(row.overall_score) if row.overall_score is not None else None,
+            },
+        )
     return _to_interview_response(row)
 
 
@@ -428,6 +515,7 @@ async def create_company_opportunity(
 ) -> dict[str, Any]:
     """Publish a verified opportunity directly from an authenticated Company workspace."""
     comp_profile = await _require_workspace_role(session, current_user.user_id, ("company",))
+    org_id = _require_verified_company_org(comp_profile)
     try:
         safe_url = validate_public_http_url(payload.source_url)
     except ValueError as exc:
@@ -441,7 +529,7 @@ async def create_company_opportunity(
     opp = Opportunity(
         title=payload.title,
         organization=payload.organization,
-        organization_id=getattr(comp_profile, "verified_organization_id", None),
+        organization_id=org_id,
         location=payload.location,
         type=payload.type,
         description=payload.description,
@@ -474,18 +562,14 @@ async def create_company_opportunity(
     }
 
 
-@portals_router.get(
-    "/company/candidates",
-    response_model=list[RecruiterCandidateSummary],
-)
-async def list_company_candidates(
-    current_user: _AuthenticatedUser,
-    session: _DbSession,
-    q: str | None = Query(default=None, max_length=120),
-    limit: int = Query(default=30, ge=1, le=100),
+async def _query_candidate_summaries(
+    session: AsyncSession,
+    *,
+    q: str | None,
+    limit: int,
+    institution_filter: str | None = None,
 ) -> list[RecruiterCandidateSummary]:
-    """List verified student talent profiles for Company recruiter discovery."""
-    await _require_workspace_role(session, current_user.user_id, ("company", "university"))
+    """Fetch student candidate summaries with optional query and strict institution scoping."""
     stmt = (
         select(StudentProfile, Profile, CareerPassport, UniversityVerification)
         .join(Profile, StudentProfile.user_id == Profile.id)
@@ -495,12 +579,16 @@ async def list_company_candidates(
             UniversityVerification.student_profile_id == StudentProfile.id,
         )
         .order_by(desc(StudentProfile.cgpa))
-        .limit(limit)
+        .limit(limit * 3 if institution_filter else limit)
     )
     rows = (await session.execute(stmt)).all()
     results: list[RecruiterCandidateSummary] = []
     q_low = q.strip().lower() if q else ""
     for sp, prof, cp, ver in rows:
+        if institution_filter and not _college_matches_university(
+            sp.college_name, institution_filter
+        ):
+            continue
         skills = [str(s) for s in (sp.skills or [])]
         if cp and isinstance(cp.projects, list):
             for proj in cp.projects:
@@ -530,7 +618,25 @@ async def list_company_candidates(
                 is_verified=(ver is not None and ver.status == "verified"),
             )
         )
+        if len(results) >= limit:
+            break
     return results
+
+
+@portals_router.get(
+    "/company/candidates",
+    response_model=list[RecruiterCandidateSummary],
+)
+async def list_company_candidates(
+    current_user: _AuthenticatedUser,
+    session: _DbSession,
+    q: str | None = Query(default=None, max_length=120),
+    limit: int = Query(default=30, ge=1, le=100),
+) -> list[RecruiterCandidateSummary]:
+    """List verified student talent profiles for Company recruiter discovery."""
+    comp_profile = await _require_workspace_role(session, current_user.user_id, ("company",))
+    _require_verified_company_org(comp_profile)
+    return await _query_candidate_summaries(session, q=q, limit=limit)
 
 
 @portals_router.get(
@@ -544,17 +650,14 @@ async def list_company_applicants(
 ) -> list[CompanyApplicantItem]:
     """List submitted/active student applications for recruiter review."""
     comp_profile = await _require_workspace_role(session, current_user.user_id, ("company",))
-    org_id = getattr(comp_profile, "verified_organization_id", None)
+    org_id = _require_verified_company_org(comp_profile)
     stmt = (
         select(Application, Opportunity, Profile, StudentProfile)
         .join(Opportunity, Application.opportunity_id == Opportunity.id)
         .join(Profile, Application.user_id == Profile.id)
         .outerjoin(StudentProfile, StudentProfile.user_id == Profile.id)
+        .where(Opportunity.organization_id == org_id)
     )
-    if org_id is not None:
-        stmt = stmt.where(
-            (Opportunity.organization_id == org_id) | (Opportunity.organization_id.is_(None))
-        )
     stmt = stmt.order_by(desc(Application.created_at)).limit(limit)
     rows = (await session.execute(stmt)).all()
     return [
@@ -584,7 +687,7 @@ async def advance_company_application(
 ) -> CompanyApplicantItem:
     """Advance an application status from the Company recruiter pipeline and notify candidate."""
     comp_profile = await _require_workspace_role(session, current_user.user_id, ("company",))
-    org_id = getattr(comp_profile, "verified_organization_id", None)
+    org_id = _require_verified_company_org(comp_profile)
     app = await session.get(Application, application_id)
     if app is None:
         raise ProblemDetailError(
@@ -594,12 +697,7 @@ async def advance_company_application(
             detail="Target application does not exist.",
         )
     opp = await session.get(Opportunity, app.opportunity_id)
-    if (
-        org_id is not None
-        and opp is not None
-        and opp.organization_id is not None
-        and opp.organization_id != org_id
-    ):
+    if opp is None or opp.organization_id != org_id:
         raise ProblemDetailError(
             status_code=403,
             problem_type="urn:problem:forbidden",
@@ -616,6 +714,22 @@ async def advance_company_application(
             message=f"Your application status was updated to '{payload.status}'.",
             type="application_status",
         )
+    )
+    from app.services.automation_outbox import enqueue_outbox_event
+
+    await enqueue_outbox_event(
+        session,
+        event_type="application.status.updated",
+        aggregate_type="application",
+        aggregate_id=app.id,
+        user_id=app.user_id,
+        idempotency_key=f"wf07:recruiter_status:{app.id}:{payload.status}",
+        payload={
+            "applicationId": str(app.id),
+            "opportunityId": str(app.opportunity_id),
+            "toStatus": payload.status,
+            "source": "company_portal",
+        },
     )
     await session.commit()
     opp = await session.get(Opportunity, app.opportunity_id)
@@ -660,20 +774,45 @@ async def get_university_overview(
     current_user: _AuthenticatedUser,
     session: _DbSession,
 ) -> UniversityOverviewResponse:
-    """Return placement cohort metrics and branch breakdown for the University portal."""
-    await _require_workspace_role(session, current_user.user_id, ("university",))
-    students = list((await session.execute(select(StudentProfile))).scalars().all())
-    verified_cnt = int(
-        (
-            await session.execute(
-                select(func.count(UniversityVerification.id)).where(
-                    UniversityVerification.status == "verified"
+    """Return placement cohort metrics and branch breakdown scoped to the University officer's institution."""
+    uni_profile = await _require_workspace_role(session, current_user.user_id, ("university",))
+    univ_name = _require_verified_university(uni_profile)
+    all_students = list((await session.execute(select(StudentProfile))).scalars().all())
+    students = [
+        sp for sp in all_students if _college_matches_university(sp.college_name, univ_name)
+    ]
+    scoped_sp_ids = [sp.id for sp in students]
+    scoped_user_ids = [sp.user_id for sp in students]
+
+    verified_cnt = (
+        int(
+            (
+                await session.execute(
+                    select(func.count(UniversityVerification.id)).where(
+                        UniversityVerification.status == "verified",
+                        UniversityVerification.student_profile_id.in_(scoped_sp_ids),
+                    )
                 )
-            )
-        ).scalar()
-        or 0
+            ).scalar()
+            or 0
+        )
+        if scoped_sp_ids
+        else 0
     )
-    apps_cnt = int((await session.execute(select(func.count(Application.id)))).scalar() or 0)
+    apps_cnt = (
+        int(
+            (
+                await session.execute(
+                    select(func.count(Application.id)).where(
+                        Application.user_id.in_(scoped_user_ids)
+                    )
+                )
+            ).scalar()
+            or 0
+        )
+        if scoped_user_ids
+        else 0
+    )
     branch_counts: Counter[str] = Counter()
     for sp in students:
         branch_counts[sp.branch] += 1
@@ -699,11 +838,10 @@ async def list_university_students(
     q: str | None = Query(default=None, max_length=120),
     limit: int = Query(default=50, ge=1, le=100),
 ) -> list[RecruiterCandidateSummary]:
-    """List student cohort directory and verification status for University officers."""
-    await _require_workspace_role(session, current_user.user_id, ("university",))
-    return await list_company_candidates(
-        current_user=current_user, session=session, q=q, limit=limit
-    )
+    """List student cohort directory and verification status strictly scoped to the officer's institution."""
+    uni_profile = await _require_workspace_role(session, current_user.user_id, ("university",))
+    univ_name = _require_verified_university(uni_profile)
+    return await _query_candidate_summaries(session, q=q, limit=limit, institution_filter=univ_name)
 
 
 @portals_router.post(
@@ -715,8 +853,9 @@ async def verify_university_student(
     current_user: _AuthenticatedUser,
     session: _DbSession,
 ) -> dict[str, Any]:
-    """Mark a student's academic transcript/CGPA verified via institutional review."""
-    await _require_workspace_role(session, current_user.user_id, ("university",))
+    """Mark an institution-matched student's academic transcript/CGPA verified via institutional review."""
+    uni_profile = await _require_workspace_role(session, current_user.user_id, ("university",))
+    univ_name = _require_verified_university(uni_profile)
     sp = await session.get(StudentProfile, student_profile_id)
     if sp is None:
         raise ProblemDetailError(
@@ -724,6 +863,13 @@ async def verify_university_student(
             problem_type="urn:problem:not_found",
             title="Student Profile Not Found",
             detail="Student profile does not exist.",
+        )
+    if not _college_matches_university(sp.college_name, univ_name):
+        raise ProblemDetailError(
+            status_code=403,
+            problem_type="urn:problem:forbidden",
+            title="Cross-University Verification Forbidden",
+            detail="You may only verify students belonging to your verified institution.",
         )
 
     stmt = (

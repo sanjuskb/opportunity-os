@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { GraduationCap, Building2, School, KeyRound, Mail } from 'lucide-react';
@@ -9,6 +9,7 @@ import { createClient } from '@/lib/supabase/client';
 import { getSupabasePublicConfig } from '@/lib/supabase/env';
 import { formatAuthDeliveryError } from '@/lib/auth/oauth';
 import { OAuthButtons } from '@/components/auth/OAuthButtons';
+import { trackEvent } from '@/lib/observability/posthog';
 import { useMockStore } from '../../lib/mock-data/mockStore';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -32,6 +33,16 @@ export default function RegisterPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const signedUpTrackedRef = useRef(false);
+
+  const trackSignupOnce = () => {
+    if (signedUpTrackedRef.current) return;
+    signedUpTrackedRef.current = true;
+    trackEvent('user_signed_up', {
+      method: authMethod,
+      requestedRole: userRole,
+    });
+  };
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -96,6 +107,7 @@ export default function RegisterPage() {
           return;
         }
         if (data.session) {
+          trackSignupOnce();
           router.push('/onboarding');
           router.refresh();
           return;
@@ -104,6 +116,7 @@ export default function RegisterPage() {
           setErrorMsg('An account with this email already exists. Please sign in on the Login page.');
           return;
         }
+        trackSignupOnce();
         setStatusMsg(
           `Verification email dispatched to ${cleanEmail}. Click the confirmation link in your inbox, or enter your 6-digit OTP code below.`
         );
@@ -122,6 +135,7 @@ export default function RegisterPage() {
           setErrorMsg(formatAuthDeliveryError(error.message));
           return;
         }
+        trackSignupOnce();
         setStatusMsg(
           `Verification email sent to ${cleanEmail}. Enter the 6-digit OTP code from your email or click the confirmation link.`
         );

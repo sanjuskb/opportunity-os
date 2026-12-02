@@ -58,6 +58,7 @@ export function StudentSection() {
               <div className="pt-4">
                 <Link
                   href="/career-passport"
+                  prefetch={false}
                   className="inline-flex items-center gap-2 rounded-xl bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 px-5 py-2.5 text-xs font-semibold hover:bg-cyan-500/30 transition card-hover-lift group"
                 >
                   <span>View Career Passport Demo</span>

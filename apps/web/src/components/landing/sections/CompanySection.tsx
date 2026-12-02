@@ -58,6 +58,7 @@ export function CompanySection() {
               <div className="pt-4">
                 <Link
                   href="/company/dashboard"
+                  prefetch={false}
                   className="inline-flex items-center gap-2 rounded-xl bg-blue-500/20 text-blue-300 border border-blue-500/40 px-5 py-2.5 text-xs font-semibold hover:bg-blue-500/30 transition card-hover-lift group"
                 >
                   <span>Explore Recruiter Portal</span>

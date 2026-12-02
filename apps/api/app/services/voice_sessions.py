@@ -65,6 +65,22 @@ class VoiceSessionService:
                 transcript=payload.transcript,
                 status=payload.status,
             )
+            from app.services.automation_outbox import enqueue_outbox_event
+
+            await enqueue_outbox_event(
+                self._session,
+                event_type="voice_session.completed",
+                aggregate_type="interview",
+                aggregate_id=created.id,
+                user_id=user_id,
+                idempotency_key=f"wf_k:voice:{created.id}",
+                payload={
+                    "voiceSessionId": str(created.id),
+                    "language": payload.detected_language,
+                    "durationSeconds": float(payload.audio_duration_seconds),
+                    "status": payload.status,
+                },
+            )
             await self._session.commit()
         except ProblemDetailError:
             raise
@@ -328,7 +344,9 @@ async def execute_career_tool(
                     else [],
                     "certifications": list(cp_row.certifications or []) if cp_row else [],
                     "coursework": list(cp_row.coursework or []) if cp_row else [],
-                    "verifiedAchievements": list(cp_row.verified_achievements or []) if cp_row else [],
+                    "verifiedAchievements": list(cp_row.verified_achievements or [])
+                    if cp_row
+                    else [],
                 },
             }
 
@@ -424,7 +442,9 @@ async def execute_career_tool(
             except ValueError:
                 prep_opp_uuid = None
         lang = str(args.get("language") or "en")
-        valid_lang = lang if lang in ("en", "hi", "te", "ta", "kn", "ml", "bn", "mr", "gu") else "en"
+        valid_lang = (
+            lang if lang in ("en", "hi", "te", "ta", "kn", "ml", "bn", "mr", "gu") else "en"
+        )
         run_res = await AgentOrchestratorService(session).launch_workflow(
             user_id,
             AgentRunRequest(

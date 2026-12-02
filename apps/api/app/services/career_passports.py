@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -347,24 +348,49 @@ class CareerPassportService:
             )
 
         await self._sync_embedding(user_id)
-        await self._session.commit()
-
         refreshed_profile = await self._profile_repo.get_by_user_id(user_id)
         assert refreshed_profile is not None
         refreshed_student = await self._student_repo.get_by_user_id(user_id)
         refreshed_edu = (
             await self._student_repo.list_education_for_user(user_id) if refreshed_student else []
         )
-        refreshed_passport = (
-            await self._repo.get_by_user_id(user_id) if refreshed_student else None
-        )
+        refreshed_passport = await self._repo.get_by_user_id(user_id) if refreshed_student else None
         if refreshed_student is not None and refreshed_passport is None:
             refreshed_passport = await self._repo.upsert_for_user(user_id)
-            await self._session.commit()
         resumes = await self._resume_repo.list_for_user(user_id, limit=25)
-        return self._build_canonical_response(
+        canonical_res = self._build_canonical_response(
             refreshed_profile, refreshed_student, refreshed_passport, refreshed_edu, resumes
         )
+        from app.services.automation_outbox import enqueue_outbox_event
+
+        await enqueue_outbox_event(
+            self._session,
+            event_type="user.profile.updated",
+            aggregate_type="user",
+            aggregate_id=user_id,
+            user_id=user_id,
+            idempotency_key=f"wf02:passport_patch:{user_id}:{int(datetime.now(UTC).timestamp())}",
+            payload={
+                "userId": str(user_id),
+                "completenessScore": canonical_res.completeness_score,
+                "missingSections": list(canonical_res.missing_sections),
+            },
+        )
+        if canonical_res.completeness_score >= 80:
+            await enqueue_outbox_event(
+                self._session,
+                event_type="career_passport.completed",
+                aggregate_type="user",
+                aggregate_id=user_id,
+                user_id=user_id,
+                idempotency_key=f"wf02:cp_complete:{user_id}",
+                payload={
+                    "userId": str(user_id),
+                    "completenessScore": canonical_res.completeness_score,
+                },
+            )
+        await self._session.commit()
+        return canonical_res
 
     async def add_item(
         self, user_id: UUID, payload: CareerPassportItemCreateRequest

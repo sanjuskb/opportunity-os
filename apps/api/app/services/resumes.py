@@ -344,6 +344,24 @@ class ResumeService:
                 user_id,
                 raw_text[:4000],
             )
+            from app.services.automation_outbox import enqueue_outbox_event
+
+            await enqueue_outbox_event(
+                self._session,
+                event_type="resume.uploaded",
+                aggregate_type="resume",
+                aggregate_id=created.id,
+                user_id=user_id,
+                idempotency_key=f"wf05:uploaded:{created.id}",
+                payload={
+                    "resumeId": str(created.id),
+                    "extractionStatus": created.extraction_status or "valid",
+                    "skillsCount": len(structured.get("skills") or [])
+                    if isinstance(structured, dict)
+                    else 0,
+                    "resumeUrl": f"/resume?id={created.id}",
+                },
+            )
             await self._session.commit()
         except ProblemDetailError:
             raise
@@ -503,7 +521,15 @@ class ResumeService:
                         if isinstance(item, dict):
                             summary = " - ".join(
                                 str(item[k])
-                                for k in ("title", "name", "role", "company", "description", "summary", "issuer")
+                                for k in (
+                                    "title",
+                                    "name",
+                                    "role",
+                                    "company",
+                                    "description",
+                                    "summary",
+                                    "issuer",
+                                )
                                 if item.get(k)
                             )
                             if summary:
@@ -611,6 +637,24 @@ class ResumeService:
                 opp.id,
                 tailored_content=tailored_payload,
                 alignment_score=Decimal(str(alignment)),
+            )
+            from app.services.automation_outbox import enqueue_outbox_event
+
+            await enqueue_outbox_event(
+                self._session,
+                event_type="resume.tailored",
+                aggregate_type="resume",
+                aggregate_id=record.id,
+                user_id=user_id,
+                idempotency_key=f"wf05:tailored:{record.id}:{opp.id}:v{next_ver}",
+                payload={
+                    "resumeId": str(record.id),
+                    "opportunityId": str(opp.id),
+                    "versionNumber": next_ver,
+                    "alignmentScore": alignment,
+                    "matchedSkills": matched[:10],
+                    "missingSkills": missing[:10],
+                },
             )
             await self._session.commit()
         except (SQLAlchemyError, OSError) as exc:

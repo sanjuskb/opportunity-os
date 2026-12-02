@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.errors import ProblemDetailError
+from app.core.observability import track_product_event
 from app.models.entities import (
     AgentSession,
     Application,
@@ -53,6 +54,7 @@ async def _emit_agent_event(
         event_type=event_type,
         payload=payload,
     )
+
 
 _CAPTCHA_OR_MFA_SELECTORS = (
     "iframe[src*='recaptcha']",
@@ -107,7 +109,9 @@ def _validate_target_url(url: str, *, allow_localhost_sandbox: bool) -> str:
 
 
 def _sandbox_signing_key() -> bytes:
-    secret = (settings.SUPABASE_JWT_SECRET or settings.SUPABASE_SERVICE_ROLE_KEY or "nexteras-sbx").strip()
+    secret = (
+        settings.SUPABASE_JWT_SECRET or settings.SUPABASE_SERVICE_ROLE_KEY or "nexteras-sbx"
+    ).strip()
     return secret.encode("utf-8")
 
 
@@ -353,6 +357,22 @@ async def prepare_application_automation(
                     event_type="requires_manual_completion",
                     payload={"gate": gate_detected, "portalUrl": safe_url},
                 )
+                from app.services.automation_outbox import enqueue_outbox_event
+
+                await enqueue_outbox_event(
+                    session,
+                    event_type="application.manual_required",
+                    aggregate_type="application",
+                    aggregate_id=application_id,
+                    user_id=user_id,
+                    idempotency_key=f"wf06:manual:{agent_session.id}:{gate_detected}",
+                    payload={
+                        "applicationId": str(application_id),
+                        "opportunityId": str(opp.id),
+                        "gate": gate_detected,
+                        "portalUrl": safe_url,
+                    },
+                )
                 await session.commit()
                 return AutomationPrepareResult(
                     application_id=application_id,
@@ -458,7 +478,30 @@ async def prepare_application_automation(
         event_type="approval_requested",
         payload={"approvalRequestId": str(approval.id), "filledFields": list(filled_fields.keys())},
     )
+    from app.services.automation_outbox import enqueue_outbox_event
+
+    await enqueue_outbox_event(
+        session,
+        event_type="application.approval.requested",
+        aggregate_type="approval",
+        aggregate_id=approval.id,
+        user_id=user_id,
+        idempotency_key=f"wf06:appr:{approval.id}",
+        payload={
+            "approvalRequestId": str(approval.id),
+            "applicationId": str(application_id),
+            "opportunityId": str(opp.id),
+            "opportunityTitle": opp.title,
+            "organization": opp.organization,
+            "approvalUrl": f"/applications?approvalId={approval.id}",
+        },
+    )
     await session.commit()
+    track_product_event(
+        user_id,
+        "human_approval_requested",
+        {"agentCode": "M11", "environment": "simulation", "filledCount": len(filled_fields)},
+    )
 
     return AutomationPrepareResult(
         application_id=application_id,
@@ -519,7 +562,9 @@ async def execute_approved_submission(
     filled_fields: dict[str, str] = {
         str(k): str(v) for k, v in (payload.get("filled_fields") or {}).items()
     }
-    profile = (await session.execute(select(Profile).where(Profile.id == user_id))).scalar_one_or_none()
+    profile = (
+        await session.execute(select(Profile).where(Profile.id == user_id))
+    ).scalar_one_or_none()
     student = (
         await session.execute(select(StudentProfile).where(StudentProfile.user_id == user_id))
     ).scalar_one_or_none()
@@ -616,6 +661,22 @@ async def execute_approved_submission(
             message="Your approved application submission completed and was archived.",
             type="application_status",
         )
+    )
+    from app.services.automation_outbox import enqueue_outbox_event
+
+    await enqueue_outbox_event(
+        session,
+        event_type="application.submitted",
+        aggregate_type="application",
+        aggregate_id=application_id,
+        user_id=user_id,
+        idempotency_key=f"wf06:sub:{application_id}",
+        payload={
+            "applicationId": str(application_id),
+            "approvalRequestId": str(approval.id),
+            "opportunityId": str(approval.opportunity_id),
+            "status": "submitted",
+        },
     )
     await session.commit()
 

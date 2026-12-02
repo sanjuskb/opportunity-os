@@ -49,7 +49,13 @@ def test_role_based_portal_enforcement_interview_and_analytics(monkeypatch) -> N
     app = create_application(cfg)
     user_id = uuid4()
     session_id = uuid4()
-    profile_obj = SimpleNamespace(id=user_id, email="stu@iitb.ac.in", user_role="student")
+    profile_obj = SimpleNamespace(
+        id=user_id,
+        email="stu@iitb.ac.in",
+        user_role="student",
+        verified_organization_id=uuid4(),
+        verified_university_name="IIT Bombay",
+    )
     interview_obj: dict[str, object] = {}
 
     class _Scalars:

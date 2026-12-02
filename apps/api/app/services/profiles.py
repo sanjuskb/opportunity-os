@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import hashlib
 import logging
@@ -54,6 +55,21 @@ _CONSUMER_EMAIL_DOMAINS = frozenset(
 _ACADEMIC_DOMAIN_SUFFIXES = (".ac.in", ".edu.in", ".edu", ".res.in", ".ernet.in")
 
 
+_STUDENT_EMBEDDING_ADAPTER: Any | None = None
+
+
+def _get_student_embedding_adapter() -> Any:
+    global _STUDENT_EMBEDDING_ADAPTER
+    if _STUDENT_EMBEDDING_ADAPTER is None:
+        from app.ml.embeddings import CanonicalEmbeddingAdapter
+
+        _STUDENT_EMBEDDING_ADAPTER = CanonicalEmbeddingAdapter(
+            cpu_threads=settings.TORCH_NUM_THREADS,
+            allow_subprocess_bridge=(not settings.is_production),
+        )
+    return _STUDENT_EMBEDDING_ADAPTER
+
+
 async def try_upsert_student_embedding(
     session: AsyncSession,
     user_id: UUID,
@@ -65,16 +81,12 @@ async def try_upsert_student_embedding(
     cleaned = " ".join((text_source or "").split())[:4000]
     if len(cleaned) < 5:
         return False
-    adapter = embedding_adapter
-    if adapter is None:
-        from app.ml.embeddings import CanonicalEmbeddingAdapter
-
-        adapter = CanonicalEmbeddingAdapter(
-            cpu_threads=settings.TORCH_NUM_THREADS,
-            allow_subprocess_bridge=(not settings.is_production),
-        )
+    adapter = embedding_adapter or _get_student_embedding_adapter()
     try:
-        vector, model_id, _ = adapter.embed_one(cleaned)
+        vector, model_id, _ = await asyncio.wait_for(
+            asyncio.to_thread(adapter.embed_one, cleaned),
+            timeout=3.5,
+        )
         digest = hashlib.sha256(cleaned.encode("utf-8")).hexdigest()
         async with session.begin_nested():
             stmt = (
@@ -125,6 +137,24 @@ class ProfileService:
                 title="Profile Not Found",
                 detail="Authenticated user profile does not exist.",
             )
+        if getattr(profile, "welcome_sent_at", None) is None:
+            from app.services.automation_outbox import enqueue_outbox_event
+
+            await enqueue_outbox_event(
+                self._session,
+                event_type="user.first_login",
+                aggregate_type="user",
+                aggregate_id=profile.id,
+                user_id=profile.id,
+                idempotency_key=f"wf01:first_login:{profile.id}",
+                payload={
+                    "userId": str(profile.id),
+                    "preferredLanguage": profile.preferred_language or "en",
+                    "userRole": profile.user_role or "student",
+                },
+            )
+            with contextlib.suppress(Exception):
+                await self._session.commit()
         return self._to_response(profile, current_user.supabase_role)
 
     async def update_profile(
@@ -227,18 +257,22 @@ class ProfileService:
                 detail=f"Public consumer domain '{domain}' cannot verify a {payload.requested_role} workspace.",
             )
 
+        email_matches_verified_identity = bool(
+            current_user.email and current_user.email.strip().lower() == work_email
+        )
         approved = False
         now = datetime.now(UTC)
         if payload.requested_role == "university":
             is_acad = any(domain.endswith(sfx) for sfx in _ACADEMIC_DOMAIN_SUFFIXES)
-            approved = is_acad or invite_ok
+            approved = invite_ok or (is_acad and email_matches_verified_identity)
             if approved:
                 profile.user_role = "university"
                 profile.role_verification_status = "verified"
                 profile.verified_university_name = payload.organization_name.strip()
         elif payload.requested_role == "company":
-            # Corporate domain (non-consumer) OR matching portal invite code auto-provisions verified org link
-            approved = (domain not in _CONSUMER_EMAIL_DOMAINS and "." in domain) or invite_ok
+            # Auto-provision only when corporate email ownership is verified via Supabase JWT or valid invite code.
+            is_corp = domain not in _CONSUMER_EMAIL_DOMAINS and "." in domain
+            approved = invite_ok or (is_corp and email_matches_verified_identity)
             if approved:
                 org = (
                     await self._session.execute(
@@ -407,6 +441,31 @@ class StudentProfileService:
             user_id,
             stu_text,
             embedding_adapter=self._embedding_adapter,
+        )
+        from app.services.automation_outbox import enqueue_outbox_event
+
+        await enqueue_outbox_event(
+            self._session,
+            event_type="onboarding.completed",
+            aggregate_type="user",
+            aggregate_id=user_id,
+            user_id=user_id,
+            idempotency_key=f"wf01:onboarding:{user_id}",
+            payload={
+                "userId": str(user_id),
+                "degree": payload.degree,
+                "branch": payload.branch,
+                "graduationYear": payload.graduation_year,
+            },
+        )
+        await enqueue_outbox_event(
+            self._session,
+            event_type="user.profile.updated",
+            aggregate_type="user",
+            aggregate_id=user_id,
+            user_id=user_id,
+            idempotency_key=f"wf02:profile_updated:{user_id}:{int(datetime.now(UTC).timestamp())}",
+            payload={"userId": str(user_id), "skillsCount": len(payload.skills or [])},
         )
         await self._session.commit()
         refreshed = await self._repo.get_by_user_id(user_id)

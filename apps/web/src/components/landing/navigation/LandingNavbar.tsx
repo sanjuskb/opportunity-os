@@ -140,6 +140,7 @@ export function LandingNavbar() {
           {/* Launch NexteRaS Button */}
           <Link
             href="/overview"
+            prefetch={false}
             className="inline-flex items-center gap-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 px-4 py-1.5 text-xs font-medium text-white shadow-sm transition group"
           >
             <span>Launch NexteRaS</span>
@@ -209,6 +210,7 @@ export function LandingNavbar() {
             </Link>
             <Link
               href="/overview"
+              prefetch={false}
               onClick={() => setMobileMenuOpen(false)}
               className="inline-flex items-center gap-1 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 px-3 py-1.5 text-xs font-semibold"
             >

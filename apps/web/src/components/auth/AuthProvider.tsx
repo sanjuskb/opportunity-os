@@ -7,6 +7,7 @@ import { OpportunityApiClient } from '@opportunity-os/api-client';
 import { createClient } from '@/lib/supabase/client';
 import { getSupabasePublicConfig } from '@/lib/supabase/env';
 import { extractOAuthProfileFields } from '@/lib/auth/oauth';
+import { resetPostHogUser, trackEvent } from '@/lib/observability/posthog';
 
 interface AuthContextValue {
   user: User | null;
@@ -152,6 +153,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [apiClient, refreshSession]);
 
   const signOut = useCallback(async () => {
+    trackEvent('user_logged_out');
+    resetPostHogUser();
     if (isConfigured) {
       const supabase = createClient();
       await supabase.auth.signOut();

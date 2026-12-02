@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ProblemDetailError
+from app.core.observability import track_product_event
 from app.models.entities import Application
 from app.repositories.applications import ApplicationRepository
 from app.repositories.opportunities import OpportunityRepository
@@ -154,7 +155,28 @@ class ApplicationService:
                 title="Concurrent Application Update",
                 detail="Application status was modified concurrently.",
             )
+        from app.services.automation_outbox import enqueue_outbox_event
+
+        await enqueue_outbox_event(
+            self._session,
+            event_type="application.status.updated",
+            aggregate_type="application",
+            aggregate_id=application_id,
+            user_id=user_id,
+            idempotency_key=f"wf07:app_status:{application_id}:{expected_status}:{target}",
+            payload={
+                "applicationId": str(application_id),
+                "opportunityId": str(updated.opportunity_id),
+                "fromStatus": expected_status,
+                "toStatus": target,
+            },
+        )
         await self._session.commit()
+        track_product_event(
+            user_id,
+            "application_status_changed",
+            {"fromStatus": expected_status, "toStatus": target},
+        )
         return self._to_response(updated)
 
     async def delete_draft(self, application_id: UUID, user_id: UUID) -> None:

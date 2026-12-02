@@ -58,6 +58,7 @@ export function UniversitySection() {
               <div className="pt-4">
                 <Link
                   href="/university/dashboard"
+                  prefetch={false}
                   className="inline-flex items-center gap-2 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-5 py-2.5 text-xs font-semibold hover:bg-emerald-500/30 transition card-hover-lift group"
                 >
                   <span>View University Dashboard</span>

@@ -704,7 +704,9 @@ class IntelligenceService:
                     )
                     saved_vec = True
                 except Exception as exc:  # noqa: BLE001
-                    logger.debug("Immediate opportunity embedding skipped (%s).", type(exc).__name__)
+                    logger.debug(
+                        "Immediate opportunity embedding skipped (%s).", type(exc).__name__
+                    )
             if not saved_vec:
                 await emb_repo.upsert_pending(opp.id, content_hash=emb_hash)
             persisted.append(opp)
@@ -717,6 +719,25 @@ class IntelligenceService:
                     opp.organization_id = enriched.id
                 except ProblemDetailError:
                     pass
+
+        if len(persisted) > dedup_count and persisted:
+            from app.services.automation_outbox import enqueue_outbox_event
+
+            newest = persisted[-1]
+            await enqueue_outbox_event(
+                self._session,
+                event_type="opportunity.discovered",
+                aggregate_type="opportunity",
+                aggregate_id=newest.id,
+                user_id=None if user_id == UUID(int=0) else user_id,
+                idempotency_key=f"wf03:discovered:{newest.id}",
+                payload={
+                    "opportunityId": str(newest.id),
+                    "discoveredCount": len(persisted) - dedup_count,
+                    "title": newest.title,
+                    "organization": newest.organization,
+                },
+            )
 
         await self._session.commit()
 

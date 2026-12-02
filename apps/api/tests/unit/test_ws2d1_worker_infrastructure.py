@@ -135,8 +135,10 @@ async def test_worker_settings_lifecycle_hooks_and_entrypoint(
     assert worker_module.WorkerSettings.max_jobs == 1
     assert worker_module.WorkerSettings.job_timeout == 300
     assert worker_module.WorkerSettings.max_tries == 3
-    assert len(worker_module.WorkerSettings.functions) == 8
-    assert len(worker_module.WorkerSettings.cron_jobs) == 4
+    assert len(worker_module.WorkerSettings.functions) == 10
+    fn_names = {fn.__name__ for fn in worker_module.WorkerSettings.functions}
+    assert {"dispatch_outbox_events", "purge_automation_logs"}.issubset(fn_names)
+    assert len(worker_module.WorkerSettings.cron_jobs) == 6
 
     # Lifecycle hooks initialize and dispose DB + Redis cleanly
     disposed = False

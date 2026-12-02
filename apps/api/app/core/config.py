@@ -105,6 +105,17 @@ class Settings(BaseSettings):
     POSTHOG_API_KEY: str = ""
     POSTHOG_HOST: str = "https://us.i.posthog.com"
 
+    # n8n Automation & Signed Webhooks
+    N8N_WEBHOOK_BASE_URL: str = ""
+    N8N_WORKFLOW_WEBHOOK_PATHS: str = ""
+    WEBHOOK_HMAC_SECRET: str = ""
+    WEBHOOK_HMAC_PREVIOUS_SECRET: str = ""
+    WEBHOOK_REPLAY_WINDOW_SECONDS: int = 300
+    N8N_SERVICE_TOKEN: str = ""
+    N8N_SERVICE_TOKEN_PREVIOUS: str = ""
+    UNSUBSCRIBE_SIGNING_SECRET: str = ""
+    OUTBOX_DISPATCH_BATCH_SIZE: int = 25
+
     @property
     def is_production(self) -> bool:
         return self.ENVIRONMENT.strip().lower() == "production"
@@ -164,6 +175,16 @@ class Settings(BaseSettings):
 
             if not self.REDIS_URL.strip():
                 raise ValueError("REDIS_URL must be configured when ENVIRONMENT=production.")
+
+            if self.N8N_WEBHOOK_BASE_URL.strip():
+                if len(self.WEBHOOK_HMAC_SECRET.strip()) < 32:
+                    raise ValueError(
+                        "WEBHOOK_HMAC_SECRET (>= 32 chars) must be configured when N8N_WEBHOOK_BASE_URL is enabled in production."
+                    )
+                if len(self.N8N_SERVICE_TOKEN.strip()) < 32:
+                    raise ValueError(
+                        "N8N_SERVICE_TOKEN (>= 32 chars) must be configured when N8N_WEBHOOK_BASE_URL is enabled in production."
+                    )
 
         return self
 

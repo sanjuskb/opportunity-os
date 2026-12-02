@@ -38,6 +38,11 @@ from app.automation.playwright_runner import (
     prepare_application_automation,
 )
 from app.core.errors import ProblemDetailError
+from app.core.observability import (
+    add_observability_breadcrumb,
+    capture_exception_safe,
+    track_product_event,
+)
 from app.integrations.crustdata import CrustdataClient
 from app.integrations.gemini import GeminiClient
 from app.integrations.olostep import OlostepClient
@@ -306,11 +311,15 @@ def build_autonomous_career_graph(
             "cgpa": float(student.cgpa) if student and student.cgpa is not None else None,
             "skills": list(student.skills or []) if student else [],
             "careerGoals": getattr(student, "career_goals", None) if student else None,
-            "preferredRoles": list(getattr(student, "preferred_roles", None) or []) if student else [],
+            "preferredRoles": list(getattr(student, "preferred_roles", None) or [])
+            if student
+            else [],
             "preferredLocations": (
                 list(getattr(student, "preferred_locations", None) or []) if student else []
             ),
-            "passportProjectsCount": len(getattr(passport, "projects", None) or []) if passport else 0,
+            "passportProjectsCount": len(getattr(passport, "projects", None) or [])
+            if passport
+            else 0,
             "hasResume": len(resumes) > 0,
         }
         await record_agent_event(
@@ -510,7 +519,9 @@ def build_autonomous_career_graph(
                 .all()
             )
             active_monitors_count = len(monitors)
-            monitored_orgs = {m.target_organization.lower() for m in monitors if m.target_organization}
+            monitored_orgs = {
+                m.target_organization.lower() for m in monitors if m.target_organization
+            }
             for item in shortlist:
                 org_l = str(item.get("organization") or "").lower()
                 if any(mo in org_l or org_l in mo for mo in monitored_orgs):
@@ -833,6 +844,11 @@ def build_autonomous_career_graph(
             event_type="approval_requested",
             payload={"agentCode": "M11", "approvalRequestId": str(approval.id)},
         )
+        track_product_event(
+            uid,
+            "human_approval_requested",
+            {"agentCode": "M11", "workflowType": state.get("workflow_type", "full_pipeline")},
+        )
         agent_row = await db_session.get(AgentSession, sid)
         if agent_row is not None:
             agent_row.state = {
@@ -1137,6 +1153,19 @@ class AgentOrchestratorService:
             olostep_client=self._olostep,
             crustdata_client=self._crustdata,
         )
+        add_observability_breadcrumb(
+            "langgraph",
+            f"Launching LangGraph workflow ({req.workflow_type})",
+            data={"sessionId": str(agent_session.id), "workflowType": req.workflow_type},
+        )
+        track_product_event(
+            user_id,
+            "agent_workflow_started",
+            {
+                "workflowType": req.workflow_type,
+                "language": req.language,
+            },
+        )
         async with _open_checkpointer(
             self._session, session_id=agent_session.id, force_memory=self._force_memory
         ) as (checkpointer, backend_name):
@@ -1171,6 +1200,12 @@ class AgentOrchestratorService:
         stage = str(final_state.get("current_stage") or "initialized")
         interrupted = "__interrupt__" in final_state
         status_label = "awaiting_human_approval" if interrupted else stage
+        if not interrupted:
+            track_product_event(
+                user_id,
+                "agent_workflow_completed",
+                {"workflowType": req.workflow_type, "status": status_label},
+            )
         return AgentRunResponse(
             session_id=agent_session.id,
             thread_id=str(agent_session.id),
@@ -1247,13 +1282,23 @@ class AgentOrchestratorService:
                     }
                 )
                 resumed_state = await compiled.ainvoke(resume_cmd, config=config)
+            resumed_stage = str(resumed_state.get("current_stage") or "")
+            track_product_event(
+                user_id,
+                "agent_workflow_completed",
+                {"workflowType": str(session_row.agent_type), "status": resumed_stage or "resumed"},
+            )
             return {
                 "workflow_resumed": True,
-                "resumed_stage": str(resumed_state.get("current_stage") or ""),
+                "resumed_stage": resumed_stage,
                 "submission_status": resumed_state.get("submission_status"),
             }
         except Exception as exc:
             logger.warning("LangGraph checkpoint resume failed (%s): %s", type(exc).__name__, exc)
+            capture_exception_safe(
+                exc,
+                tags={"component": "langgraph", "stage": "resume_after_approval"},
+            )
             return {"workflow_resumed": False, "resumed_stage": None, "submission_status": None}
 
     async def execute_operator_command(

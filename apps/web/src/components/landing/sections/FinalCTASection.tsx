@@ -49,6 +49,7 @@ export function FinalCTASection() {
         <ScrollRevealCard delayMs={200} replay={true} className="flex flex-wrap items-center justify-center gap-4 pt-4">
           <Link
             href="/overview"
+            prefetch={false}
             className="inline-flex items-center gap-2.5 rounded-xl bg-gradient-to-r from-cyan-400 via-sky-300 to-blue-400 text-slate-950 font-semibold px-8 py-3.5 text-sm shadow-[0_0_28px_rgba(6,182,212,0.35)] hover:shadow-[0_0_40px_rgba(6,182,212,0.55)] hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 group"
           >
             <span>Launch NexteRaS</span>
@@ -57,6 +58,7 @@ export function FinalCTASection() {
 
           <Link
             href="/opportunities"
+            prefetch={false}
             className="inline-flex items-center gap-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] hover:border-white/20 border border-white/[0.09] text-slate-200 font-medium px-6 py-3.5 text-sm hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 backdrop-blur-sm"
           >
             Explore 10k+ Opportunities

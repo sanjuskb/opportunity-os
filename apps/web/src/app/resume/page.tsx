@@ -19,6 +19,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { useAuth } from '@/components/auth/AuthProvider';
+import { trackEvent } from '@/lib/observability/posthog';
 import {
   useAnalyzeResume,
   useCanonicalCareerPassport,
@@ -86,10 +87,18 @@ export default function ResumePage() {
   const handleGenerateFromPassport = async () => {
     setErrorMsg(null);
     setStatusMsg(null);
+    trackEvent('resume_generation_started', {
+      mode: 'from_passport',
+      hasTargetOpportunity: Boolean(selectedOpportunityId),
+    });
     try {
       const created = await generateMutation.mutateAsync({
         opportunityId: selectedOpportunityId || undefined,
         customFocus: customFocus.trim() || undefined,
+      });
+      trackEvent('resume_generation_completed', {
+        mode: 'from_passport',
+        hasTargetOpportunity: Boolean(selectedOpportunityId),
       });
       setSelectedResumeId(created.id);
       setSelectedVersionNum(null);
@@ -170,11 +179,19 @@ export default function ResumePage() {
     }
     setErrorMsg(null);
     setStatusMsg(null);
+    trackEvent('resume_generation_started', {
+      mode: 'tailor',
+      hasTargetOpportunity: true,
+    });
     try {
       const res = await tailorMutation.mutateAsync({
         resumeId: activeResume.id,
         opportunityId: selectedOpportunityId,
         customFocus: customFocus.trim() || undefined,
+      });
+      trackEvent('resume_generation_completed', {
+        mode: 'tailor',
+        alignmentScore: Math.round(res.alignmentScore),
       });
       setTailorRes(res);
       setSelectedVersionNum(res.versionNumber);

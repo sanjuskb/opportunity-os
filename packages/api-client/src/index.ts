@@ -40,6 +40,8 @@ import type {
   StudentProfileUpsertPayload,
   OlostepMetricsRecord,
   UniversityOverview,
+  UserPreferences,
+  UserPreferencesUpdatePayload,
   UserProfile,
   VoiceSessionRecord,
   VoiceTicket,
@@ -1039,5 +1041,20 @@ export class OpportunityApiClient {
       method: 'PATCH',
       body: JSON.stringify(payload),
     });
+  }
+
+  async getMyPreferences(): Promise<UserPreferences> {
+    return this.request<UserPreferences>('/users/me/preferences');
+  }
+
+  async updateMyPreferences(payload: UserPreferencesUpdatePayload): Promise<UserPreferences> {
+    return this.request<UserPreferences>('/users/me/preferences', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getOpportunityCalendarUrl(opportunityId: string): string {
+    return `${this.baseUrl}/opportunities/${encodeURIComponent(opportunityId)}/calendar.ics`;
   }
 }

@@ -1,0 +1,226 @@
+{
+  "id": "WF-00a",
+  "name": "NexteRaS WF-00a \u2014 Shared HMAC-SHA256 Webhook Ingress & Router",
+  "active": false,
+  "nodes": [
+    {
+      "id": "wh-ingress",
+      "name": "NexteRaS Event Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.0,
+      "position": [
+        180,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nexteras-events",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "verify-hmac",
+      "name": "Verify HMAC-SHA256 & 300s Replay Window",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2.0,
+      "position": [
+        420,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\n\nconst headers = {};\nfor (const [k, v] of Object.entries($input.first().json.headers || {})) {\n  headers[String(k).toLowerCase()] = String(v || '').trim();\n}\n\nconst sigHeader = headers['x-nexteras-signature'] || '';\nconst tsHeader = headers['x-nexteras-timestamp'] || '';\nconst rawBodyObj = $input.first().json.body ?? $input.first().json;\nconst rawBody = typeof rawBodyObj === 'string' ? rawBodyObj : JSON.stringify(rawBodyObj);\n\nconst secret = ($vars.WEBHOOK_HMAC_SECRET || $env.WEBHOOK_HMAC_SECRET || '').trim();\nconst prevSecret = ($vars.WEBHOOK_HMAC_PREVIOUS_SECRET || $env.WEBHOOK_HMAC_PREVIOUS_SECRET || '').trim();\n\nif (!secret || !sigHeader || !tsHeader) {\n  return [{ json: { authorized: false, statusCode: 401, reason: 'missing_signature_or_secret' } }];\n}\n\nconst tsInt = Number.parseInt(tsHeader, 10);\nconst nowTs = Math.floor(Date.now() / 1000);\nif (!Number.isFinite(tsInt) || Math.abs(nowTs - tsInt) > 300) {\n  return [{ json: { authorized: false, statusCode: 401, reason: 'timestamp_replay_expired' } }];\n}\n\nconst provided = sigHeader.toLowerCase().startsWith('sha256=')\n  ? sigHeader.slice(7).trim().toLowerCase()\n  : sigHeader.trim().toLowerCase();\n\nlet verified = false;\nfor (const candidate of [secret, prevSecret].filter(Boolean)) {\n  const expected = crypto\n    .createHmac('sha256', candidate)\n    .update(`${tsInt}.${rawBody}`)\n    .digest('hex')\n    .toLowerCase();\n  const a = Buffer.from(provided, 'utf8');\n  const b = Buffer.from(expected, 'utf8');\n  if (a.length === b.length && crypto.timingSafeEqual(a, b)) {\n    verified = true;\n    break;\n  }\n}\n\nif (!verified) {\n  return [{ json: { authorized: false, statusCode: 401, reason: 'invalid_hmac_signature' } }];\n}\n\nconst parsed = typeof rawBodyObj === 'string' ? JSON.parse(rawBodyObj) : rawBodyObj;\nreturn [{\n  json: {\n    authorized: true,\n    eventId: parsed.eventId,\n    eventType: parsed.eventType,\n    aggregateId: parsed.aggregateId,\n    userId: parsed.userId,\n    idempotencyKey: parsed.idempotencyKey,\n    payload: parsed.payload || {},\n    createdAt: parsed.createdAt,\n  }\n}];"
+      }
+    },
+    {
+      "id": "if-authorized",
+      "name": "Signature Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.authorized}}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "respond-unauth",
+      "name": "Reject 401 Unauthorized",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        480
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: $json.reason || \"unauthorized\" }) }}",
+        "options": {
+          "responseCode": 401
+        }
+      }
+    },
+    {
+      "id": "respond-ack",
+      "name": "Acknowledge 202 Accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        180
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ accepted: true, eventId: $json.eventId, eventType: $json.eventType }) }}",
+        "options": {
+          "responseCode": 202
+        }
+      }
+    },
+    {
+      "id": "switch-event",
+      "name": "Route Event Domain",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1140,
+        260
+      ],
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 8,
+        "output": "={{ ['user.first_login','user.registered'].includes($json.eventType) ? 0 : ['onboarding.completed','career_passport.completed','user.profile.updated'].includes($json.eventType) ? 1 : ['opportunity.discovered','opportunity.verified','opportunity.matched','opportunity.expiring'].includes($json.eventType) ? 2 : ['resume.uploaded','resume.processed','resume.processing_failed','resume.tailored'].includes($json.eventType) ? 3 : ['application.approval.requested','application.preparation.started','application.manual_required'].includes($json.eventType) ? 4 : ['application.approved','application.submitted','application.status.updated','application.failed'].includes($json.eventType) ? 5 : ['interview.scheduled','interview.completed','voice_session.completed'].includes($json.eventType) ? 6 : 7 }}"
+      }
+    },
+    {
+      "id": "rcpt-router",
+      "name": "Post Delivery Receipt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1400,
+        260
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/webhooks/delivery-receipt",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-00a', channel: $json.channel || 'in_app', status: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null}) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "NexteRaS Event Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify HMAC-SHA256 & 300s Replay Window",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify HMAC-SHA256 & 300s Replay Window": {
+      "main": [
+        [
+          {
+            "node": "Signature Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signature Valid?": {
+      "main": [
+        [
+          {
+            "node": "Acknowledge 202 Accepted",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Route Event Domain",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject 401 Unauthorized",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Event Domain": {
+      "main": [
+        [
+          {
+            "node": "Post Delivery Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "WF-10_Platform_Ops_And_Recovery",
+    "timezone": "Asia/Kolkata"
+  },
+  "tags": [
+    {
+      "name": "nexteras"
+    },
+    {
+      "name": "cat-infrastructure"
+    },
+    {
+      "name": "wf-00a"
+    }
+  ],
+  "meta": {
+    "workflowCode": "WF-00a",
+    "categoryCoverage": "Infrastructure",
+    "description": "Single shared signed webhook ingress enforcing X-NexteRaS-Signature HMAC-SHA256 & 300s replay protection before routing outbox events.",
+    "templateCredsSetupCompleted": false,
+    "sanitizedExport": true
+  }
+}

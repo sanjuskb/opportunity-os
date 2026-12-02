@@ -10,6 +10,7 @@ import { getDefaultWorkspaceRoute, sanitizeNextPath } from '@/lib/auth/redirect'
 import { formatAuthDeliveryError } from '@/lib/auth/oauth';
 import { useAuth } from '@/components/auth/AuthProvider';
 import { OAuthButtons } from '@/components/auth/OAuthButtons';
+import { trackEvent } from '@/lib/observability/posthog';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 
@@ -43,6 +44,7 @@ function LoginContent() {
     async (accessToken?: string) => {
       if (navigatingRef.current) return;
       navigatingRef.current = true;
+      trackEvent('user_logged_in', { method: authMethod });
       let dest = nextPath;
       if (!rawNextParam) {
         if (accessToken) {
@@ -58,7 +60,7 @@ function LoginContent() {
       router.push(dest);
       router.refresh();
     },
-    [apiClient, nextPath, rawNextParam, router]
+    [apiClient, authMethod, nextPath, rawNextParam, router]
   );
 
   useEffect(() => {

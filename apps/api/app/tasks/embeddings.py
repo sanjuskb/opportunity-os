@@ -510,8 +510,13 @@ async def check_opportunity_deadlines(
             pairs.setdefault((uid, oid), (title, dl))
 
         created = 0
-        for (uid, _oid), (title, dl) in pairs.items():
-            alert_title = f"Deadline Alert: {title[:180]}"
+        from app.services.automation_outbox import enqueue_outbox_event
+
+        for (uid, oid), (title, dl) in pairs.items():
+            dl_utc = dl if dl.tzinfo else dl.replace(tzinfo=UTC)
+            hours_left = max(1, int((dl_utc - now).total_seconds() // 3600))
+            tier = "6h" if hours_left <= 6 else ("24h" if hours_left <= 24 else "72h")
+            alert_title = f"Deadline Alert ({tier}): {title[:165]}"
             exists_stmt = select(Notification.id).where(
                 Notification.user_id == uid,
                 Notification.type == "deadline_alert",
@@ -522,10 +527,25 @@ async def check_opportunity_deadlines(
                     Notification(
                         user_id=uid,
                         title=alert_title,
-                        message=f"Application deadline on {dl.date().isoformat()} is approaching within {window_hours}h.",
+                        message=f"Application deadline on {dl.date().isoformat()} is approaching within {hours_left}h.",
                         type="deadline_alert",
                         is_read=False,
                     )
+                )
+                await enqueue_outbox_event(
+                    session,
+                    event_type="opportunity.expiring",
+                    aggregate_type="opportunity",
+                    aggregate_id=oid,
+                    user_id=uid,
+                    idempotency_key=f"wf07:{tier}:{uid}:{oid}",
+                    payload={
+                        "opportunityId": str(oid),
+                        "title": title[:180],
+                        "tier": tier,
+                        "hoursRemaining": hours_left,
+                        "deadlineIso": dl_utc.isoformat(),
+                    },
                 )
                 created += 1
 
