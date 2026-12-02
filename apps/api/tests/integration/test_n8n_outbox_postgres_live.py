@@ -160,7 +160,7 @@ async def test_live_pg_outbox_idempotency_rls_preferences_unsubscribe_and_ics() 
 
             async with httpx.AsyncClient(transport=httpx.MockTransport(_mock_transport)) as hc:
                 stats = await dispatch_pending_outbox_events(
-                    session, cfg=cfg, limit=20, http_client=hc
+                    session, cfg=cfg, limit=200, http_client=hc
                 )
             assert stats["dispatched"] >= 1
             status_after = (

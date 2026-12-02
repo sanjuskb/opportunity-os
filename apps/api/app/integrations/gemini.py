@@ -205,10 +205,11 @@ class GeminiClient:
         for fallback_model in (
             *[m.strip() for m in settings.GEMINI_FALLBACK_MODELS.split(",") if m.strip()],
             "gemini-3.1-flash-lite",
-            "gemini-3.1-flash-lite-preview",
-            "gemini-2.5-flash",
-            "gemini-2.5-flash-lite",
+            "gemini-flash-lite-latest",
             "gemini-flash-latest",
+            "gemini-3.5-flash-lite",
+            "gemini-3.5-flash",
+            "gemini-3.1-flash-lite-preview",
             "gemini-3-flash-preview",
         ):
             if fallback_model not in candidates:
@@ -218,10 +219,10 @@ class GeminiClient:
         max_budget_seconds = max(self._timeout * 2.0, 20.0)
         per_call_timeout = min(self._timeout, 8.0)
         attempts = 0
-        max_attempts = 8
+        max_attempts = 10
         bad_keys: set[str] = set()
         async with httpx.AsyncClient(timeout=per_call_timeout) as client:
-            for model_name in candidates[:5]:
+            for model_name in candidates[:7]:
                 for api_key in self._api_keys:
                     if api_key in bad_keys:
                         continue
@@ -267,7 +268,7 @@ class GeminiClient:
                                 request=resp.request,
                                 response=resp,
                             )
-                            continue
+                            break
                         resp.raise_for_status()
                         self.last_error_category = None
                         data: dict[str, Any] = resp.json()
@@ -275,7 +276,7 @@ class GeminiClient:
                     except httpx.TimeoutException as exc:
                         self.last_error_category = "timeout"
                         last_exc = exc
-                        continue
+                        break
                     except httpx.TransportError as exc:
                         self.last_error_category = "transport_error"
                         last_exc = exc

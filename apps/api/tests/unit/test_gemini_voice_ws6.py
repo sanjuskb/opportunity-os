@@ -323,3 +323,48 @@ def test_websocket_voice_persists_completed_and_interrupted_status(
             assert saved_sessions[sid_b].status == "interrupted"
             assert saved_sessions[sid_b].detected_language == "hi"
 
+
+@pytest.mark.asyncio
+async def test_gemini_client_failover_immediately_on_upstream_503(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen_calls: list[tuple[str, str]] = []
+
+    class _FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url: str, headers: dict, json: dict) -> httpx.Response:
+            model_part = url.split("/models/")[1].split(":")[0]
+            seen_calls.append((model_part, headers["x-goog-api-key"]))
+            req = httpx.Request("POST", url)
+            if model_part == "gemini-3-flash-preview":
+                return httpx.Response(503, json={"error": {"code": 503}}, request=req)
+            return httpx.Response(
+                200,
+                json={"candidates": [{"content": {"parts": [{"text": "READY"}]}}]},
+                request=req,
+            )
+
+    monkeypatch.setattr("app.integrations.gemini.httpx.AsyncClient", _FakeAsyncClient)
+    monkeypatch.setattr(
+        "app.integrations.gemini.settings",
+        Settings(
+            GEMINI_API_KEY="key-1",
+            GEMINI_FALLBACK_API_KEYS="key-2,key-3",
+            GEMINI_MODEL="gemini-3-flash-preview",
+        ),
+    )
+    client = GeminiClient(model="gemini-3-flash-preview")
+    reply = await client.generate_text("Say READY", temperature=0.0)
+    assert reply == "READY"
+    assert len(seen_calls) == 2
+    assert seen_calls[0][0] == "gemini-3-flash-preview"
+    assert seen_calls[1][0] != "gemini-3-flash-preview"
+
