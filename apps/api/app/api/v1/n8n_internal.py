@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 from urllib.parse import urlparse
@@ -76,6 +77,14 @@ def _is_usable_token(val: str) -> bool:
         return False
     low = s.lower()
     return not any(marker in low for marker in _PLACEHOLDER_MARKERS)
+
+
+def _public_api_v1_base(cfg: Any) -> str:
+    """Resolve the public `/api/v1` base URL for direct API links (.ics downloads, RFC 8058 unsubscribe)."""
+    explicit = (getattr(cfg, "NEXT_PUBLIC_API_BASE_URL", "") or os.getenv("NEXT_PUBLIC_API_BASE_URL", "")).strip().rstrip("/")
+    if explicit.startswith(("https://", "http://")):
+        return explicit if explicit.endswith("/api/v1") else f"{explicit}/api/v1"
+    return f"{cfg.NEXT_PUBLIC_APP_URL.rstrip('/')}/api/v1"
 
 
 async def require_n8n_service_caller(
@@ -466,7 +475,7 @@ async def get_automation_student_summary(
         "consentReason": skip_reason,
         "quietHoursActive": is_within_quiet_hours(pref),
         "recipientEmail": prof.email if (allowed and channel == "email") else None,
-        "unsubscribeUrl": f"{settings.NEXT_PUBLIC_APP_URL.rstrip('/')}/api/v1/preferences/unsubscribe?token={unsub_token}",
+        "unsubscribeUrl": f"{_public_api_v1_base(settings)}/preferences/unsubscribe?token={unsub_token}",
         "appDeepLink": f"{settings.NEXT_PUBLIC_APP_URL.rstrip('/')}/overview",
     }
 
@@ -889,7 +898,7 @@ async def get_due_deadlines_and_followups(
                 "hoursRemaining": hours_left,
                 "deadlineIso": dl.isoformat(),
                 "idempotencyKey": f"wf07:{tier}:{uid}:{opp.id}",
-                "icsUrl": f"{settings.NEXT_PUBLIC_APP_URL.rstrip('/')}/api/v1/opportunities/{opp.id}/calendar.ics",
+                "icsUrl": f"{_public_api_v1_base(settings)}/opportunities/{opp.id}/calendar.ics",
                 "consentReason": reason,
             }
         )

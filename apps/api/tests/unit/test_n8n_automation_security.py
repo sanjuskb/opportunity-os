@@ -157,6 +157,20 @@ def test_unsubscribe_token_and_ics_generation() -> None:
     assert "DTSTART:20261215T123000Z" in ics
 
 
+def test_public_api_v1_base_resolves_separate_api_origin(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.api.v1.n8n_internal import _public_api_v1_base
+
+    cfg = SimpleNamespace(NEXT_PUBLIC_APP_URL="https://nexteras.terrafluxapp.xyz")
+    monkeypatch.setenv("NEXT_PUBLIC_API_BASE_URL", "https://api.nexteras.terrafluxapp.xyz/api/v1")
+    assert _public_api_v1_base(cfg) == "https://api.nexteras.terrafluxapp.xyz/api/v1"
+
+    monkeypatch.setenv("NEXT_PUBLIC_API_BASE_URL", "https://api.nexteras.terrafluxapp.xyz")
+    assert _public_api_v1_base(cfg) == "https://api.nexteras.terrafluxapp.xyz/api/v1"
+
+    monkeypatch.delenv("NEXT_PUBLIC_API_BASE_URL", raising=False)
+    assert _public_api_v1_base(cfg) == "https://nexteras.terrafluxapp.xyz/api/v1"
+
+
 @pytest.mark.asyncio
 async def test_quiet_hours_and_dpdp_consent_gating() -> None:
     uid = uuid4()
