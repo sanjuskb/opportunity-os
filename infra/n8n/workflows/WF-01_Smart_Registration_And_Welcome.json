@@ -162,12 +162,25 @@
       ],
       "parameters": {
         "conditions": {
-          "boolean": [
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
             {
-              "value1": "={{$json.canSendEmail}}",
-              "value2": true
+              "id": "cond-welcome-email-01",
+              "leftValue": "={{ Boolean($json.canSendEmail) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
             }
-          ]
+          ],
+          "combinator": "and"
         }
       }
     },

@@ -127,12 +127,25 @@
       ],
       "parameters": {
         "conditions": {
-          "boolean": [
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
             {
-              "value1": "={{ $json.status !== 'healthy' || Number($json.outbox?.deadLetter || 0) > 0 }}",
-              "value2": true
+              "id": "cond-ops-degraded-10",
+              "leftValue": "={{ $json.status !== 'healthy' || Number($json.outbox?.deadLetter || 0) > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
             }
-          ]
+          ],
+          "combinator": "and"
         }
       }
     }

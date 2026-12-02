@@ -73,12 +73,25 @@
       ],
       "parameters": {
         "conditions": {
-          "boolean": [
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
             {
-              "value1": "={{ [404, 410].includes(Number($json.statusCode || $json.error?.status || 200)) }}",
-              "value2": true
+              "id": "cond-dead-link-03b",
+              "leftValue": "={{ [404, 410].includes(Number($json.statusCode || $json.error?.status || 200)) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
             }
-          ]
+          ],
+          "combinator": "and"
         }
       }
     },
