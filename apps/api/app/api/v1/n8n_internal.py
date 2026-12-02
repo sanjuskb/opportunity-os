@@ -1118,15 +1118,31 @@ async def record_automation_delivery_receipt(
     bind = session.get_bind() if hasattr(session, "get_bind") else None
     dialect_name = getattr(getattr(bind, "dialect", None), "name", "") if bind is not None else ""
 
+    resolved_outbox_event_id = payload.outbox_event_id
+    resolved_user_id = payload.user_id
+    if dialect_name == "postgresql":
+        if resolved_outbox_event_id is not None:
+            resolved_outbox_event_id = (
+                await session.execute(
+                    select(AutomationOutboxEvent.id).where(
+                        AutomationOutboxEvent.id == resolved_outbox_event_id
+                    )
+                )
+            ).scalar_one_or_none()
+        if resolved_user_id is not None:
+            resolved_user_id = (
+                await session.execute(select(Profile.id).where(Profile.id == resolved_user_id))
+            ).scalar_one_or_none()
+
     inserted_id: UUID | None = None
     if dialect_name == "postgresql":
         stmt = (
             pg_insert(AutomationDeliveryLog)
             .values(
-                outbox_event_id=payload.outbox_event_id,
+                outbox_event_id=resolved_outbox_event_id,
                 workflow_name=payload.workflow_name,
                 channel=payload.channel,
-                user_id=payload.user_id,
+                user_id=resolved_user_id,
                 idempotency_key=payload.idempotency_key,
                 provider_message_id=payload.provider_message_id,
                 status=payload.delivery_status,
@@ -1138,10 +1154,10 @@ async def record_automation_delivery_receipt(
         inserted_id = (await session.execute(stmt)).scalar_one_or_none()
     else:
         row = AutomationDeliveryLog(
-            outbox_event_id=payload.outbox_event_id,
+            outbox_event_id=resolved_outbox_event_id,
             workflow_name=payload.workflow_name,
             channel=payload.channel,
-            user_id=payload.user_id,
+            user_id=resolved_user_id,
             idempotency_key=payload.idempotency_key,
             provider_message_id=payload.provider_message_id,
             status=payload.delivery_status,
@@ -1150,17 +1166,17 @@ async def record_automation_delivery_receipt(
         session.add(row)
         inserted_id = getattr(row, "id", None)
 
-    if payload.user_id is not None:
+    if resolved_user_id is not None:
         if payload.mark_welcome_sent and payload.delivery_status == "sent":
             await session.execute(
                 update(Profile)
-                .where(Profile.id == payload.user_id, Profile.welcome_sent_at.is_(None))
+                .where(Profile.id == resolved_user_id, Profile.welcome_sent_at.is_(None))
                 .values(welcome_sent_at=datetime.now(UTC))
             )
         if payload.delivery_status == "bounced":
             await session.execute(
                 update(UserPreferences)
-                .where(UserPreferences.user_id == payload.user_id)
+                .where(UserPreferences.user_id == resolved_user_id)
                 .values(email_digest=False, email_urgent=False, updated_at=datetime.now(UTC))
             )
 

@@ -890,3 +890,65 @@ async def test_try_upsert_student_embedding_handles_slow_adapter_non_blocking(
         embedding_adapter=_SlowAdapter(),
     )
     assert ok is False
+
+
+def test_delivery_receipt_nullifies_missing_outbox_fk_on_postgresql(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reset_local_rate_limits()
+    cfg = _test_settings()
+    monkeypatch.setattr("app.api.v1.n8n_internal.settings", cfg)
+    app = create_application(cfg)
+
+    uid = uuid4()
+    missing_outbox_id = uuid4()
+    inserted_vals: list[dict] = []
+    updated_welcome = False
+
+    class _FakePgDb:
+        def get_bind(self):
+            return SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
+
+        async def execute(self, stmt):
+            nonlocal updated_welcome
+            sql = str(stmt).lower()
+            if "from public.automation_outbox_events" in sql:
+                return SimpleNamespace(scalar_one_or_none=lambda: None)
+            if "from public.profiles" in sql:
+                return SimpleNamespace(scalar_one_or_none=lambda: uid)
+            if "insert into public.automation_delivery_logs" in sql:
+                params = stmt.compile().params
+                inserted_vals.append(dict(params))
+                return SimpleNamespace(scalar_one_or_none=lambda: uuid4())
+            if "update public.profiles" in sql:
+                updated_welcome = True
+                return SimpleNamespace(scalar_one_or_none=lambda: None)
+            return SimpleNamespace(scalar_one_or_none=lambda: None)
+
+        async def commit(self):
+            return None
+
+    async def _override_db():
+        yield _FakePgDb()
+
+    app.dependency_overrides[get_db_session] = _override_db
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/v1/internal/webhooks/delivery-receipt",
+            headers={"Authorization": f"Bearer {cfg.N8N_SERVICE_TOKEN}"},
+            json={
+                "outboxEventId": str(missing_outbox_id),
+                "workflowName": "WF-00b",
+                "channel": "email",
+                "userId": str(uid),
+                "idempotencyKey": f"wf00b:email:{uid}",
+                "providerMessageId": "resend_msg_123",
+                "deliveryStatus": "sent",
+                "markWelcomeSent": True,
+            },
+        )
+        assert resp.status_code == 200
+        assert resp.json()["recorded"] is True
+        assert inserted_vals and inserted_vals[0]["outbox_event_id"] is None
+        assert inserted_vals[0]["user_id"] == uid
+        assert updated_welcome is True
