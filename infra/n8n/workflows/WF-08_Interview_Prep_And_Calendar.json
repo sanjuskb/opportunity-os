@@ -1,6 +1,6 @@
 {
   "id": "WF-08",
-  "name": "NexteRaS WF-08 \u2014 Interview Preparation Dossier, Calendar Hold & Score Recap",
+  "name": "NexteRaS WF-08 — Interview Preparation Dossier, Calendar Hold & Score Recap",
   "active": false,
   "nodes": [
     {
@@ -43,7 +43,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ userId: $json.userId, title: $json.eventType === 'interview.completed' ? 'Mock Interview Score & Practice Plan Ready' : 'Interview Scheduled \u2014 Prep Dossier & .ics Hold', body: 'Open Interview Copilot for curated drills and review.', deepLink: '/interview', urgency: $json.eventType === 'interview.scheduled' ? 'high' : 'normal', workflowName: 'WF-08', idempotencyKey: $json.idempotencyKey, outboxEventId: $json.eventId }) }}",
+        "jsonBody": "={{ JSON.stringify({userId: $json.userId, workflowName: 'WF-08', idempotencyKey: $json.idempotencyKey, title: $json.eventType === 'interview.completed' ? 'Mock Interview Score & Practice Plan Ready' : 'Interview Scheduled — Prep Dossier & .ics Hold', message: 'Open /interview in Interview Copilot for curated drills, phrasing review, and your calendar invite.', notificationType: 'deadline_alert'}) }}",
         "options": {
           "timeout": 10000
         }
@@ -79,7 +79,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-08', channel: $json.channel || 'calendar', status: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null}) }}",
+        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:wf-08:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-08', channel: 'calendar', deliveryStatus: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null, markWelcomeSent: Boolean($json.markWelcomeSent)}) }}",
         "options": {
           "timeout": 10000
         }

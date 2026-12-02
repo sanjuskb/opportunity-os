@@ -1,6 +1,6 @@
 {
   "id": "WF-02",
-  "name": "NexteRaS WF-02 \u2014 Career Passport Completeness & Onboarding Nudges",
+  "name": "NexteRaS WF-02 — Career Passport Completeness & Onboarding Nudges",
   "active": false,
   "nodes": [
     {
@@ -110,7 +110,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ userId: $json.userId, title: 'Complete Your Career Passport (' + ($json.completenessScore || 0) + '%)', body: 'Add ' + (($json.missingSections || []).join(', ') || 'skills & resume') + ' to unlock eligible internship matches.', deepLink: '/career-passport', urgency: 'normal', workflowName: 'WF-02', idempotencyKey: 'wf02:nudge:' + $json.userId + ':' + new Date().toISOString().slice(0,10) }) }}",
+        "jsonBody": "={{ JSON.stringify({userId: $json.userId, workflowName: 'WF-02', idempotencyKey: $json.idempotencyKey, title: 'Complete Your Career Passport Setup', message: 'Hi ' + ($json.firstName || 'Learner') + ', add ' + (($json.missingSteps || []).join(', ') || 'your profile & first resume') + ' in /career-passport to unlock eligible matches.', notificationType: 'verification'}) }}",
         "options": {
           "timeout": 10000
         }
@@ -146,7 +146,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-02', channel: $json.channel || 'in_app', status: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null}) }}",
+        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:wf-02:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-02', channel: 'in_app', deliveryStatus: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null, markWelcomeSent: Boolean($json.markWelcomeSent)}) }}",
         "options": {
           "timeout": 10000
         }
@@ -155,6 +155,19 @@
       "maxTries": 3,
       "waitBetweenTries": 5000,
       "onError": "continueRegularOutput"
+    },
+    {
+      "id": "unpack-02",
+      "name": "Unpack Incomplete Onboarding Items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2.0,
+      "position": [
+        540,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const items = $input.first().json.items || [];\nconst dateTag = new Date().toISOString().slice(0, 10);\nreturn items\n  .filter((x) => x && x.userId && !x.quietHoursActive)\n  .map((x) => ({\n    json: {\n      ...x,\n      idempotencyKey: `wf02:nudge:${x.userId}:${dateTag}`,\n    },\n  }));"
+      }
     }
   ],
   "connections": {
@@ -184,7 +197,7 @@
       "main": [
         [
           {
-            "node": "Iterate Consented Students",
+            "node": "Unpack Incomplete Onboarding Items",
             "type": "main",
             "index": 0
           }
@@ -207,6 +220,17 @@
         [
           {
             "node": "Post Delivery Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpack Incomplete Onboarding Items": {
+      "main": [
+        [
+          {
+            "node": "Iterate Consented Students",
             "type": "main",
             "index": 0
           }

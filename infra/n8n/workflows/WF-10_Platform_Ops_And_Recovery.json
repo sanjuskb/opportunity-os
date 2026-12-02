@@ -1,6 +1,6 @@
 {
   "id": "WF-10",
-  "name": "NexteRaS WF-10 \u2014 Global Error Trigger, Health Audit & DLQ Recovery",
+  "name": "NexteRaS WF-10 — Global Error Trigger, Health Audit & DLQ Recovery",
   "active": false,
   "nodes": [
     {
@@ -28,7 +28,7 @@
           "interval": [
             {
               "field": "cronExpression",
-              "expression": "*/30 * * * *"
+              "expression": "0 */6 * * *"
             }
           ]
         }
@@ -115,6 +115,26 @@
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000
+    },
+    {
+      "id": "if-degraded-10",
+      "name": "Ops Health Degraded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        640,
+        420
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.status !== 'healthy' || Number($json.outbox?.deadLetter || 0) > 0 }}",
+              "value2": true
+            }
+          ]
+        }
+      }
     }
   ],
   "connections": {
@@ -155,11 +175,23 @@
       "main": [
         [
           {
-            "node": "Forward Redacted Ops Alert to FastAPI Sentry Bridge",
+            "node": "Ops Health Degraded?",
             "type": "main",
             "index": 0
           }
         ]
+      ]
+    },
+    "Ops Health Degraded?": {
+      "main": [
+        [
+          {
+            "node": "Forward Redacted Ops Alert to FastAPI Sentry Bridge",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
       ]
     }
   },

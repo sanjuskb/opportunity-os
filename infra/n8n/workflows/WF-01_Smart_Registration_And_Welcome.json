@@ -1,6 +1,6 @@
 {
   "id": "WF-01",
-  "name": "NexteRaS WF-01 \u2014 Smart Registration, Role Track & Welcome Onboarding",
+  "name": "NexteRaS WF-01 — Smart Registration, Role Track & Welcome Onboarding",
   "active": false,
   "nodes": [
     {
@@ -91,14 +91,15 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ userId: $json.userId, title: 'Welcome to NexteRaS (' + $json.userRole + ')', body: 'Complete your setup in preferred language ' + ($json.preferredLanguage || 'en') + '.', deepLink: $json.userRole === 'company' ? '/company' : ($json.userRole === 'university' ? '/university' : '/onboarding'), urgency: 'normal', workflowName: 'WF-01', idempotencyKey: 'wf01:welcome:' + $json.userId }) }}",
+        "jsonBody": "={{ JSON.stringify({userId: $json.userId, workflowName: 'WF-01', idempotencyKey: 'wf01:welcome:' + $json.userId, title: 'Welcome to NexteRaS (' + ($json.userRole || 'student') + ')', message: 'Hi ' + ($json.firstName || 'Learner') + ', complete your onboarding checklist in NexteRaS (' + ($json.preferredLanguage || 'en') + '). Open ' + ($json.userRole === 'company' ? '/company/dashboard' : ($json.userRole === 'university' ? '/university/dashboard' : '/onboarding')), notificationType: 'verification'}) }}",
         "options": {
           "timeout": 10000
         }
       },
       "retryOnFail": true,
       "maxTries": 3,
-      "waitBetweenTries": 5000
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
     },
     {
       "id": "rcpt-01",
@@ -106,8 +107,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1180,
-        300
+        1780,
+        320
       ],
       "parameters": {
         "method": "POST",
@@ -127,7 +128,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-01', channel: $json.channel || 'email', status: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null}) }}",
+        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:wf-01:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-01', channel: $json.channel || 'in_app', deliveryStatus: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null, markWelcomeSent: Boolean($json.markWelcomeSent)}) }}",
         "options": {
           "timeout": 10000
         }
@@ -135,6 +136,61 @@
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "prep-welcome-email",
+      "name": "Prepare Welcome Email Dispatch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2.0,
+      "position": [
+        1120,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const s = $('Fetch Student Safe Summary').item.json;\nconst evt = $('Sub-Workflow Event Trigger').item.json;\nconst canSend = Boolean(s.consentAllowed && s.recipientEmail && !s.welcomeSent);\nreturn [{ json: {\n  ...s,\n  eventId: evt.eventId || null,\n  workflowName: 'WF-01',\n  channel: 'email',\n  canSendEmail: canSend,\n  markWelcomeSent: canSend,\n  deliveryStatus: canSend ? 'sent' : (s.consentReason || 'skipped_opt_out'),\n  notificationType: 'verification',\n  idempotencyKey: evt.idempotencyKey || ('wf01:welcome:' + s.userId),\n  subject: `Welcome to NexteRaS, ${s.firstName || 'Learner'}`,\n  summaryText: `Your NexteRaS ${s.userRole || 'student'} workspace is active. Complete your Career Passport to unlock verified matches.`,\n} }];"
+      }
+    },
+    {
+      "id": "if-email-welcome",
+      "name": "Send Consented Welcome Email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1340,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.canSendEmail}}",
+              "value2": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "exec-wf00b-welcome",
+      "name": "Invoke WF-00b Welcome Email",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1560,
+        200
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "WF-00b_Resend_Notification_Dispatcher",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
       "onError": "continueRegularOutput"
     }
   ],
@@ -187,6 +243,46 @@
       ]
     },
     "Create Role-Aware Welcome Checklist & Alert": {
+      "main": [
+        [
+          {
+            "node": "Prepare Welcome Email Dispatch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Welcome Email Dispatch": {
+      "main": [
+        [
+          {
+            "node": "Send Consented Welcome Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Consented Welcome Email?": {
+      "main": [
+        [
+          {
+            "node": "Invoke WF-00b Welcome Email",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Post Delivery Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invoke WF-00b Welcome Email": {
       "main": [
         [
           {

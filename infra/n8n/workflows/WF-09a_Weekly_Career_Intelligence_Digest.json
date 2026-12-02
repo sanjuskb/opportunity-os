@@ -1,6 +1,6 @@
 {
   "id": "WF-09a",
-  "name": "NexteRaS WF-09a \u2014 Weekly Personalized Career Intelligence Digest",
+  "name": "NexteRaS WF-09a — Weekly Personalized Career Intelligence Digest",
   "active": false,
   "nodes": [
     {
@@ -83,7 +83,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ userId: $json.userId, title: 'Your Weekly NexteRaS Career Digest (' + ($json.applicationCount || 0) + ' active apps)', body: 'Review this week top eligible matches and skill gap priorities.', deepLink: '/analytics', urgency: 'normal', workflowName: 'WF-09a', idempotencyKey: 'wf09a:weekly:' + $json.userId + ':' + new Date().toISOString().slice(0,10) }) }}",
+        "jsonBody": "={{ JSON.stringify({userId: $json.userId, workflowName: 'WF-09a', idempotencyKey: $json.idempotencyKey, title: 'Your Weekly NexteRaS Career Digest (' + ($json.applicationsCount || 0) + ' active apps)', message: 'Hi ' + ($json.firstName || 'Learner') + ', review top eligible matches and skill priorities in /analytics.', notificationType: 'career_digest'}) }}",
         "options": {
           "timeout": 10000
         }
@@ -119,7 +119,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-09a', channel: $json.channel || 'email', status: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null}) }}",
+        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:wf-09a:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-09a', channel: 'email', deliveryStatus: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null, markWelcomeSent: Boolean($json.markWelcomeSent)}) }}",
         "options": {
           "timeout": 10000
         }
@@ -128,6 +128,19 @@
       "maxTries": 3,
       "waitBetweenTries": 5000,
       "onError": "continueRegularOutput"
+    },
+    {
+      "id": "unpack-09a",
+      "name": "Unpack Weekly Digest Candidates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2.0,
+      "position": [
+        540,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const dateTag = new Date().toISOString().slice(0, 10);\nreturn ($input.first().json.items || []).map((x) => ({\n  json: { ...x, idempotencyKey: `wf09a:weekly:${x.userId}:${dateTag}` },\n}));"
+      }
     }
   ],
   "connections": {
@@ -146,7 +159,7 @@
       "main": [
         [
           {
-            "node": "Dispatch Weekly Career Summary",
+            "node": "Unpack Weekly Digest Candidates",
             "type": "main",
             "index": 0
           }
@@ -158,6 +171,17 @@
         [
           {
             "node": "Post Delivery Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpack Weekly Digest Candidates": {
+      "main": [
+        [
+          {
+            "node": "Dispatch Weekly Career Summary",
             "type": "main",
             "index": 0
           }

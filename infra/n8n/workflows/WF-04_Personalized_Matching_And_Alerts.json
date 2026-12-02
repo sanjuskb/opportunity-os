@@ -1,6 +1,6 @@
 {
   "id": "WF-04",
-  "name": "NexteRaS WF-04 \u2014 Deterministic Eligibility Matching & Consented Alerts",
+  "name": "NexteRaS WF-04 — Deterministic Eligibility Matching & Consented Alerts",
   "active": false,
   "nodes": [
     {
@@ -43,7 +43,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ opportunityId: $json.aggregateId || $json.payload.opportunityId, minScore: 75, limit: 50 }) }}",
+        "jsonBody": "={{ JSON.stringify({ opportunityId: $json.aggregateId || ($json.payload && $json.payload.opportunityId) || ($json.data && $json.data.opportunityId), minScore: 75, limit: 50 }) }}",
         "options": {
           "timeout": 15000
         }
@@ -79,7 +79,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ userId: $json.userId, title: 'New Eligible Match: ' + $json.opportunityTitle + ' (' + $json.matchScore + '%)', body: 'Matched skills: ' + ($json.matchedSkills || []).join(', '), deepLink: '/opportunities/' + $json.opportunityId, urgency: 'normal', workflowName: 'WF-04', idempotencyKey: $json.idempotencyKey }) }}",
+        "jsonBody": "={{ JSON.stringify({userId: $json.userId, workflowName: 'WF-04', idempotencyKey: $json.idempotencyKey, title: 'New Eligible Match: ' + $json.opportunityTitle + ' (' + $json.matchScore + '%)', message: 'Matched skills: ' + (($json.matchedSkills || []).join(', ') || 'aligned profile') + '. Review /opportunities/' + $json.opportunityId, notificationType: 'opportunity_match'}) }}",
         "options": {
           "timeout": 10000
         }
@@ -115,7 +115,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-04', channel: $json.channel || 'in_app', status: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null}) }}",
+        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:wf-04:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-04', channel: 'in_app', deliveryStatus: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null, markWelcomeSent: Boolean($json.markWelcomeSent)}) }}",
         "options": {
           "timeout": 10000
         }
@@ -124,6 +124,19 @@
       "maxTries": 3,
       "waitBetweenTries": 5000,
       "onError": "continueRegularOutput"
+    },
+    {
+      "id": "unpack-04",
+      "name": "Unpack Eligible Student Matches",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2.0,
+      "position": [
+        540,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nconst oppTitle = d.opportunityTitle || 'Opportunity';\nreturn (d.matches || []).map((m) => ({\n  json: {\n    ...m,\n    opportunityId: d.opportunityId,\n    opportunityTitle: oppTitle,\n    organization: d.organization || '',\n  },\n}));"
+      }
     }
   ],
   "connections": {
@@ -142,7 +155,7 @@
       "main": [
         [
           {
-            "node": "Dispatch Personalized Match Alert (Cap <= 2/Day Enforced)",
+            "node": "Unpack Eligible Student Matches",
             "type": "main",
             "index": 0
           }
@@ -154,6 +167,17 @@
         [
           {
             "node": "Post Delivery Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpack Eligible Student Matches": {
+      "main": [
+        [
+          {
+            "node": "Dispatch Personalized Match Alert (Cap <= 2/Day Enforced)",
             "type": "main",
             "index": 0
           }

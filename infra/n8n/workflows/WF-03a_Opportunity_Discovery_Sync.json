@@ -1,11 +1,11 @@
 {
   "id": "WF-03a",
-  "name": "NexteRaS WF-03a \u2014 Opportunity Feed Discovery & Untrusted JD Normalization",
+  "name": "NexteRaS WF-03a — Opportunity Feed Discovery & Untrusted JD Normalization",
   "active": false,
   "nodes": [
     {
       "id": "sched-03a",
-      "name": "Feed Discovery Schedule (Every 4 Hours \u2014 Trial Conserved)",
+      "name": "Feed Discovery Schedule (Every 4 Hours — Trial Conserved)",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
@@ -17,7 +17,7 @@
           "interval": [
             {
               "field": "cronExpression",
-              "expression": "0 */4 * * *"
+              "expression": "0 */12 * * *"
             }
           ]
         }
@@ -33,7 +33,7 @@
         300
       ],
       "parameters": {
-        "jsCode": "const items = $input.all();\nreturn items.map((entry) => {\n  const j = entry.json || {};\n  const cleanTitle = String(j.title || '').replace(/[<>]/g, '').slice(0, 180);\n  const cleanOrg = String(j.organization || '').replace(/[<>]/g, '').slice(0, 120);\n  const rawDesc = String(j.description || '')\n    .replace(/<script[\\s\\S]*?>[\\s\\S]*?<\\/script>/gi, ' ')\n    .replace(/<\\/?untrusted_opportunity_description>/gi, ' ')\n    .slice(0, 3500);\n  return {\n    json: {\n      ...j,\n      cleanTitle,\n      cleanOrg,\n      promptSafeBlock: `<untrusted_opportunity_description>\\n${rawDesc}\\n</untrusted_opportunity_description>`,\n    },\n  };\n});"
+        "jsCode": "const items = $input.all();\nreturn items\n  .filter((entry) => entry && entry.json && entry.json.title && entry.json.sourceUrl)\n  .map((entry) => {\n    const j = entry.json || {};\n    const cleanTitle = String(j.title || '').replace(/[<>]/g, '').slice(0, 180);\n    const cleanOrg = String(j.organization || '').replace(/[<>]/g, '').slice(0, 120);\n    const rawDesc = String(j.description || '')\n      .replace(/<script[\\s\\S]*?>[\\s\\S]*?<\\/script>/gi, ' ')\n      .replace(/<\\/?untrusted_opportunity_description>/gi, ' ')\n      .slice(0, 3500);\n    return {\n      json: {\n        ...j,\n        cleanTitle,\n        cleanOrg,\n        promptSafeBlock: `<untrusted_opportunity_description>\\n${rawDesc}\\n</untrusted_opportunity_description>`,\n      },\n    };\n  });"
       }
     },
     {
@@ -99,7 +99,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-03a', channel: $json.channel || 'in_app', status: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null}) }}",
+        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:wf-03a:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-03a', channel: 'in_app', deliveryStatus: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null, markWelcomeSent: Boolean($json.markWelcomeSent)}) }}",
         "options": {
           "timeout": 10000
         }
@@ -111,7 +111,7 @@
     }
   ],
   "connections": {
-    "Feed Discovery Schedule (Every 4 Hours \u2014 Trial Conserved)": {
+    "Feed Discovery Schedule (Every 4 Hours — Trial Conserved)": {
       "main": [
         [
           {

@@ -1,6 +1,6 @@
 {
   "id": "WF-00a",
-  "name": "NexteRaS WF-00a \u2014 Shared HMAC-SHA256 Webhook Ingress & Router",
+  "name": "NexteRaS WF-00a — Shared HMAC-SHA256 Webhook Ingress & Router",
   "active": false,
   "nodes": [
     {
@@ -29,7 +29,7 @@
         300
       ],
       "parameters": {
-        "jsCode": "const crypto = require('crypto');\n\nconst headers = {};\nfor (const [k, v] of Object.entries($input.first().json.headers || {})) {\n  headers[String(k).toLowerCase()] = String(v || '').trim();\n}\n\nconst sigHeader = headers['x-nexteras-signature'] || '';\nconst tsHeader = headers['x-nexteras-timestamp'] || '';\nconst rawBodyObj = $input.first().json.body ?? $input.first().json;\nconst rawBody = typeof rawBodyObj === 'string' ? rawBodyObj : JSON.stringify(rawBodyObj);\n\nconst secret = ($vars.WEBHOOK_HMAC_SECRET || $env.WEBHOOK_HMAC_SECRET || '').trim();\nconst prevSecret = ($vars.WEBHOOK_HMAC_PREVIOUS_SECRET || $env.WEBHOOK_HMAC_PREVIOUS_SECRET || '').trim();\n\nif (!secret || !sigHeader || !tsHeader) {\n  return [{ json: { authorized: false, statusCode: 401, reason: 'missing_signature_or_secret' } }];\n}\n\nconst tsInt = Number.parseInt(tsHeader, 10);\nconst nowTs = Math.floor(Date.now() / 1000);\nif (!Number.isFinite(tsInt) || Math.abs(nowTs - tsInt) > 300) {\n  return [{ json: { authorized: false, statusCode: 401, reason: 'timestamp_replay_expired' } }];\n}\n\nconst provided = sigHeader.toLowerCase().startsWith('sha256=')\n  ? sigHeader.slice(7).trim().toLowerCase()\n  : sigHeader.trim().toLowerCase();\n\nlet verified = false;\nfor (const candidate of [secret, prevSecret].filter(Boolean)) {\n  const expected = crypto\n    .createHmac('sha256', candidate)\n    .update(`${tsInt}.${rawBody}`)\n    .digest('hex')\n    .toLowerCase();\n  const a = Buffer.from(provided, 'utf8');\n  const b = Buffer.from(expected, 'utf8');\n  if (a.length === b.length && crypto.timingSafeEqual(a, b)) {\n    verified = true;\n    break;\n  }\n}\n\nif (!verified) {\n  return [{ json: { authorized: false, statusCode: 401, reason: 'invalid_hmac_signature' } }];\n}\n\nconst parsed = typeof rawBodyObj === 'string' ? JSON.parse(rawBodyObj) : rawBodyObj;\nreturn [{\n  json: {\n    authorized: true,\n    eventId: parsed.eventId,\n    eventType: parsed.eventType,\n    aggregateId: parsed.aggregateId,\n    userId: parsed.userId,\n    idempotencyKey: parsed.idempotencyKey,\n    payload: parsed.payload || {},\n    createdAt: parsed.createdAt,\n  }\n}];"
+        "jsCode": "const crypto = require('crypto');\n\nfunction canonicalJson(val) {\n  if (val === null || typeof val !== 'object') return JSON.stringify(val);\n  if (Array.isArray(val)) return '[' + val.map(canonicalJson).join(',') + ']';\n  const keys = Object.keys(val).sort();\n  return '{' + keys.map((k) => JSON.stringify(k) + ':' + canonicalJson(val[k])).join(',') + '}';\n}\n\nconst headers = {};\nfor (const [k, v] of Object.entries($input.first().json.headers || {})) {\n  headers[String(k).toLowerCase()] = String(v || '').trim();\n}\n\nconst sigHeader = headers['x-nexteras-signature'] || '';\nconst tsHeader = headers['x-nexteras-timestamp'] || '';\nconst rawBodyObj = $input.first().json.body ?? $input.first().json;\nfunction escapeAscii(s) {\n  return s.replace(/[\\u007f-\\uffff]/g, (c) => '\\\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));\n}\nconst canon = typeof rawBodyObj === 'string' ? rawBodyObj : canonicalJson(rawBodyObj);\nconst candidates = typeof rawBodyObj === 'string'\n  ? [rawBodyObj]\n  : [canon, escapeAscii(canon), JSON.stringify(rawBodyObj)];\n\nconst secret = ($vars.WEBHOOK_HMAC_SECRET || $env.WEBHOOK_HMAC_SECRET || '').trim();\nconst prevSecret = ($vars.WEBHOOK_HMAC_PREVIOUS_SECRET || $env.WEBHOOK_HMAC_PREVIOUS_SECRET || '').trim();\n\nif (!secret || !sigHeader || !tsHeader) {\n  return [{ json: { authorized: false, statusCode: 401, reason: 'missing_signature_or_secret' } }];\n}\n\nconst tsInt = Number.parseInt(tsHeader, 10);\nconst nowTs = Math.floor(Date.now() / 1000);\nif (!Number.isFinite(tsInt) || Math.abs(nowTs - tsInt) > 300) {\n  return [{ json: { authorized: false, statusCode: 401, reason: 'timestamp_replay_expired' } }];\n}\n\nconst provided = sigHeader.toLowerCase().startsWith('sha256=')\n  ? sigHeader.slice(7).trim().toLowerCase()\n  : sigHeader.trim().toLowerCase();\n\nlet verified = false;\nfor (const candidateSecret of [secret, prevSecret].filter(Boolean)) {\n  for (const rawBody of candidates) {\n    const expected = crypto\n      .createHmac('sha256', candidateSecret)\n      .update(`${tsInt}.${rawBody}`)\n      .digest('hex')\n      .toLowerCase();\n    const a = Buffer.from(provided, 'utf8');\n    const b = Buffer.from(expected, 'utf8');\n    if (a.length === b.length && crypto.timingSafeEqual(a, b)) {\n      verified = true;\n      break;\n    }\n  }\n  if (verified) break;\n}\n\nif (!verified) {\n  return [{ json: { authorized: false, statusCode: 401, reason: 'invalid_hmac_signature' } }];\n}\n\nconst parsed = typeof rawBodyObj === 'string' ? JSON.parse(rawBodyObj) : rawBodyObj;\nconst eventPayload = parsed.payload || parsed.data || {};\nreturn [{\n  json: {\n    authorized: true,\n    eventId: parsed.eventId,\n    eventType: parsed.eventType,\n    aggregateId: parsed.aggregateId,\n    userId: parsed.userId,\n    idempotencyKey: parsed.idempotencyKey,\n    payload: eventPayload,\n    data: eventPayload,\n    createdAt: parsed.createdAt,\n    deliveryStatus: 'sent',\n  }\n}];"
       }
     },
     {
@@ -97,8 +97,8 @@
       ],
       "parameters": {
         "mode": "expression",
-        "numberOutputs": 8,
-        "output": "={{ ['user.first_login','user.registered'].includes($json.eventType) ? 0 : ['onboarding.completed','career_passport.completed','user.profile.updated'].includes($json.eventType) ? 1 : ['opportunity.discovered','opportunity.verified','opportunity.matched','opportunity.expiring'].includes($json.eventType) ? 2 : ['resume.uploaded','resume.processed','resume.processing_failed','resume.tailored'].includes($json.eventType) ? 3 : ['application.approval.requested','application.preparation.started','application.manual_required'].includes($json.eventType) ? 4 : ['application.approved','application.submitted','application.status.updated','application.failed'].includes($json.eventType) ? 5 : ['interview.scheduled','interview.completed','voice_session.completed'].includes($json.eventType) ? 6 : 7 }}"
+        "numberOutputs": 9,
+        "output": "={{ ['user.first_login','user.registered'].includes($json.eventType) ? 0 : ['onboarding.completed','career_passport.completed','user.profile.updated'].includes($json.eventType) ? 1 : ['opportunity.discovered','opportunity.verified','opportunity.matched','opportunity.expiring'].includes($json.eventType) ? 2 : ['resume.uploaded','resume.processed','resume.processing_failed','resume.tailored'].includes($json.eventType) ? 3 : ['application.approval.requested','application.preparation.started','application.manual_required'].includes($json.eventType) ? 4 : ['application.approved','application.submitted','application.status.updated','application.failed'].includes($json.eventType) ? 5 : ['interview.scheduled','interview.completed'].includes($json.eventType) ? 6 : $json.eventType === 'voice_session.completed' ? 7 : 8 }}"
       }
     },
     {
@@ -107,8 +107,8 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1400,
-        260
+        1640,
+        320
       ],
       "parameters": {
         "method": "POST",
@@ -128,7 +128,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-00a', channel: $json.channel || 'in_app', status: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null}) }}",
+        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:wf-00a:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-00a', channel: $json.channel || 'in_app', deliveryStatus: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null, markWelcomeSent: Boolean($json.markWelcomeSent)}) }}",
         "options": {
           "timeout": 10000
         }
@@ -136,6 +136,182 @@
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "exec-wf01",
+      "name": "Route -> WF-01 Welcome",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1380,
+        80
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "WF-01_Smart_Registration_And_Welcome",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "exec-wf02",
+      "name": "Route -> WF-02 Passport",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1380,
+        160
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "WF-02_Career_Passport_Assistant",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "exec-wf04",
+      "name": "Route -> WF-04 Matching",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1380,
+        240
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "WF-04_Personalized_Matching_And_Alerts",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "exec-wf05",
+      "name": "Route -> WF-05 Resume",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1380,
+        320
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "WF-05_Resume_Processing_Coordinator",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "exec-wf06a",
+      "name": "Route -> WF-06a M11 Approval",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1380,
+        400
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "WF-06a_Application_Approval_M11_Gate",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "exec-wf06b",
+      "name": "Route -> WF-06b Follow-Up",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1380,
+        480
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "WF-06b_Post_Application_FollowUp_Tracker",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "exec-wf08",
+      "name": "Route -> WF-08 Interview",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1380,
+        560
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "WF-08_Interview_Prep_And_Calendar",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "exec-wf09b",
+      "name": "Route -> WF-09b Voice Recap",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1380,
+        640
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "WF-09b_University_And_Voice_Recap",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
       "onError": "continueRegularOutput"
     }
   ],
@@ -187,6 +363,62 @@
     },
     "Route Event Domain": {
       "main": [
+        [
+          {
+            "node": "Route -> WF-01 Welcome",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route -> WF-02 Passport",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route -> WF-04 Matching",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route -> WF-05 Resume",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route -> WF-06a M11 Approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route -> WF-06b Follow-Up",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route -> WF-08 Interview",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route -> WF-09b Voice Recap",
+            "type": "main",
+            "index": 0
+          }
+        ],
         [
           {
             "node": "Post Delivery Receipt",

@@ -1,6 +1,6 @@
 {
   "id": "WF-03b",
-  "name": "NexteRaS WF-03b \u2014 Nightly Dead Link & Opportunity Expiration Sweep",
+  "name": "NexteRaS WF-03b — Nightly Dead Link & Opportunity Expiration Sweep",
   "active": false,
   "nodes": [
     {
@@ -54,18 +54,13 @@
       ],
       "parameters": {
         "method": "HEAD",
-        "url": "={{$json.applicationUrl || $json.sourceUrl}}",
+        "url": "={{$json.probeUrl}}",
         "options": {
-          "timeout": 10000,
-          "allowUnauthorizedCerts": false,
-          "response": {
-            "response": {
-              "neverError": true,
-              "fullResponse": true
-            }
-          }
+          "timeout": 5000,
+          "fullResponse": true
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "id": "if-dead-03b",
@@ -78,11 +73,10 @@
       ],
       "parameters": {
         "conditions": {
-          "number": [
+          "boolean": [
             {
-              "value1": "={{$json.statusCode}}",
-              "operation": "equal",
-              "value2": 404
+              "value1": "={{ [404, 410].includes(Number($json.statusCode || $json.error?.status || 200)) }}",
+              "value2": true
             }
           ]
         }
@@ -99,7 +93,7 @@
       ],
       "parameters": {
         "method": "PATCH",
-        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/opportunities/{{$json.id}}/expire",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/opportunities/{{$json.id}}/expire?reason=dead_link_404_sweep",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -113,9 +107,7 @@
             }
           ]
         },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ reason: \"dead_link_404_sweep\" }) }}",
+        "sendBody": false,
         "options": {
           "timeout": 10000
         }
@@ -123,6 +115,19 @@
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000
+    },
+    {
+      "id": "unpack-03b",
+      "name": "Unpack Active Opportunity URLs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2.0,
+      "position": [
+        540,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const items = $input.first().json.items || [];\nreturn items\n  .filter((x) => x && x.id && /^https?:\\/\\//i.test(String(x.applicationUrl || x.sourceUrl || '')))\n  .slice(0, 15)\n  .map((x) => ({ json: { ...x, probeUrl: x.applicationUrl || x.sourceUrl } }));"
+      }
     }
   ],
   "connections": {
@@ -141,7 +146,7 @@
       "main": [
         [
           {
-            "node": "Probe Source URL Availability",
+            "node": "Unpack Active Opportunity URLs",
             "type": "main",
             "index": 0
           }
@@ -169,6 +174,17 @@
           }
         ],
         []
+      ]
+    },
+    "Unpack Active Opportunity URLs": {
+      "main": [
+        [
+          {
+            "node": "Probe Source URL Availability",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },

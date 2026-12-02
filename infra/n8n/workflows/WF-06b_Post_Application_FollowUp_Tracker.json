@@ -1,6 +1,6 @@
 {
   "id": "WF-06b",
-  "name": "NexteRaS WF-06b \u2014 Post-Submission Status Changes & 7-Day Follow-Up Check-In",
+  "name": "NexteRaS WF-06b — Post-Submission Status Changes & 7-Day Follow-Up Check-In",
   "active": false,
   "nodes": [
     {
@@ -96,7 +96,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ userId: $json.userId, title: '7-Day Check-In: ' + ($json.opportunityTitle || 'Application'), body: 'Prepare mock interview drills or log status updates in your Applications tracker.', deepLink: '/applications', urgency: 'normal', workflowName: 'WF-06b', idempotencyKey: 'wf06b:followup:' + ($json.applicationId || $execution.id) }) }}",
+        "jsonBody": "={{ JSON.stringify({userId: $json.userId, workflowName: 'WF-06b', idempotencyKey: $json.idempotencyKey, title: 'Application Follow-Up: ' + ($json.opportunityTitle || 'Tracked Role'), message: 'Prepare mock interview drills or log status updates in /applications.', notificationType: 'application_status'}) }}",
         "options": {
           "timeout": 10000
         }
@@ -132,7 +132,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-06b', channel: $json.channel || 'in_app', status: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null}) }}",
+        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:wf-06b:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-06b', channel: 'in_app', deliveryStatus: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null, markWelcomeSent: Boolean($json.markWelcomeSent)}) }}",
         "options": {
           "timeout": 10000
         }
@@ -141,6 +141,19 @@
       "maxTries": 3,
       "waitBetweenTries": 5000,
       "onError": "continueRegularOutput"
+    },
+    {
+      "id": "unpack-06b",
+      "name": "Resolve Follow-Up Targets",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2.0,
+      "position": [
+        600,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nif (item.userId && item.eventType) {\n  const p = item.payload || item.data || {};\n  return [{ json: {\n    userId: item.userId,\n    eventId: item.eventId || null,\n    opportunityTitle: p.opportunityTitle || item.eventType,\n    applicationId: item.aggregateId || p.applicationId || item.eventId,\n    idempotencyKey: item.idempotencyKey || ('wf06b:event:' + (item.aggregateId || item.eventId)),\n  } }];\n}\nreturn (item.followups || []).map((f) => ({\n  json: {\n    userId: f.userId,\n    opportunityTitle: f.title || 'Application',\n    applicationId: f.applicationId,\n    idempotencyKey: f.idempotencyKey || ('wf06b:followup:' + f.applicationId),\n  },\n}));"
+      }
     }
   ],
   "connections": {
@@ -148,7 +161,7 @@
       "main": [
         [
           {
-            "node": "Fetch Due Follow-Up Applications",
+            "node": "Resolve Follow-Up Targets",
             "type": "main",
             "index": 0
           }
@@ -170,7 +183,7 @@
       "main": [
         [
           {
-            "node": "Dispatch Application Follow-Up Reflection",
+            "node": "Resolve Follow-Up Targets",
             "type": "main",
             "index": 0
           }
@@ -182,6 +195,17 @@
         [
           {
             "node": "Post Delivery Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Follow-Up Targets": {
+      "main": [
+        [
+          {
+            "node": "Dispatch Application Follow-Up Reflection",
             "type": "main",
             "index": 0
           }

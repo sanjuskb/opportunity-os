@@ -31,32 +31,32 @@ logger = logging.getLogger("opportunity_os.automation_outbox")
 EVENT_VERSION = "v1"
 
 DEFAULT_WEBHOOK_PATHS: dict[str, str] = {
-    "user.registered": "/webhook/nexteras-user-welcome",
-    "user.first_login": "/webhook/nexteras-user-welcome",
-    "user.profile.updated": "/webhook/nexteras-passport-assistant",
-    "onboarding.completed": "/webhook/nexteras-passport-assistant",
-    "career_passport.completed": "/webhook/nexteras-passport-assistant",
-    "opportunity.discovered": "/webhook/nexteras-opportunity-discovery",
-    "opportunity.verified": "/webhook/nexteras-personalized-matching",
-    "opportunity.matched": "/webhook/nexteras-personalized-matching",
-    "opportunity.expiring": "/webhook/nexteras-watchtower-deadlines",
-    "resume.uploaded": "/webhook/nexteras-resume-coordinator",
-    "resume.processed": "/webhook/nexteras-resume-coordinator",
-    "resume.processing_failed": "/webhook/nexteras-resume-coordinator",
-    "resume.tailored": "/webhook/nexteras-resume-coordinator",
-    "application.preparation.started": "/webhook/nexteras-m11-approval",
-    "application.approval.requested": "/webhook/nexteras-m11-approval",
-    "application.approved": "/webhook/nexteras-m11-approval",
-    "application.submitted": "/webhook/nexteras-m11-approval",
-    "application.manual_required": "/webhook/nexteras-m11-approval",
-    "application.failed": "/webhook/nexteras-m11-approval",
-    "application.status.updated": "/webhook/nexteras-watchtower-deadlines",
-    "interview.scheduled": "/webhook/nexteras-interview-prep",
-    "interview.completed": "/webhook/nexteras-interview-prep",
-    "voice_session.completed": "/webhook/nexteras-voice-recap",
-    "skill_gap.detected": "/webhook/nexteras-career-intelligence",
-    "career_milestone.completed": "/webhook/nexteras-career-intelligence",
-    "system.ops.failed": "/webhook/nexteras-ops-recovery",
+    "user.registered": "/webhook/nexteras-events",
+    "user.first_login": "/webhook/nexteras-events",
+    "user.profile.updated": "/webhook/nexteras-events",
+    "onboarding.completed": "/webhook/nexteras-events",
+    "career_passport.completed": "/webhook/nexteras-events",
+    "opportunity.discovered": "/webhook/nexteras-events",
+    "opportunity.verified": "/webhook/nexteras-events",
+    "opportunity.matched": "/webhook/nexteras-events",
+    "opportunity.expiring": "/webhook/nexteras-events",
+    "resume.uploaded": "/webhook/nexteras-events",
+    "resume.processed": "/webhook/nexteras-events",
+    "resume.processing_failed": "/webhook/nexteras-events",
+    "resume.tailored": "/webhook/nexteras-events",
+    "application.preparation.started": "/webhook/nexteras-events",
+    "application.approval.requested": "/webhook/nexteras-events",
+    "application.approved": "/webhook/nexteras-events",
+    "application.submitted": "/webhook/nexteras-events",
+    "application.manual_required": "/webhook/nexteras-events",
+    "application.failed": "/webhook/nexteras-events",
+    "application.status.updated": "/webhook/nexteras-events",
+    "interview.scheduled": "/webhook/nexteras-events",
+    "interview.completed": "/webhook/nexteras-events",
+    "voice_session.completed": "/webhook/nexteras-events",
+    "skill_gap.detected": "/webhook/nexteras-events",
+    "career_milestone.completed": "/webhook/nexteras-events",
+    "system.ops.failed": "/webhook/nexteras-events",
 }
 
 
@@ -395,8 +395,10 @@ def resolve_webhook_target(event_type: str, cfg: Settings | None = None) -> str 
         except ValueError:
             overrides = {}
 
-    path = overrides.get(event_type) or DEFAULT_WEBHOOK_PATHS.get(
-        event_type, "/webhook/nexteras-event-router"
+    path = (
+        overrides.get(event_type)
+        or overrides.get("*")
+        or DEFAULT_WEBHOOK_PATHS.get(event_type, "/webhook/nexteras-events")
     )
     if not path.startswith("/"):
         path = f"/{path}"
@@ -477,7 +479,9 @@ async def dispatch_pending_outbox_events(
                 "createdAt": (ev.created_at or now).astimezone(UTC).isoformat(),
                 "data": ev.payload or {},
             }
-            raw_body = json.dumps(envelope, separators=(",", ":"), sort_keys=True)
+            raw_body = json.dumps(
+                envelope, separators=(",", ":"), sort_keys=True, ensure_ascii=False
+            )
             ts = str(int(datetime.now(UTC).timestamp()))
             sig = sign_webhook_payload(active_cfg.WEBHOOK_HMAC_SECRET.strip(), ts, raw_body)
             headers = {

@@ -1,6 +1,6 @@
 {
   "id": "WF-05",
-  "name": "NexteRaS WF-05 \u2014 Resume Analysis, Tailoring & Export Readiness Alerts",
+  "name": "NexteRaS WF-05 — Resume Analysis, Tailoring & Export Readiness Alerts",
   "active": false,
   "nodes": [
     {
@@ -58,7 +58,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ userId: $json.userId, title: $json.eventType === 'resume.tailored' ? 'Tailored Resume Ready for Review' : ($json.eventType === 'resume.processing_failed' ? 'Resume Parsing Needs Attention' : 'Resume ATS Analysis Complete'), body: 'Open Resume Studio to review ATS keywords or sync new skills into your Career Passport.', deepLink: '/resume', urgency: 'normal', workflowName: 'WF-05', idempotencyKey: $json.idempotencyKey, outboxEventId: $json.eventId }) }}",
+        "jsonBody": "={{ JSON.stringify({userId: $json.userId, workflowName: 'WF-05', idempotencyKey: $json.idempotencyKey, title: $json.eventType === 'resume.tailored' ? 'Tailored Resume Ready for Review' : ($json.eventType === 'resume.processing_failed' ? 'Resume Parsing Needs Attention' : 'Resume ATS Analysis Complete'), message: 'Open /resume in Resume Studio to review ATS keywords or sync skills into your Career Passport.', notificationType: 'resume_update'}) }}",
         "options": {
           "timeout": 10000
         }
@@ -94,7 +94,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-05', channel: $json.channel || 'in_app', status: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null}) }}",
+        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:wf-05:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-05', channel: 'in_app', deliveryStatus: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null, markWelcomeSent: Boolean($json.markWelcomeSent)}) }}",
         "options": {
           "timeout": 10000
         }

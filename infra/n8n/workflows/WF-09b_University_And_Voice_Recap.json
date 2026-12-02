@@ -1,6 +1,6 @@
 {
   "id": "WF-09b",
-  "name": "NexteRaS WF-09b \u2014 Voice Coaching Recap & University Cohort Digest",
+  "name": "NexteRaS WF-09b — Voice Coaching Recap & University Cohort Digest",
   "active": false,
   "nodes": [
     {
@@ -96,7 +96,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ userId: $json.userId, title: 'Voice Coach Action Plan Ready', body: 'Review your personalized action items from your latest voice session.', deepLink: '/voice', urgency: 'normal', workflowName: 'WF-09b', idempotencyKey: $json.idempotencyKey, outboxEventId: $json.eventId }) }}",
+        "jsonBody": "={{ JSON.stringify({userId: $json.userId, workflowName: 'WF-09b', idempotencyKey: $json.idempotencyKey, title: 'Voice Coach Action Plan Ready', message: 'Review your personalized action items from your latest session in /voice-ai.', notificationType: 'career_digest'}) }}",
         "options": {
           "timeout": 10000
         }
@@ -132,7 +132,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-09b', channel: $json.channel || 'in_app', status: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null}) }}",
+        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:wf-09b:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-09b', channel: $json.channel || 'in_app', deliveryStatus: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null, markWelcomeSent: Boolean($json.markWelcomeSent)}) }}",
         "options": {
           "timeout": 10000
         }
@@ -141,6 +141,19 @@
       "maxTries": 3,
       "waitBetweenTries": 5000,
       "onError": "continueRegularOutput"
+    },
+    {
+      "id": "unpack-09b",
+      "name": "Unpack University Digest Cohorts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2.0,
+      "position": [
+        600,
+        180
+      ],
+      "parameters": {
+        "jsCode": "const dateTag = new Date().toISOString().slice(0, 10);\nreturn ($input.first().json.institutions || []).map((inst) => ({\n  json: {\n    userId: inst.officerUserId,\n    channel: 'in_app',\n    deliveryStatus: 'sent',\n    idempotencyKey: `wf09b:univ:${inst.officerUserId}:${dateTag}`,\n  },\n}));"
+      }
     }
   ],
   "connections": {
@@ -159,7 +172,7 @@
       "main": [
         [
           {
-            "node": "Post Delivery Receipt",
+            "node": "Unpack University Digest Cohorts",
             "type": "main",
             "index": 0
           }
@@ -178,6 +191,17 @@
       ]
     },
     "Dispatch Voice Action Plan Recap": {
+      "main": [
+        [
+          {
+            "node": "Post Delivery Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpack University Digest Cohorts": {
       "main": [
         [
           {

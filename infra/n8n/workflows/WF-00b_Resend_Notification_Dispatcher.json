@@ -1,6 +1,6 @@
 {
   "id": "WF-00b",
-  "name": "NexteRaS WF-00b \u2014 Shared Multilingual Resend & In-App Dispatcher",
+  "name": "NexteRaS WF-00b — Shared Multilingual Resend & In-App Dispatcher",
   "active": false,
   "nodes": [
     {
@@ -26,7 +26,7 @@
         300
       ],
       "parameters": {
-        "jsCode": "const item = $input.first().json;\nconst p = item.payload || item;\nconst lang = String(p.preferredLanguage || item.preferredLanguage || 'en').slice(0, 5);\nconst unsubToken = String(p.unsubscribeToken || '');\nconst baseUrl = ($vars.NEXTERAS_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\\/+$/, '');\nconst unsubUrl = unsubToken\n  ? `${baseUrl}/api/v1/preferences/unsubscribe?token=${encodeURIComponent(unsubToken)}`\n  : `${baseUrl}/settings`;\n\nconst channel = String(item.channel || p.channel || 'email');\nconst skipReason = item.unsubscribedAll ? 'unsubscribed_all' : null;\nreturn [{\n  json: {\n    ...item,\n    preferredLanguage: lang,\n    channel,\n    skipReason,\n    listUnsubscribeHeader: `<${unsubUrl}>`,\n    listUnsubscribePostHeader: 'List-Unsubscribe=One-Click',\n    unsubscribeUrl: unsubUrl,\n    fromEmail: $vars.RESEND_FROM_EMAIL || 'notifications@nexteras.example.com',\n  }\n}];"
+        "jsCode": "const item = $input.first().json;\nconst p = item.payload || item.data || item;\nconst lang = String(p.preferredLanguage || item.preferredLanguage || 'en').slice(0, 5);\nconst unsubToken = String(p.unsubscribeToken || item.unsubscribeToken || '');\nconst baseUrl = ($vars.NEXTERAS_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\\/+$/, '');\nconst unsubUrl = item.unsubscribeUrl || (\n  unsubToken\n    ? `${baseUrl}/api/v1/preferences/unsubscribe?token=${encodeURIComponent(unsubToken)}`\n    : `${baseUrl}/api/v1/preferences/me`\n);\n\nconst channel = String(item.channel || p.channel || 'email');\nconst recipientEmail = (item.recipientEmail || p.recipientEmail || '').trim();\nconst consentAllowed = item.consentAllowed !== false && !item.unsubscribedAll;\nconst skipReason = (!consentAllowed || !recipientEmail)\n  ? (item.consentReason || (item.unsubscribedAll ? 'skipped_opt_out' : 'missing_recipient_or_opt_out'))\n  : null;\nconst firstName = item.firstName || p.firstName || 'Learner';\nconst subject = item.subject || p.subject || `NexteRaS Career Update (${lang})`;\nconst summaryText = item.summaryText || p.summaryText || `Hi ${firstName}, review your latest NexteRaS update in your workspace.`;\nconst htmlBody = item.htmlBody || p.htmlBody || `<p>Hi ${firstName},</p><p>${summaryText}</p><p><a href=\"${item.appDeepLink || 'https://nexteras.terrafluxapp.xyz/overview'}\">Open NexteRaS Workspace</a></p><hr/><p style=\"font-size:12px;color:#666\">Prefer fewer emails? <a href=\"${unsubUrl}\">Unsubscribe in one click</a>.</p>`;\nreturn [{\n  json: {\n    ...item,\n    preferredLanguage: lang,\n    channel,\n    recipientEmail,\n    subject,\n    summaryText,\n    htmlBody,\n    skipReason,\n    deliveryStatus: skipReason === 'skipped_quiet_hours' ? 'skipped_quiet_hours' : (skipReason ? 'skipped_opt_out' : 'sent'),\n    listUnsubscribeHeader: `<${unsubUrl}>`,\n    listUnsubscribePostHeader: 'List-Unsubscribe=One-Click',\n    unsubscribeUrl: unsubUrl,\n    fromEmail: $vars.RESEND_FROM_EMAIL || 'notifications@mail.nexteras.terrafluxapp.xyz',\n  }\n}];"
       }
     },
     {
@@ -114,7 +114,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ userId: $json.userId, title: $json.subject || 'NexteRaS Update', body: $json.summaryText || 'Check your NexteRaS dashboard.', deepLink: $json.deepLink || '/dashboard', urgency: $json.urgency || 'normal', workflowName: $json.workflowName || 'WF-00b', idempotencyKey: ($json.idempotencyKey || $execution.id) + ':inapp', outboxEventId: $json.eventId || null }) }}",
+        "jsonBody": "={{ JSON.stringify({userId: $json.userId, workflowName: $json.workflowName || 'WF-00b', idempotencyKey: ($json.idempotencyKey || ('n8n:00b:' + $execution.id)) + ':inapp', title: $json.subject || 'NexteRaS Update', message: ($json.summaryText || 'Check your NexteRaS workspace.') + ($json.deepLink ? ' — ' + $json.deepLink : ''), notificationType: $json.notificationType || 'opportunity_alert'}) }}",
         "options": {
           "timeout": 10000
         }
@@ -150,7 +150,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-00b', channel: $json.channel || 'email', status: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null}) }}",
+        "jsonBody": "={{ JSON.stringify({outboxEventId: $('Prepare Consent, Localization & RFC 8058 Headers').item.json.eventId || null, idempotencyKey: $('Prepare Consent, Localization & RFC 8058 Headers').item.json.idempotencyKey || ('n8n:00b:' + $execution.id), userId: $('Prepare Consent, Localization & RFC 8058 Headers').item.json.userId || null, workflowName: 'WF-00b', channel: $('Prepare Consent, Localization & RFC 8058 Headers').item.json.channel || 'email', deliveryStatus: $('Prepare Consent, Localization & RFC 8058 Headers').item.json.deliveryStatus || 'sent', providerMessageId: $json.id || $json.providerMessageId || null, markWelcomeSent: Boolean($('Prepare Consent, Localization & RFC 8058 Headers').item.json.markWelcomeSent)}) }}",
         "options": {
           "timeout": 10000
         }
