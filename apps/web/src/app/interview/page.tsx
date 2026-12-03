@@ -159,7 +159,7 @@ export default function InterviewPage() {
                   </form>
 
                   {latestFeedback && (
-                    <div className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-950/20 space-y-2">
+                    <div className="p-4 rounded-xl border border-emerald-500/30 bg-emerald-950/20 space-y-3">
                       <div className="flex items-center justify-between text-xs font-bold text-emerald-300">
                         <span className="flex items-center gap-1.5">
                           <Sparkles className="h-4 w-4 text-emerald-400" />
@@ -168,6 +168,30 @@ export default function InterviewPage() {
                         <span>Score: {String(latestFeedback.score)}/100</span>
                       </div>
                       <p className="text-xs text-slate-200 leading-relaxed">{String(latestFeedback.summary)}</p>
+                      {Array.isArray(latestFeedback.strengths) && latestFeedback.strengths.length > 0 && (
+                        <div className="space-y-1">
+                          <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+                            Strengths
+                          </div>
+                          <ul className="list-disc list-inside space-y-1 text-xs text-slate-200">
+                            {latestFeedback.strengths.map((item) => (
+                              <li key={String(item)}>{String(item)}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {Array.isArray(latestFeedback.improvements) && latestFeedback.improvements.length > 0 && (
+                        <div className="space-y-1">
+                          <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                            Next Improvements
+                          </div>
+                          <ul className="list-disc list-inside space-y-1 text-xs text-slate-300">
+                            {latestFeedback.improvements.map((item) => (
+                              <li key={String(item)}>{String(item)}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
                     </div>
                   )}
                 </CardContent>

@@ -509,6 +509,9 @@ export default function CareerPassportPage() {
                   </div>
                   <form onSubmit={handleAddItem} className="grid grid-cols-1 md:grid-cols-4 gap-3">
                     <select
+                      id="passport-category"
+                      name="passportCategory"
+                      aria-label="Passport record category"
                       value={category}
                       onChange={(e) => setCategory(e.target.value as PassportCategory)}
                       className="h-10 rounded-lg border border-slate-800 bg-slate-900 px-3 text-xs text-slate-200"
@@ -520,12 +523,14 @@ export default function CareerPassportPage() {
                       <option value="verified_achievements">Achievement</option>
                     </select>
                     <Input
+                      aria-label="Passport item title"
                       value={itemTitle}
                       onChange={(e) => setItemTitle(e.target.value)}
                       placeholder="Title / Role (e.g. Distributed Task Queue)"
                       required
                     />
                     <Input
+                      aria-label="Passport item details"
                       value={itemDetail}
                       onChange={(e) => setItemDetail(e.target.value)}
                       placeholder="Impact, org & measurable details"
@@ -607,30 +612,35 @@ export default function CareerPassportPage() {
 
                   <form onSubmit={handleAddEducation} className="grid grid-cols-1 md:grid-cols-6 gap-2.5">
                     <Input
+                      aria-label="Institution name"
                       value={eduInstitution}
                       onChange={(e) => setEduInstitution(e.target.value)}
                       placeholder="Institution (e.g. JNTU Hyderabad)"
                       required
                     />
                     <Input
+                      aria-label="Degree"
                       value={eduDegree}
                       onChange={(e) => setEduDegree(e.target.value)}
                       placeholder="Degree (e.g. B.Tech)"
                       required
                     />
                     <Input
+                      aria-label="Field of study"
                       value={eduField}
                       onChange={(e) => setEduField(e.target.value)}
                       placeholder="Field (e.g. CSE)"
                       required
                     />
                     <Input
+                      aria-label="Start year"
                       value={eduStartYear}
                       onChange={(e) => setEduStartYear(e.target.value)}
                       placeholder="Start Year"
                       required
                     />
                     <Input
+                      aria-label="CGPA or percentage"
                       value={eduScore}
                       onChange={(e) => setEduScore(e.target.value)}
                       placeholder="CGPA / % (e.g. 8.9)"
