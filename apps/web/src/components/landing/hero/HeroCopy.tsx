@@ -97,6 +97,7 @@ export function HeroCopy({ activeRole, onSelectRole }: HeroCopyProps) {
       <div className="flex flex-wrap items-center gap-4 pt-1">
         <Link
           href="/overview"
+          prefetch={false}
           className="inline-flex items-center gap-2.5 rounded-xl bg-gradient-to-r from-cyan-400 via-cyan-300 to-sky-400 text-slate-950 font-semibold px-6 py-3 text-sm shadow-[0_0_24px_rgba(6,182,212,0.35)] hover:shadow-[0_0_35px_rgba(6,182,212,0.55)] hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 group"
         >
           <span>Enter Workspace</span>

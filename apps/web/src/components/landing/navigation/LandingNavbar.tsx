@@ -71,21 +71,21 @@ export function LandingNavbar() {
 
         {/* Desktop Navigation Links */}
         <nav className="hidden md:flex items-center gap-8 text-xs font-medium text-slate-300 tracking-wide">
-          <a href="#ecosystem" className="hover:text-white transition-colors duration-200">
+          <Link href="/#ecosystem" className="hover:text-white transition-colors duration-200">
             Ecosystem
-          </a>
-          <a href="#students" className="hover:text-cyan-300 transition-colors duration-200">
+          </Link>
+          <Link href="/#students" className="hover:text-cyan-300 transition-colors duration-200">
             Students
-          </a>
-          <a href="#companies" className="hover:text-blue-300 transition-colors duration-200">
+          </Link>
+          <Link href="/#companies" className="hover:text-blue-300 transition-colors duration-200">
             Companies
-          </a>
-          <a href="#universities" className="hover:text-emerald-300 transition-colors duration-200">
+          </Link>
+          <Link href="/#universities" className="hover:text-emerald-300 transition-colors duration-200">
             Universities
-          </a>
-          <a href="#voice-ai" className="hover:text-violet-300 transition-colors duration-200">
+          </Link>
+          <Link href="/#voice-ai" className="hover:text-violet-300 transition-colors duration-200">
             Voice AI
-          </a>
+          </Link>
         </nav>
 
         {/* Right Controls: Language Selector + Sign In + Primary Action */}
@@ -140,6 +140,7 @@ export function LandingNavbar() {
           {/* Launch NexteRaS Button */}
           <Link
             href="/overview"
+            prefetch={false}
             className="inline-flex items-center gap-1.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] border border-white/10 px-4 py-1.5 text-xs font-medium text-white shadow-sm transition group"
           >
             <span>Launch NexteRaS</span>
@@ -164,41 +165,41 @@ export function LandingNavbar() {
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
         <div className="md:hidden border-b border-white/10 bg-[#080B10] px-4 pt-3 pb-6 space-y-3">
-          <a
-            href="#ecosystem"
+          <Link
+            href="/#ecosystem"
             onClick={() => setMobileMenuOpen(false)}
             className="block rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/[0.06]"
           >
             01 — The Ecosystem
-          </a>
-          <a
-            href="#students"
+          </Link>
+          <Link
+            href="/#students"
             onClick={() => setMobileMenuOpen(false)}
             className="block rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/[0.06]"
           >
             04 — For Students
-          </a>
-          <a
-            href="#companies"
+          </Link>
+          <Link
+            href="/#companies"
             onClick={() => setMobileMenuOpen(false)}
             className="block rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/[0.06]"
           >
             05 — For Companies
-          </a>
-          <a
-            href="#universities"
+          </Link>
+          <Link
+            href="/#universities"
             onClick={() => setMobileMenuOpen(false)}
             className="block rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/[0.06]"
           >
             06 — For Universities
-          </a>
-          <a
-            href="#voice-ai"
+          </Link>
+          <Link
+            href="/#voice-ai"
             onClick={() => setMobileMenuOpen(false)}
             className="block rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/[0.06]"
           >
             07 — Voice Intelligence
-          </a>
+          </Link>
           <div className="pt-3 border-t border-white/10 flex items-center justify-between">
             <Link
               href="/login"
@@ -209,6 +210,7 @@ export function LandingNavbar() {
             </Link>
             <Link
               href="/overview"
+              prefetch={false}
               onClick={() => setMobileMenuOpen(false)}
               className="inline-flex items-center gap-1 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 px-3 py-1.5 text-xs font-semibold"
             >

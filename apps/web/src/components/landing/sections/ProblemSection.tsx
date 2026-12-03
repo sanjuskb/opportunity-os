@@ -98,7 +98,7 @@ export function ProblemSection() {
                     </span>
                   </div>
                   <div className="text-slate-400 text-xs leading-relaxed">
-                    Immutable digital credential backed by university DigiLocker marks, verified GitHub commits, and projects.
+                    Structured digital credentials attested by university placement verification workflows, verified GitHub commits, and projects.
                   </div>
                 </div>
 
@@ -110,9 +110,9 @@ export function ProblemSection() {
                 </div>
 
                 <div className="p-4 rounded-xl bg-cyan-950/20 border border-cyan-500/20 space-y-1">
-                  <div className="font-semibold text-white">Native Speech in 7 Indic Languages</div>
+                  <div className="font-semibold text-white">Native Speech in 9 Indic Languages</div>
                   <div className="text-slate-400 text-xs leading-relaxed">
-                    Voice interaction in Hindi, Telugu, Tamil, Kannada, Malayalam, Bengali, and English.
+                    Voice interaction in Hindi, Telugu, Tamil, Kannada, Malayalam, Bengali, Marathi, Gujarati, and English.
                   </div>
                 </div>
               </div>

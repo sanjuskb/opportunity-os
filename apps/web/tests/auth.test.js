@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitizeNextPath } from '../src/lib/auth/redirect.ts';
+import { sanitizeNextPath, getDefaultWorkspaceRoute } from '../src/lib/auth/redirect.ts';
+import {
+  buildSameOriginRedirectUrl,
+  isProtectedPath,
+  shouldFailClosedWithoutConfig,
+} from '../src/lib/auth/route-guard.ts';
 import { getSupabasePublicConfig } from '../src/lib/supabase/env.ts';
+import { OAUTH_PROVIDERS, extractOAuthProfileFields, formatAuthDeliveryError } from '../src/lib/auth/oauth.ts';
+import * as oauthHelpers from '../src/lib/auth/oauth.ts';
 
 test('getSupabasePublicConfig prefers NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', () => {
   const prevUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -34,14 +41,35 @@ test('sanitizeNextPath blocks open redirects and allows safe relative paths', ()
   assert.equal(sanitizeNextPath(null), '/opportunities');
 });
 
-test('middleware redirect contract enforces protected routes and sanitized /login?next', () => {
-  const PROTECTED = ['/career-passport', '/applications', '/resume', '/interview', '/analytics', '/settings'];
-  const isProtected = (p) => PROTECTED.some((x) => p === x || p.startsWith(`${x}/`));
+test('middleware redirect contract enforces protected routes, fail-closed config, and sanitized /login?next', () => {
+  for (const route of [
+    '/overview',
+    '/onboarding',
+    '/role-selection',
+    '/career-passport',
+    '/opportunities',
+    '/opportunities/opp-1',
+    '/resume',
+    '/applications',
+    '/interview',
+    '/analytics',
+    '/notifications',
+    '/settings',
+    '/agent-control-center',
+    '/voice-ai',
+    '/company/roles',
+    '/university/analytics',
+  ]) {
+    assert.equal(isProtectedPath(route), true, `expected ${route} to be protected`);
+  }
 
-  assert.equal(isProtected('/career-passport'), true);
-  assert.equal(isProtected('/settings'), true);
-  assert.equal(isProtected('/opportunities'), false);
-  assert.equal(isProtected('/login'), false);
+  for (const publicRoute of ['/', '/about', '/features', '/how-it-works', '/ai-agents', '/login', '/register', '/forgot-password', '/auth/callback']) {
+    assert.equal(isProtectedPath(publicRoute), false, `expected ${publicRoute} to stay public`);
+  }
+
+  assert.equal(shouldFailClosedWithoutConfig('production', 'true'), true);
+  assert.equal(shouldFailClosedWithoutConfig('development', undefined), true);
+  assert.equal(shouldFailClosedWithoutConfig('development', 'true'), false);
 
   // Authenticated user visiting /login?next=... respects safe relative next or falls back to /opportunities
   assert.equal(sanitizeNextPath('/resume', '/opportunities'), '/resume');
@@ -151,4 +179,58 @@ test('Google OAuth initiation, 6-digit Email OTP, session refresh, and logout co
 
   await mockSupabase.auth.signOut();
   assert.equal(token, '');
+});
+
+test('GitHub and LinkedIn OIDC providers, metadata extraction, and SMTP fallback helper', async () => {
+  assert.deepEqual(
+    OAUTH_PROVIDERS.map((p) => p.id),
+    ['google', 'github', 'linkedin_oidc']
+  );
+
+  assert.deepEqual(
+    extractOAuthProfileFields({ user_name: 'sanju-dev', avatar_url: 'https://avatars.githubusercontent.com/u/1' }),
+    { fullName: 'sanju-dev', avatarUrl: 'https://avatars.githubusercontent.com/u/1' }
+  );
+
+  assert.deepEqual(
+    extractOAuthProfileFields({ given_name: 'Sanju', family_name: 'Kumar', picture: 'https://media.licdn.com/pic.jpg' }),
+    { fullName: 'Sanju Kumar', avatarUrl: 'https://media.licdn.com/pic.jpg' }
+  );
+
+  assert.equal(
+    formatAuthDeliveryError('Error sending confirmation email').includes('Supabase SMTP'),
+    true
+  );
+  assert.equal(formatAuthDeliveryError('Invalid login credentials'), 'Invalid login credentials');
+  assert.equal('shouldTriggerDevEmailFallback' in oauthHelpers, false);
+  assert.equal('requestDevEmailFallbackViaApi' in oauthHelpers, false);
+});
+
+test('getDefaultWorkspaceRoute routes each role to its workspace home', () => {
+  assert.equal(getDefaultWorkspaceRoute('company'), '/company/dashboard');
+  assert.equal(getDefaultWorkspaceRoute('university'), '/university/dashboard');
+  assert.equal(getDefaultWorkspaceRoute('student'), '/overview');
+  assert.equal(getDefaultWorkspaceRoute(null), '/overview');
+});
+
+test('buildSameOriginRedirectUrl preserves forwarded host and fallback host cleanly', () => {
+  const withForwarded = buildSameOriginRedirectUrl(
+    new Headers({
+      'x-forwarded-host': 'nexteras.xyz, internal.proxy',
+      'x-forwarded-proto': 'https',
+      host: 'localhost:3000',
+    }),
+    'http:',
+    'localhost:3000',
+    '/login?next=%2Foverview'
+  );
+  assert.equal(withForwarded.toString(), 'https://nexteras.xyz/login?next=%2Foverview');
+
+  const withHostOnly = buildSameOriginRedirectUrl(
+    new Headers({ host: '127.0.0.1:3000' }),
+    'http:',
+    'localhost:3000',
+    '/login?next=%2Fsettings'
+  );
+  assert.equal(withHostOnly.toString(), 'http://127.0.0.1:3000/login?next=%2Fsettings');
 });

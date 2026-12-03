@@ -39,7 +39,7 @@ export default function HomePage() {
         {/* AI Agent Workforce */}
         <AgentWorkforceSection />
 
-        {/* Chapter 07: Voice-First Intelligence (7 Indic Languages) */}
+        {/* Chapter 07: Voice-First Intelligence (9 Indic Languages) */}
         <VoiceAISection />
 
         {/* Chapter 08: Closing Call to Action */}

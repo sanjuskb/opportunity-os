@@ -9,9 +9,9 @@ export default function HowItWorksPage() {
   const steps = [
     {
       num: '01',
-      title: 'Autonomous Ingestion',
+      title: 'Autonomous Web & Company Ingestion',
       icon: Compass,
-      desc: 'Our distributed scrapers (Olostep & Crustdata) continuously ingest 10,000+ internships, research fellowships, and government grants across India.',
+      desc: 'Live web intelligence (Olostep & Crustdata) discovers active Indian internships, research fellowships, and verified employer firmographics into pgvector.',
       color: 'text-amber-400',
     },
     {
@@ -23,9 +23,9 @@ export default function HowItWorksPage() {
     },
     {
       num: '03',
-      title: 'Institutional Verification (Career Passport)',
+      title: 'Verified Career Passport',
       icon: ShieldCheck,
-      desc: 'Your college coursework, NPTEL scores, and verified GitHub commits are bound into a cryptographic Career Passport accredited via AICTE DigiLocker.',
+      desc: 'Your college coursework, certifications, and verified projects are stored in your Career Passport with university placement cell attestation.',
       color: 'text-emerald-400',
     },
     {
@@ -69,11 +69,13 @@ export default function HowItWorksPage() {
         </div>
 
         <div className="text-center pt-8">
-          <Link href="/opportunities">
-            <Button variant="glow" size="lg">
-              <span>Explore Verified Opportunities</span>
-              <ArrowRight className="h-4 w-4 ml-2" />
-            </Button>
+          <Link
+            href="/opportunities"
+            prefetch={false}
+            className="inline-flex items-center justify-center font-medium rounded-lg transition bg-gradient-to-r from-indigo-600 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 text-white shadow-lg shadow-cyan-500/20 px-5 py-2.5 text-base gap-2.5"
+          >
+            <span>Explore Verified Opportunities</span>
+            <ArrowRight className="h-4 w-4 ml-1" />
           </Link>
         </div>
       </main>
