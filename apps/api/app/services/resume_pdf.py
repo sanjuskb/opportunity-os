@@ -28,9 +28,7 @@ def _pdf_safe_text(value: Any) -> str:
     return raw.encode("latin-1", "replace").decode("latin-1")
 
 
-def _extract_header_and_contacts(
-    title: str, content: dict[str, Any]
-) -> tuple[str, str, str]:
+def _extract_header_and_contacts(title: str, content: dict[str, Any]) -> tuple[str, str, str]:
     raw_profile = content.get("profile")
     profile: dict[str, Any] = raw_profile if isinstance(raw_profile, dict) else {}
     full_name = str(

@@ -267,7 +267,7 @@ def test_canonical_career_passport_helper_and_completeness() -> None:
         languages=["English", "Hindi"],
     )
     passport = SimpleNamespace(
-        projects=[{"title": "Queue Engine", "description": "Async worker"}] ,
+        projects=[{"title": "Queue Engine", "description": "Async worker"}],
         work_experience=[],
         certifications=[],
         coursework=[],
@@ -587,4 +587,3 @@ def test_watchtower_patch_updates_monitor_and_enforces_ownership_and_ssrf() -> N
             json={"frequency": "weekly"},
         )
         assert forbidden.status_code == 404
-

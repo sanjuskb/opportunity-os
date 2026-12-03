@@ -74,7 +74,9 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str = ""
     GEMINI_FALLBACK_API_KEYS: str = ""
     GEMINI_MODEL: str = "gemini-3-flash-preview"
-    GEMINI_FALLBACK_MODELS: str = "gemini-3.1-flash-lite,gemini-3.1-flash-lite-preview,gemini-2.5-flash"
+    GEMINI_FALLBACK_MODELS: str = (
+        "gemini-3.1-flash-lite,gemini-3.1-flash-lite-preview,gemini-2.5-flash"
+    )
     GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-001"
     GEMINI_LIVE_MODEL: str = "gemini-2.5-flash-native-audio-preview-12-2025"
     GEMINI_LIVE_WEBSOCKET_URL: str = (

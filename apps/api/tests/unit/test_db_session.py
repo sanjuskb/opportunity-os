@@ -38,12 +38,9 @@ def test_normalize_async_database_url() -> None:
         )
         == "postgresql+asyncpg://postgres:secret@aws-0.pooler.supabase.com:6543/postgres?ssl=require"
     )
-    assert (
-        build_asyncpg_connect_args(
-            "postgresql://postgres:secret@aws-0.pooler.supabase.com:6543/postgres?sslmode=require&pgbouncer=true"
-        )
-        == {"statement_cache_size": 0}
-    )
+    assert build_asyncpg_connect_args(
+        "postgresql://postgres:secret@aws-0.pooler.supabase.com:6543/postgres?sslmode=require&pgbouncer=true"
+    ) == {"statement_cache_size": 0}
     assert build_asyncpg_connect_args("postgresql://postgres:secret@127.0.0.1:54332/postgres") == {}
 
     with pytest.raises(ValueError, match="must not be empty"):
