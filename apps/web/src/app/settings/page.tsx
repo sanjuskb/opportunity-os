@@ -14,7 +14,12 @@ import { useMockStore } from '../../lib/mock-data/mockStore';
 import { useAuth } from '@/components/auth/AuthProvider';
 import { createClient } from '@/lib/supabase/client';
 import { getSupabasePublicConfig } from '@/lib/supabase/env';
-import { formatAuthDeliveryError, MIN_PASSWORD_LENGTH, validatePasswordUpdate } from '@/lib/auth/oauth';
+import {
+  formatAuthDeliveryError,
+  MIN_PASSWORD_LENGTH,
+  PASSWORD_REQUIREMENTS_HINT,
+  validatePasswordUpdate,
+} from '@/lib/auth/oauth';
 import { hasAnalyticsConsent, setAnalyticsConsent } from '@/lib/observability/posthog';
 import {
   useCanonicalCareerPassport,
@@ -303,7 +308,7 @@ export default function SettingsPage() {
             )}
 
             <p className="text-xs text-slate-400">
-              Set or update your sign-in password after email recovery or OAuth sign-in (minimum {MIN_PASSWORD_LENGTH} characters).
+              Set or update your sign-in password after email recovery or OAuth sign-in. {PASSWORD_REQUIREMENTS_HINT}
             </p>
 
             <form onSubmit={handlePasswordUpdate} className="space-y-4">

@@ -46,15 +46,60 @@ export function formatAuthDeliveryError(rawMessage: string): string {
     return 'Too many verification emails requested recently. Wait 60 seconds before requesting another code, or sign in with Google or LinkedIn.';
   }
   if (
+    low.includes('otp_expired') ||
     low.includes('expired') ||
-    (low.includes('invalid') && (low.includes('otp') || low.includes('token') || low.includes('code')))
+    (low.includes('invalid') && (low.includes('otp') || low.includes('token') || low.includes('code') || low.includes('link')))
   ) {
-    return 'The verification code or link is invalid or expired. Request a new code after the cooldown timer.';
+    return 'This verification or reset link/code is invalid or expired (or was pre-scanned by an email filter). Request a fresh link or use the 6-digit code from your email.';
+  }
+  if (low.includes('same_password') || low.includes('different from the old password')) {
+    return 'Choose a new password that is different from your previous password.';
+  }
+  if (low.includes('weak_password') || low.includes('password should contain')) {
+    return 'Password is too weak. Use at least 8 characters with uppercase, lowercase, digits, and symbols.';
   }
   return rawMessage;
 }
 
 export const MIN_PASSWORD_LENGTH = 8;
+export const PASSWORD_REQUIREMENTS_HINT =
+  'Minimum 8 characters with lowercase, uppercase letters, digits, and symbols recommended.';
+
+export interface ParsedAuthHash {
+  error: string | null;
+  errorCode: string | null;
+  errorDescription: string | null;
+  type: string | null;
+  hasAccessToken: boolean;
+}
+
+/**
+ * Parse Supabase OAuth / magic link / recovery hash fragments safely in the browser.
+ */
+export function parseAuthHashParams(hash: string): ParsedAuthHash {
+  const cleaned = hash.startsWith('#') ? hash.slice(1) : hash;
+  const params = new URLSearchParams(cleaned);
+  return {
+    error: params.get('error'),
+    errorCode: params.get('error_code'),
+    errorDescription: params.get('error_description'),
+    type: params.get('type'),
+    hasAccessToken: Boolean(params.get('access_token')),
+  };
+}
+
+/**
+ * Identify whether an auth callback redirect target belongs to password recovery.
+ */
+export function isRecoveryRedirectTarget(rawNext: string | null | undefined): boolean {
+  if (!rawNext) return false;
+  const trimmed = rawNext.trim();
+  return (
+    trimmed === '/reset-password' ||
+    trimmed.startsWith('/reset-password?') ||
+    trimmed.startsWith('/settings?recovery=1')
+  );
+}
 
 /**
  * Validate password creation or recovery inputs consistently across auth pages.

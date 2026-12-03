@@ -78,13 +78,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const tokenHash = params.get('token_hash');
     const typeParam = params.get('type');
     if (code || tokenHash) {
-      const nextParam = params.get('next') || (typeParam === 'signup' ? '/onboarding' : '/overview');
+      const nextParam =
+        params.get('next') ||
+        (typeParam === 'signup'
+          ? '/onboarding'
+          : typeParam === 'recovery'
+          ? '/reset-password'
+          : '/overview');
       const callbackParams = new URLSearchParams();
       if (code) callbackParams.set('code', code);
       if (tokenHash) callbackParams.set('token_hash', tokenHash);
       if (typeParam) callbackParams.set('type', typeParam);
       callbackParams.set('next', nextParam);
       window.location.replace(`/auth/callback?${callbackParams.toString()}`);
+      return;
+    }
+
+    if (hash && (hash.includes('type=recovery') || (hash.includes('error_code=otp_expired') && hash.includes('recovery')))) {
+      router.replace(`/reset-password${hash}`);
       return;
     }
 

@@ -7,7 +7,7 @@ import { ArrowRight, ShieldCheck, Mail, KeyRound } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { getSupabasePublicConfig } from '@/lib/supabase/env';
 import { getDefaultWorkspaceRoute, sanitizeNextPath } from '@/lib/auth/redirect';
-import { formatAuthDeliveryError } from '@/lib/auth/oauth';
+import { formatAuthDeliveryError, parseAuthHashParams } from '@/lib/auth/oauth';
 import { useAuth } from '@/components/auth/AuthProvider';
 import { OAuthButtons } from '@/components/auth/OAuthButtons';
 import { trackEvent } from '@/lib/observability/posthog';
@@ -33,12 +33,31 @@ function LoginContent() {
   const [cooldown, setCooldown] = useState(0);
   const [loadingOtp, setLoadingOtp] = useState(false);
   const [needsConfirmEmail, setNeedsConfirmEmail] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(
-    urlError ? 'Authentication could not be completed. Please try again.' : null
-  );
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [showRecoveryShortcut, setShowRecoveryShortcut] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const navigatingRef = useRef(false);
+
+  useEffect(() => {
+    const hashInfo =
+      typeof window !== 'undefined' ? parseAuthHashParams(window.location.hash) : null;
+    if (hashInfo?.errorCode || hashInfo?.errorDescription || hashInfo?.error) {
+      const raw = hashInfo.errorDescription || hashInfo.errorCode || hashInfo.error || '';
+      setErrorMessage(formatAuthDeliveryError(raw));
+      if (hashInfo.errorCode === 'otp_expired') {
+        setShowRecoveryShortcut(true);
+      }
+      return;
+    }
+    if (urlError) {
+      if (urlError === 'oauth_exchange_failed' || urlError === 'email_verification_failed') {
+        setErrorMessage('Verification link could not be completed or expired. Please request a fresh link or code.');
+      } else {
+        setErrorMessage('Authentication could not be completed. Please try again.');
+      }
+    }
+  }, [urlError]);
 
   const navigateAfterAuth = useCallback(
     async (accessToken?: string) => {
@@ -78,12 +97,16 @@ function LoginContent() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        router.push('/reset-password');
+        return;
+      }
       if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && session) {
         void navigateAfterAuth(session.access_token);
       }
     });
     return () => subscription.unsubscribe();
-  }, [isConfigured, navigateAfterAuth]);
+  }, [isConfigured, navigateAfterAuth, router]);
 
   async function dispatchEmailOtp(trimmedEmail: string) {
     const supabase = createClient();
@@ -236,6 +259,13 @@ function LoginContent() {
               className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs text-rose-300 space-y-2"
             >
               <div>{errorMessage}</div>
+              {showRecoveryShortcut && (
+                <div>
+                  <Link href="/reset-password" className="text-cyan-300 underline font-semibold">
+                    Open Password Reset / Enter 6-Digit Recovery Code →
+                  </Link>
+                </div>
+              )}
               {needsConfirmEmail && email.trim() && (
                 <button
                   type="button"
