@@ -83,6 +83,9 @@ export function AgentCommandBar() {
 
         <div className="flex-1 relative flex items-center">
           <input
+            id="agent-command-input"
+            name="agentCommand"
+            aria-label="Agent control command or query"
             type="text"
             value={inputVal}
             onChange={(e) => setInputVal(e.target.value)}

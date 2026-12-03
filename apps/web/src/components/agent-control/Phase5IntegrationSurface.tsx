@@ -63,8 +63,8 @@ export function Phase5IntegrationSurface() {
     {
       name: 'ML Intelligence Subsystem',
       code: 'M06',
-      status: mlHealth?.ml_available ? 'READY' : 'API ONLINE',
-      color: 'text-emerald-400',
+      status: mlHealth ? (mlHealth.ml_available ? 'ML READY' : 'API ONLY (DEGRADED)') : 'CHECKING...',
+      color: mlHealth?.ml_available ? 'text-emerald-400' : 'text-amber-300',
     },
     { name: 'Gemini Live Voice WS', code: 'M13', status: user ? 'AUTHENTICATED' : 'STANDBY', color: 'text-cyan-400' },
     { name: 'Playwright Logs Recorded', code: 'M12', status: `${(browserLogs ?? []).length} EVENTS`, color: 'text-blue-400' },

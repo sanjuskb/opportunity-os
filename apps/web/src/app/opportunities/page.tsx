@@ -57,6 +57,14 @@ export default function OpportunitiesPage() {
   const [researchStatus, setResearchStatus] = useState<string | null>(null);
   const autoSyncedRef = useRef(false);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const envParam = new URLSearchParams(window.location.search).get('environment');
+    if (envParam === 'simulation' || envParam === 'real' || envParam === 'all') {
+      setEnvironmentFilter(envParam);
+    }
+  }, []);
+
   const { data: oppPage, isLoading, error } = useOpportunities({
     limit: 60,
     environment: environmentFilter,

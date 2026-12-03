@@ -106,8 +106,12 @@ export function AgentInventoryView({ onClose }: AgentInventoryViewProps) {
                       {agent.status}
                     </span>
                   </td>
-                  <td className="py-3 px-4 font-bold text-emerald-400">{agent.successRate}%</td>
-                  <td className="py-3 px-4 text-cyan-300">{agent.avgLatencyMs}ms</td>
+                  <td className="py-3 px-4 font-bold text-emerald-400">
+                    {agent.executionCount > 0 ? `${agent.successRate}%` : '—'}
+                  </td>
+                  <td className="py-3 px-4 text-cyan-300">
+                    {agent.executionCount > 0 && agent.avgLatencyMs > 0 ? `${agent.avgLatencyMs}ms` : '—'}
+                  </td>
                   <td className="py-3 px-4 text-slate-400">{agent.connectedAgentIds.length} peers</td>
                   <td className="py-3 px-4 text-[11px] text-slate-300 max-w-[220px] truncate">
                     {agent.currentTask || 'Idle'}
