@@ -116,4 +116,23 @@ test('Onboarding step 2 validation requires college, fullName, branch, and valid
   assert.match(passportSource, /name="passportCategory"/);
   assert.match(interviewSource, /latestFeedback\.strengths/);
   assert.match(interviewSource, /latestFeedback\.improvements/);
+
+  const applicationsSource = readFileSync(
+    resolve(process.cwd(), 'src/app/applications/page.tsx'),
+    'utf8'
+  );
+  const sandboxApplySource = readFileSync(
+    resolve(process.cwd(), 'src/app/sandbox/apply/[slug]/page.tsx'),
+    'utf8'
+  );
+  const agentDataSource = readFileSync(
+    resolve(process.cwd(), 'src/components/agent-control/agentData.ts'),
+    'utf8'
+  );
+  assert.match(applicationsSource, /app\.latestApprovalId/);
+  assert.match(applicationsSource, /Browser Execution Logs/);
+  assert.doesNotMatch(applicationsSource, /\(\!opp \|\| opp\.opportunityEnvironment === 'simulation'/);
+  assert.match(sandboxApplySource, /id="resume_id"/);
+  assert.match(sandboxApplySource, /id="relocation_ok"/);
+  assert.doesNotMatch(agentDataSource, /BGE Embeddings|format_ats_latex/);
 });

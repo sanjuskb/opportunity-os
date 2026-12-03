@@ -308,6 +308,13 @@ export interface ApplicationRecord {
   submissionMethod: string;
   confirmationCode?: string | null;
   createdAt?: string | null;
+  opportunityTitle?: string | null;
+  organizationName?: string | null;
+  opportunityEnvironment?: string | null;
+  isSimulated?: boolean | null;
+  sourceUrl?: string | null;
+  latestApprovalId?: string | null;
+  latestApprovalStatus?: string | null;
 }
 
 export interface ApprovalRequest {

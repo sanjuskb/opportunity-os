@@ -209,11 +209,17 @@ export function AgentInspector() {
               </div>
               <div className="p-2 rounded bg-white/[0.02] border border-white/[0.05]">
                 <div className="text-[9px] text-slate-500">SUCCESS</div>
-                <div className="text-emerald-400 font-bold mt-0.5">{selectedAgent.successRate}%</div>
+                <div className="text-emerald-400 font-bold mt-0.5">
+                  {selectedAgent.executionCount > 0 ? `${selectedAgent.successRate}%` : '—'}
+                </div>
               </div>
               <div className="p-2 rounded bg-white/[0.02] border border-white/[0.05]">
                 <div className="text-[9px] text-slate-500">LATENCY</div>
-                <div className="text-cyan-400 font-bold mt-0.5">{selectedAgent.avgLatencyMs}ms</div>
+                <div className="text-cyan-400 font-bold mt-0.5">
+                  {selectedAgent.executionCount > 0 && selectedAgent.avgLatencyMs > 0
+                    ? `${selectedAgent.avgLatencyMs}ms`
+                    : '—'}
+                </div>
               </div>
             </div>
           </div>

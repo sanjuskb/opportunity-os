@@ -148,15 +148,27 @@ export default function ApplicationsPage() {
               </div>
               {approvals.map((apr) => {
                 const opp = opps.find((o) => o.id === apr.opportunityId);
+                const appMatch = apps.find((a) => a.opportunityId === apr.opportunityId);
                 const shotLog = logs.find(
                   (l) => l.sessionId === apr.sessionId && Boolean(l.screenshotUrl)
                 );
+                const summaryObj = (apr.payloadSummary ?? {}) as Record<string, unknown>;
+                const filledFields =
+                  summaryObj.filled_fields && typeof summaryObj.filled_fields === 'object'
+                    ? Object.entries(summaryObj.filled_fields as Record<string, unknown>)
+                    : [];
+                const portalUrl = typeof summaryObj.portal_url === 'string' ? summaryObj.portal_url : null;
                 return (
                   <div key={apr.id} className="p-3 rounded-lg border border-amber-500/30 bg-[#0B0F19] space-y-3 text-xs">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
-                        <div className="font-bold text-white">{opp?.title || apr.opportunityId}</div>
-                        <div className="text-slate-400">Action: {apr.actionType} • Status: {apr.status}</div>
+                        <div className="font-bold text-white">
+                          {opp?.title || appMatch?.opportunityTitle || apr.opportunityId}
+                        </div>
+                        <div className="text-slate-400">
+                          Action: {apr.actionType} • Status: {apr.status}
+                          {portalUrl ? ` • Portal: ${portalUrl}` : ''}
+                        </div>
                       </div>
                       <div className="flex flex-wrap gap-2">
                         <Button variant="outline" size="sm" onClick={() => void handleDecision(apr.id, false, false)}>
@@ -170,6 +182,21 @@ export default function ApplicationsPage() {
                         </Button>
                       </div>
                     </div>
+                    {filledFields.length > 0 && (
+                      <div className="rounded border border-slate-800 bg-slate-900/60 p-2.5 text-[11px] text-slate-300 space-y-1">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Prepared Form Packet Preview
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1">
+                          {filledFields.slice(0, 8).map(([k, v]) => (
+                            <div key={k} className="truncate">
+                              <span className="text-slate-500">{k}:</span>{' '}
+                              <span className="text-slate-200">{String(v ?? '')}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     {shotLog && <BrowserScreenshotPreview logId={shotLog.id} />}
                   </div>
                 );
@@ -191,12 +218,21 @@ export default function ApplicationsPage() {
             {filteredApplications.map((app) => {
               const opp = opps.find((o) => o.id === app.opportunityId);
               const matchedApproval = approvals.find((apr) => apr.opportunityId === app.opportunityId);
+              const resolvedApprovalId = matchedApproval?.id ?? app.latestApprovalId ?? null;
+              const oppTitle = opp?.title || app.opportunityTitle || app.opportunityId;
+              const oppOrg = opp?.organization || app.organizationName || 'Organization';
+              const oppSourceUrl = opp?.sourceUrl || app.sourceUrl || null;
+              const isSimulation = Boolean(
+                opp
+                  ? opp.opportunityEnvironment === 'simulation' || opp.isSimulated
+                  : app.opportunityEnvironment === 'simulation' || app.isSimulated
+              );
               return (
                 <Card key={app.id} className="hover:border-slate-700 transition">
                   <CardContent className="p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                     <div className="space-y-1.5 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-white text-base">{opp?.title || app.opportunityId}</span>
+                        <span className="font-bold text-white text-base">{oppTitle}</span>
                         <Badge
                           variant={
                             app.status === 'submitted'
@@ -213,7 +249,7 @@ export default function ApplicationsPage() {
                         )}
                       </div>
                       <div className="text-xs text-slate-400 flex items-center gap-3">
-                        <span className="font-medium text-slate-200">{opp?.organization || 'Organization'}</span>
+                        <span className="font-medium text-slate-200">{oppOrg}</span>
                         <span>•</span>
                         <span>Method: {app.submissionMethod}</span>
                         <span>•</span>
@@ -222,16 +258,26 @@ export default function ApplicationsPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      {opp && (opp.opportunityEnvironment !== 'simulation' && !opp.isSimulated) ? (
-                        <a
-                          href={opp.sourceUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center px-3 py-1.5 rounded-lg border border-cyan-500/40 bg-cyan-950/30 text-xs font-semibold text-cyan-300 hover:bg-cyan-950/60"
-                        >
-                          <span>Apply Externally (Manual)</span>
-                          <ArrowRight className="h-3.5 w-3.5 ml-1" />
-                        </a>
+                      {!isSimulation ? (
+                        oppSourceUrl ? (
+                          <a
+                            href={oppSourceUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center px-3 py-1.5 rounded-lg border border-cyan-500/40 bg-cyan-950/30 text-xs font-semibold text-cyan-300 hover:bg-cyan-950/60"
+                          >
+                            <span>Apply Externally (Manual)</span>
+                            <ArrowRight className="h-3.5 w-3.5 ml-1" />
+                          </a>
+                        ) : (
+                          <Link
+                            href={`/opportunities/${app.opportunityId}`}
+                            className="inline-flex items-center px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900/60 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+                          >
+                            <span>View Opportunity Details</span>
+                            <ArrowRight className="h-3.5 w-3.5 ml-1" />
+                          </Link>
+                        )
                       ) : (
                         (app.status === 'drafting' || app.status === 'eligible') && (
                           <Button
@@ -246,12 +292,12 @@ export default function ApplicationsPage() {
                           </Button>
                         )
                       )}
-                      {app.status === 'approved' && matchedApproval && (!opp || opp.opportunityEnvironment === 'simulation' || opp.isSimulated) && (
+                      {app.status === 'approved' && resolvedApprovalId && isSimulation && (
                         <Button
                           variant="glow"
                           size="sm"
                           isLoading={executeMutation.isPending}
-                          onClick={() => void handleExecuteApproved(app.id, matchedApproval.id)}
+                          onClick={() => void handleExecuteApproved(app.id, resolvedApprovalId)}
                         >
                           Execute Approved Submit
                         </Button>
@@ -262,6 +308,32 @@ export default function ApplicationsPage() {
               );
             })}
           </div>
+        )}
+
+        {logs.length > 0 && (
+          <Card className="border-slate-800 bg-[#0B0F19]">
+            <CardContent className="p-5 space-y-3">
+              <div className="text-xs font-bold uppercase tracking-wider text-cyan-300">
+                Browser Execution Logs ({logs.length})
+              </div>
+              <div className="space-y-2.5">
+                {logs.slice(0, 6).map((log) => (
+                  <div
+                    key={log.id}
+                    className="p-3 rounded-lg border border-slate-800 bg-slate-950/60 space-y-2 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="font-semibold text-white">{log.stepDescription}</span>
+                      <Badge variant={log.isSuccess ? 'emerald' : 'slate'}>
+                        {log.actionType}
+                      </Badge>
+                    </div>
+                    {log.screenshotUrl && <BrowserScreenshotPreview logId={log.id} />}
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
         )}
       </div>
     </DashboardLayout>

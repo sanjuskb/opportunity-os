@@ -43,7 +43,8 @@ export default function SandboxApplicationPortalPage({
   const [email, setEmail] = useState('');
   const [college, setCollege] = useState('');
   const [degree, setDegree] = useState('B.Tech');
-  const [cgpa, setCgpa] = useState('8.50');
+  const [cgpa, setCgpa] = useState('');
+  const [cgpaEdited, setCgpaEdited] = useState(false);
   const [selectedResumeId, setSelectedResumeId] = useState('');
   const [uploadedFilename, setUploadedFilename] = useState('');
   const [availability, setAvailability] = useState('Immediate / May–July Summer Internship');
@@ -75,8 +76,10 @@ export default function SandboxApplicationPortalPage({
     if (sp) {
       setCollege((prev) => prev || sp.collegeName || '');
       setDegree((prev) => prev || sp.degree || 'B.Tech');
-      if (sp.cgpa != null) {
+      if (sp.cgpa != null && !cgpaEdited) {
         setCgpa((prev) => prev || String(sp.cgpa));
+      } else if (sp.cgpa == null && !cgpaEdited) {
+        setCgpa((prev) => prev || '8.50');
       }
       if (sp.githubUrl || sp.portfolioUrl) {
         setPortfolioOrGithub((prev) => prev || sp.githubUrl || sp.portfolioUrl || '');
@@ -91,9 +94,9 @@ export default function SandboxApplicationPortalPage({
     if ((resumes ?? []).length > 0 && !selectedResumeId) {
       setSelectedResumeId(resumes![0].id);
     }
-  }, [canonical, resumes, user, selectedResumeId]);
+  }, [canonical, resumes, user, selectedResumeId, cgpaEdited]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!matchedOpp) return;
     setErrorMsg(null);
@@ -101,6 +104,14 @@ export default function SandboxApplicationPortalPage({
     const resolvedFilename =
       uploadedFilename.trim() ||
       (chosenResume ? `${chosenResume.title}.pdf` : undefined);
+    const formData = new FormData(e.currentTarget);
+    const resolvedWhyInterested = (
+      whyInterested || String(formData.get('why_interested') ?? '')
+    ).trim();
+    const resolvedSummary = (
+      summary || String(formData.get('summary') ?? '')
+    ).trim();
+    const resolvedCgpa = (cgpa || String(formData.get('cgpa') ?? '')).trim();
 
     if (!user && !automationToken) {
       setErrorMsg('Please sign in first to submit this sandbox application.');
@@ -114,14 +125,14 @@ export default function SandboxApplicationPortalPage({
         email: email.trim() || 'candidate@nexteras.local',
         college: college.trim() || 'Indian Institute of Technology',
         degree: degree.trim() || 'B.Tech',
-        cgpa: cgpa.trim() || undefined,
-        summary: summary.trim() || undefined,
+        cgpa: resolvedCgpa || undefined,
+        summary: resolvedSummary || undefined,
         resumeId: selectedResumeId || undefined,
         resumeFilename: resolvedFilename,
         availability: availability.trim() || undefined,
         relocationOk,
         portfolioOrGithub: portfolioOrGithub.trim() || undefined,
-        whyInterested: whyInterested.trim() || undefined,
+        whyInterested: resolvedWhyInterested || undefined,
         automationToken: automationToken || undefined,
       });
       setReceipt({
@@ -267,7 +278,10 @@ export default function SandboxApplicationPortalPage({
                       id="cgpa"
                       name="cgpa"
                       value={cgpa}
-                      onChange={(e) => setCgpa(e.target.value)}
+                      onChange={(e) => {
+                        setCgpaEdited(true);
+                        setCgpa(e.target.value);
+                      }}
                       className="w-full h-10 rounded-lg border border-slate-800 bg-slate-900 px-3 text-slate-100"
                       placeholder="8.50"
                     />
@@ -283,6 +297,7 @@ export default function SandboxApplicationPortalPage({
                     <label className="space-y-1 block">
                       <span className="text-slate-400">Select Saved NexteRaS Resume</span>
                       <select
+                        id="resume_id"
                         name="resume_id"
                         value={selectedResumeId}
                         onChange={(e) => setSelectedResumeId(e.target.value)}
@@ -357,6 +372,7 @@ export default function SandboxApplicationPortalPage({
                   </label>
                   <label className="flex items-center gap-2 text-slate-300 pt-1">
                     <input
+                      id="relocation_ok"
                       type="checkbox"
                       name="relocation_ok"
                       checked={relocationOk}

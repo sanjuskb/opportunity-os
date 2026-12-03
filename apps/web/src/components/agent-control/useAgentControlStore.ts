@@ -146,7 +146,35 @@ function mapBackendEvent(
   };
 }
 
-function computeMetrics(agents: AgentNode[], workflows: WorkflowPipeline[], pendingApprovals: number, eventCount: number): SystemTelemetryMetrics {
+function computeEventSpanLatencyMs(events: AgentEventRecord[]): number {
+  const times = events
+    .map((ev) => (ev.createdAt ? Date.parse(ev.createdAt) : Number.NaN))
+    .filter((ts) => Number.isFinite(ts))
+    .sort((a, b) => a - b);
+  if (times.length < 2) return 0;
+  const totalSpan = Math.max(0, times[times.length - 1] - times[0]);
+  return Math.max(1, Math.round(totalSpan / (times.length - 1)));
+}
+
+function isSessionHealthy(session: AgentSessionRecord): boolean {
+  const stage = String(session.state?.currentStage || '').toLowerCase();
+  const status = String(session.state?.status || '').toLowerCase();
+  return (
+    !stage.includes('fail') &&
+    !stage.includes('error') &&
+    !status.includes('fail') &&
+    !status.includes('error') &&
+    stage !== 'initialized'
+  );
+}
+
+function computeMetrics(
+  agents: AgentNode[],
+  workflows: WorkflowPipeline[],
+  pendingApprovals: number,
+  eventCount: number,
+  avgLatencyMs = 0
+): SystemTelemetryMetrics {
   return {
     totalAgents: agents.length,
     activeCount: agents.filter((a) => a.status === 'active').length,
@@ -156,7 +184,7 @@ function computeMetrics(agents: AgentNode[], workflows: WorkflowPipeline[], pend
     disconnectedCount: agents.filter((a) => a.status === 'disconnected').length,
     pendingApprovals,
     eventsPerMinute: eventCount * 4,
-    avgLatencyMs: 64,
+    avgLatencyMs,
     activeWorkflows: workflows.length,
   };
 }
@@ -331,6 +359,12 @@ export const useAgentControlStore = create<AgentControlState>((set, get) => ({
       lastTaskByNode.set(nid, `${ev.eventType.replace(/_/g, ' ')}`);
     }
 
+    const measuredLatencyMs = computeEventSpanLatencyMs(events);
+    const measuredSuccessRate =
+      sessions.length > 0
+        ? Math.round((sessions.filter(isSessionHealthy).length / sessions.length) * 1000) / 10
+        : 0;
+
     const updatedAgents: AgentNode[] = state.agents.map((a) => {
       const hits = touchedNodeCounts.get(a.id) ?? 0;
       let status: AgentStatus = a.status;
@@ -352,14 +386,8 @@ export const useAgentControlStore = create<AgentControlState>((set, get) => ({
             ? 'Standby • Synced with PostgreSQL telemetry'
             : 'Idle • Awaiting live workflow launch'),
         executionCount: hits,
-        successRate:
-          sessions.length > 0
-            ? Math.round(
-                (sessions.filter((s) => !String(s.state?.currentStage || '').includes('fail')).length /
-                  sessions.length) *
-                  1000
-              ) / 10
-            : 100.0,
+        avgLatencyMs: hits > 0 ? measuredLatencyMs : 0,
+        successRate: hits > 0 ? measuredSuccessRate : 0,
         lastActive: hits > 0 ? 'Synced' : sessions.length > 0 ? 'Standby' : 'Ready',
       };
     });
@@ -394,7 +422,13 @@ export const useAgentControlStore = create<AgentControlState>((set, get) => ({
       agents: updatedAgents,
       workflows: updatedWorkflows,
       events: mappedEvents.slice(0, 50),
-      metrics: computeMetrics(updatedAgents, updatedWorkflows, pendingApprovals.length, mappedEvents.length),
+      metrics: computeMetrics(
+        updatedAgents,
+        updatedWorkflows,
+        pendingApprovals.length,
+        mappedEvents.length,
+        measuredLatencyMs
+      ),
     });
   },
 
@@ -404,7 +438,13 @@ export const useAgentControlStore = create<AgentControlState>((set, get) => ({
     const mapped = mapBackendEvent(rawEvent, state.agents, state.pendingApprovals.length);
     set((s) => ({
       events: [mapped, ...s.events.slice(0, 49)],
-      metrics: computeMetrics(s.agents, s.workflows, s.pendingApprovals.length, s.events.length + 1),
+      metrics: computeMetrics(
+        s.agents,
+        s.workflows,
+        s.pendingApprovals.length,
+        s.events.length + 1,
+        s.metrics.avgLatencyMs
+      ),
     }));
   },
 

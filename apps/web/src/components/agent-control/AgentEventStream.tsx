@@ -28,14 +28,54 @@ export function AgentEventStream() {
     setCommandLog,
   } = useAgentControlStore();
 
-  const liveSuccessRate =
+  const liveSuccessRate: number | null =
     liveSessions.length > 0
       ? Math.round(
-          (liveSessions.filter((s) => !String(s.state?.currentStage || '').includes('fail')).length /
+          (liveSessions.filter((s) => {
+            const stage = String(s.state?.currentStage || '').toLowerCase();
+            const status = String(s.state?.status || '').toLowerCase();
+            return (
+              !stage.includes('fail') &&
+              !stage.includes('error') &&
+              !status.includes('fail') &&
+              !status.includes('error') &&
+              stage !== 'initialized'
+            );
+          }).length /
             liveSessions.length) *
             1000
         ) / 10
-      : 100.0;
+      : null;
+
+  const nliTotals = events.reduce(
+    (acc, ev) => {
+      if (ev.sourceAgentCode !== 'M09' || !ev.payloadSnippet) return acc;
+      try {
+        const parsed = JSON.parse(ev.payloadSnippet) as Record<string, unknown>;
+        const verified = Number(parsed.verifiedClaims ?? 0);
+        const rejected = Number(parsed.rejectedClaims ?? 0);
+        if (Number.isFinite(verified)) acc.verified += Math.max(0, verified);
+        if (Number.isFinite(rejected)) acc.rejected += Math.max(0, rejected);
+      } catch {
+        // ignore unparseable snippet
+      }
+      return acc;
+    },
+    { verified: 0, rejected: 0 }
+  );
+  const nliTotalClaims = nliTotals.verified + nliTotals.rejected;
+  const nliGroundingScore: number | null =
+    nliTotalClaims > 0 ? Math.round((nliTotals.verified / nliTotalClaims) * 1000) / 10 : null;
+
+  const sparklineHeights = React.useMemo(() => {
+    if (events.length === 0) return [12, 12, 12, 12, 12, 12, 12];
+    const buckets = [0, 0, 0, 0, 0, 0, 0];
+    events.slice(0, 28).forEach((_, idx) => {
+      buckets[idx % buckets.length] += 1;
+    });
+    const peak = Math.max(1, ...buckets);
+    return buckets.map((b) => Math.max(20, Math.round((b / peak) * 100)));
+  }, [events]);
 
   const handleRealDecision = async (approved: boolean) => {
     const first = pendingApprovals[0];
@@ -313,11 +353,13 @@ export function AgentEventStream() {
               </div>
               {/* Mini Sparkline Visualization */}
               <div className="flex items-end gap-1 h-5 pt-1">
-                {[40, 65, 55, 80, 70, 95, 85].map((h, i) => (
+                {sparklineHeights.map((h, i) => (
                   <div
                     key={i}
                     style={{ height: `${h}%` }}
-                    className="flex-1 rounded-sm bg-cyan-500/30 hover:bg-cyan-400 transition"
+                    className={`flex-1 rounded-sm transition ${
+                      events.length > 0 ? 'bg-cyan-500/40 hover:bg-cyan-400' : 'bg-slate-800/70'
+                    }`}
                   />
                 ))}
               </div>
@@ -330,11 +372,16 @@ export function AgentEventStream() {
                 <Zap className="h-3.5 w-3.5 text-emerald-400" />
               </div>
               <div className="text-lg font-bold font-mono text-emerald-400">
-                {metrics.avgLatencyMs} <span className="text-xs font-normal text-slate-400">ms</span>
+                {metrics.avgLatencyMs > 0 ? metrics.avgLatencyMs : '—'}{' '}
+                <span className="text-xs font-normal text-slate-400">
+                  {metrics.avgLatencyMs > 0 ? 'ms' : ''}
+                </span>
               </div>
               <div className="text-[10px] font-mono text-slate-500 pt-1 flex items-center gap-1">
                 <CheckCircle2 className="h-3 w-3 text-emerald-400 shrink-0" />
-                <span>&lt; 100ms Target (SLA 99.9%)</span>
+                <span>
+                  {metrics.avgLatencyMs > 0 ? 'Measured event step interval' : 'Awaiting active events'}
+                </span>
               </div>
             </div>
           </div>
@@ -419,18 +466,28 @@ export function AgentEventStream() {
                     ? `Live Session Success (${liveSessions.length} runs)`
                     : 'Execution Readiness'}
                 </span>
-                <span className="text-emerald-400 font-bold">{liveSuccessRate.toFixed(1)}%</span>
+                <span className="text-emerald-400 font-bold">
+                  {liveSuccessRate !== null ? `${liveSuccessRate.toFixed(1)}%` : 'Standby'}
+                </span>
               </div>
               <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
-                <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${liveSuccessRate}%` }} />
+                <div
+                  className="h-full bg-emerald-400 rounded-full"
+                  style={{ width: `${liveSuccessRate ?? 0}%` }}
+                />
               </div>
 
               <div className="flex items-center justify-between pt-1">
                 <span className="text-slate-400">NLI Fact Grounding Score</span>
-                <span className="text-cyan-400 font-bold">100.0%</span>
+                <span className="text-cyan-400 font-bold">
+                  {nliGroundingScore !== null ? `${nliGroundingScore.toFixed(1)}%` : '—'}
+                </span>
               </div>
               <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
-                <div className="h-full bg-cyan-400 rounded-full" style={{ width: '100%' }} />
+                <div
+                  className="h-full bg-cyan-400 rounded-full"
+                  style={{ width: `${nliGroundingScore ?? 0}%` }}
+                />
               </div>
             </div>
           </div>
@@ -488,10 +545,43 @@ export function AgentEventStream() {
                 <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-violet-950 text-violet-300 border border-violet-800/80 font-bold">
                   {selectedWorkflow.id}
                 </span>
-                <span className="flex items-center gap-1.5 text-[10px] font-mono text-amber-300 font-semibold">
-                  <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
-                  IN PROGRESS
-                </span>
+                {(() => {
+                  const hasFailed = selectedWorkflow.stages.some((st) => st.status === 'failed');
+                  const hasActive = selectedWorkflow.stages.some((st) => st.status === 'active');
+                  const allCompleted =
+                    selectedWorkflow.stages.length > 0 &&
+                    selectedWorkflow.stages.every((st) => st.status === 'completed');
+                  const someCompleted = selectedWorkflow.stages.some((st) => st.status === 'completed');
+                  const statusLabel = hasFailed
+                    ? 'FAILED'
+                    : allCompleted
+                    ? 'COMPLETED'
+                    : hasActive
+                    ? 'AWAITING GATE'
+                    : someCompleted
+                    ? 'IN PROGRESS'
+                    : 'STANDBY';
+                  const tone = hasFailed
+                    ? 'text-rose-300'
+                    : allCompleted
+                    ? 'text-emerald-300'
+                    : hasActive || someCompleted
+                    ? 'text-amber-300'
+                    : 'text-slate-400';
+                  const dot = hasFailed
+                    ? 'bg-rose-400'
+                    : allCompleted
+                    ? 'bg-emerald-400'
+                    : hasActive || someCompleted
+                    ? 'bg-amber-400 animate-pulse'
+                    : 'bg-slate-500';
+                  return (
+                    <span className={`flex items-center gap-1.5 text-[10px] font-mono font-semibold ${tone}`}>
+                      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+                      {statusLabel}
+                    </span>
+                  );
+                })()}
               </div>
 
               <h4 className="text-xs font-bold text-white tracking-tight">
