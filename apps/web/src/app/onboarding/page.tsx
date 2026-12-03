@@ -67,7 +67,10 @@ export default function OnboardingPage() {
       degree: sp?.degree || prev.degree,
       branch: sp?.branch || prev.branch,
       graduationYear: sp?.graduationYear || prev.graduationYear,
-      cgpa: sp?.cgpa ?? prev.cgpa,
+      cgpa:
+        sp?.cgpa != null && Number.isFinite(Number(sp.cgpa))
+          ? Number(sp.cgpa)
+          : prev.cgpa,
       skills: sp?.skills && sp.skills.length > 0 ? sp.skills : prev.skills,
       interests: sp?.interests && sp.interests.length > 0 ? sp.interests : prev.interests,
       desiredRole:

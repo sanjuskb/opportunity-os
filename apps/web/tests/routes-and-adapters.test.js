@@ -65,6 +65,14 @@ test('Onboarding step 2 validation requires college, fullName, branch, and valid
     validateOnboardingStep(2, { fullName: 'Sanjay', collegeName: 'BVRIT', branch: 'CSE', cgpa: 8.5 }),
     null
   );
+  assert.equal(
+    validateOnboardingStep(2, { fullName: 'Sanjay', collegeName: 'BVRIT', branch: 'CSE', cgpa: '8.50' }),
+    null
+  );
+  assert.equal(
+    validateOnboardingStep(2, { fullName: 'Sanjay', collegeName: 'BVRIT', branch: 'CSE', cgpa: '' }),
+    'Current CGPA / Percentage must be between 0.0 and 10.0.'
+  );
 
   const { readFileSync } = await import('node:fs');
   const { resolve } = await import('node:path');
@@ -72,6 +80,13 @@ test('Onboarding step 2 validation requires college, fullName, branch, and valid
     resolve(process.cwd(), 'src/app/role-selection/page.tsx'),
     'utf8'
   );
+  const resumeSource = readFileSync(
+    resolve(process.cwd(), 'src/app/resume/page.tsx'),
+    'utf8'
+  );
   assert.match(roleSource, /useRoleUpgradeRequests/);
   assert.match(roleSource, /Active Role:/);
+  assert.match(resumeSource, /useDeleteResume/);
+  assert.match(resumeSource, /if \(!activeResume \|\| editing\) return;/);
+  assert.match(resumeSource, /tailored_summary:\s*trimmedSummary/);
 });

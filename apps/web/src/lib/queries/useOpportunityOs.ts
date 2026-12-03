@@ -402,6 +402,17 @@ export function useUpdateResume() {
   });
 }
 
+export function useDeleteResume() {
+  const { apiClient } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (resumeId: string) => apiClient.deleteResume(resumeId),
+    onSuccess: () => {
+      invalidatePassportGraph(qc);
+    },
+  });
+}
+
 export function useResumeVersions(resumeId: string | null) {
   const { user, apiClient, loading } = useAuth();
   return useQuery({
