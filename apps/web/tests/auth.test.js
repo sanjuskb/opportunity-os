@@ -11,6 +11,8 @@ import {
   OAUTH_PROVIDERS,
   extractOAuthProfileFields,
   formatAuthDeliveryError,
+  isRecoveryRedirectTarget,
+  parseAuthHashParams,
   validatePasswordUpdate,
 } from '../src/lib/auth/oauth.ts';
 import * as oauthHelpers from '../src/lib/auth/oauth.ts';
@@ -68,7 +70,7 @@ test('middleware redirect contract enforces protected routes, fail-closed config
     assert.equal(isProtectedPath(route), true, `expected ${route} to be protected`);
   }
 
-  for (const publicRoute of ['/', '/about', '/features', '/how-it-works', '/ai-agents', '/login', '/register', '/forgot-password', '/auth/callback']) {
+  for (const publicRoute of ['/', '/about', '/features', '/how-it-works', '/ai-agents', '/login', '/register', '/forgot-password', '/reset-password', '/auth/callback']) {
     assert.equal(isProtectedPath(publicRoute), false, `expected ${publicRoute} to stay public`);
   }
 
@@ -251,18 +253,38 @@ test('validatePasswordUpdate enforces minimum length and matching confirmation',
   assert.equal(sanitizeNextPath('/settings?recovery=1', '/overview'), '/settings?recovery=1');
 });
 
-test('forgot-password recovery targets /settings?recovery=1 and settings exposes Account Security & Password', async () => {
+test('forgot-password recovery targets /reset-password and /reset-password handles token_hash + recovery OTP cleanly', async () => {
   const { readFileSync } = await import('node:fs');
   const { resolve } = await import('node:path');
   const forgotSource = readFileSync(
     resolve(process.cwd(), 'src/app/forgot-password/page.tsx'),
     'utf8'
   );
+  const resetSource = readFileSync(
+    resolve(process.cwd(), 'src/app/reset-password/page.tsx'),
+    'utf8'
+  );
+  const callbackSource = readFileSync(
+    resolve(process.cwd(), 'src/app/auth/callback/route.ts'),
+    'utf8'
+  );
   const settingsSource = readFileSync(
     resolve(process.cwd(), 'src/app/settings/page.tsx'),
     'utf8'
   );
-  assert.match(forgotSource, /\/settings\?recovery=1|encodeURIComponent\('\/settings\?recovery=1'\)/);
+  assert.match(forgotSource, /encodeURIComponent\('\/reset-password'\)/);
+  assert.match(forgotSource, /verifyOtp\(\{\s*email:\s*email\.trim\(\),\s*token:\s*cleanedOtp,\s*type:\s*'recovery'/);
+  assert.match(resetSource, /verifyOtp\(\{\s*token_hash:\s*tokenHashParam,\s*type:\s*'recovery'/);
+  assert.match(resetSource, /auth\.updateUser\(\s*\{\s*password:\s*newPassword\s*\}\s*\)/);
+  assert.match(callbackSource, /otpTypeRaw === 'recovery'/);
+  assert.match(callbackSource, /\/reset-password\?error=recovery_link_expired/);
   assert.match(settingsSource, /Account Security &amp; Password/);
   assert.match(settingsSource, /auth\.updateUser\(\s*\{\s*password:\s*newPassword\s*\}\s*\)/);
+  assert.equal(sanitizeNextPath('/reset-password', '/overview'), '/reset-password');
+  assert.equal(isRecoveryRedirectTarget('/reset-password'), true);
+  assert.equal(isRecoveryRedirectTarget('/settings?recovery=1'), true);
+  assert.equal(isRecoveryRedirectTarget('/overview'), false);
+  const parsed = parseAuthHashParams('#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired');
+  assert.equal(parsed.errorCode, 'otp_expired');
+  assert.equal(parsed.error, 'access_denied');
 });

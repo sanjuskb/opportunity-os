@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import type { EmailOtpType } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import { sanitizeNextPath, getDefaultWorkspaceRoute } from '@/lib/auth/redirect';
+import { isRecoveryRedirectTarget } from '@/lib/auth/oauth';
 import { buildSameOriginRedirectUrl } from '@/lib/auth/route-guard';
 
 const VALID_OTP_TYPES = new Set<EmailOtpType>([
@@ -57,6 +58,9 @@ export async function GET(request: Request) {
     if (code) {
       const { error } = await supabase.auth.exchangeCodeForSession(code);
       if (error) {
+        if (isRecoveryRedirectTarget(rawNext) || otpTypeRaw === 'recovery') {
+          return redirectTo('/reset-password?error=recovery_link_expired');
+        }
         return redirectTo('/login?error=oauth_exchange_failed');
       }
       const dest = await resolveCallbackDestination(supabase, rawNext, '/overview');
@@ -64,6 +68,11 @@ export async function GET(request: Request) {
     }
 
     if (tokenHash && otpTypeRaw && VALID_OTP_TYPES.has(otpTypeRaw as EmailOtpType)) {
+      if (otpTypeRaw === 'recovery') {
+        // Defer OTP verification to client interaction on /reset-password so email GET scanners cannot consume token_hash.
+        const params = new URLSearchParams({ token_hash: tokenHash, type: 'recovery' });
+        return redirectTo(`/reset-password?${params.toString()}`);
+      }
       const { error } = await supabase.auth.verifyOtp({
         token_hash: tokenHash,
         type: otpTypeRaw as EmailOtpType,
@@ -73,6 +82,10 @@ export async function GET(request: Request) {
       }
       const dest = await resolveCallbackDestination(supabase, rawNext, '/overview');
       return redirectTo(dest);
+    }
+
+    if (isRecoveryRedirectTarget(rawNext) || otpTypeRaw === 'recovery') {
+      return redirectTo('/reset-password?error=recovery_link_expired');
     }
 
     return redirectTo('/login?error=missing_oauth_code');
