@@ -111,12 +111,15 @@ class ResumeService:
             )
         student = await self._student_repo.get_by_user_id(user_id)
         if student is None:
-            raise ProblemDetailError(
-                status_code=404,
-                problem_type="urn:problem:not_found",
-                title="Student Profile Not Found",
-                detail="Complete Onboarding or Career Passport academic details before generating a resume.",
-            )
+            if hasattr(self._student_repo, "ensure_for_user"):
+                student = await self._student_repo.ensure_for_user(user_id)
+            else:
+                raise ProblemDetailError(
+                    status_code=404,
+                    problem_type="urn:problem:not_found",
+                    title="Student Profile Not Found",
+                    detail="Complete Onboarding or Career Passport academic details before generating a resume.",
+                )
         passport = await self._passport_repo.get_by_user_id(user_id)
         edu_rows = await self._student_repo.list_education_for_user(user_id)
 

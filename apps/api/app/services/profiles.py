@@ -479,6 +479,15 @@ class StudentProfileService:
     async def add_education(
         self, user_id: UUID, payload: EducationCreateRequest
     ) -> EducationItemResponse:
+        if await self._repo.get_by_user_id(user_id) is None and hasattr(
+            self._repo, "ensure_for_user"
+        ):
+            parent_profile = await self._profile_repo.get_by_user_id(user_id)
+            if parent_profile is None and hasattr(self._profile_repo, "ensure_for_user"):
+                parent_profile = await self._profile_repo.ensure_for_user(user_id)
+            if parent_profile is not None:
+                await self._repo.ensure_for_user(user_id)
+
         created = await self._repo.add_education_for_user(
             user_id,
             institution=payload.institution,
