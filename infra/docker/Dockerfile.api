@@ -1,15 +1,28 @@
-FROM python:3.13-slim
+FROM python:3.13-slim AS runtime
 
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1
+    PYTHONDONTWRITEBYTECODE=1 \
+    UV_LINK_MODE=copy \
+    PYTHONPATH=/app
+
+RUN useradd --create-home --shell /bin/bash nexteras && \
+    chown nexteras:nexteras /app
 
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
 
-COPY apps/api/pyproject.toml apps/api/README.md ./
-RUN uv sync --no-dev
+COPY --chown=nexteras:nexteras apps/api/pyproject.toml apps/api/uv.lock apps/api/README.md ./
+RUN uv sync --frozen --no-dev --extra automation --extra observability && \
+    rm -rf /root/.cache /tmp/* && \
+    chown -R nexteras:nexteras /app
 
-COPY apps/api/app ./app
+COPY --chown=nexteras:nexteras apps/api/app ./app
+COPY --chown=nexteras:nexteras ml ./ml
 
+USER nexteras
 EXPOSE 8000
-CMD ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD python -c "import os, urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ.get(\"PORT\", \"8000\")}/api/v1/health')" || exit 1
+
+CMD ["sh", "-c", "exec uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

@@ -1,5 +1,6 @@
 # Node / Web
 node_modules/
+.playwright-mcp/
 .pnp
 .pnp.js
 .next/
@@ -23,9 +24,10 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-!/apps/web/src/lib/
-lib64/
+# Python build artifacts
+apps/api/lib/
+apps/api/lib64/
+!apps/web/src/lib/
 parts/
 sdist/
 var/
@@ -76,3 +78,26 @@ Thumbs.db
 # Supabase Local
 supabase/.temp/
 supabase/.branches/
+
+# Jupyter & ML Local Artifacts / Caches
+.ipynb_checkpoints/
+**/.ipynb_checkpoints/
+.cache/
+hf_cache/
+mlruns/
+ml/.venv/
+ml/artifacts/
+ml/checkpoints/
+ml/datasets/raw/*
+ml/datasets/processed/*
+ml/datasets/processed_v2/*
+ml/experiments/runs/*
+!ml/experiments/runs/.gitkeep
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.onnx
+*.ckpt
+logs/
+*.log

@@ -419,5 +419,7 @@ async def test_resume_repository_queries_enforce_user_scoping() -> None:
     assert "resumes.user_id =" in executed_sql[0]
     assert "LIMIT" in executed_sql[0] and "OFFSET" in executed_sql[0]
     assert "resumes.id =" in executed_sql[1] and "resumes.user_id =" in executed_sql[1]
-    assert "DELETE FROM public.resumes" in executed_sql[2] and "resumes.user_id =" in executed_sql[2]
+    assert (
+        "DELETE FROM public.resumes" in executed_sql[2] and "resumes.user_id =" in executed_sql[2]
+    )
     assert ProfileRepository is not None

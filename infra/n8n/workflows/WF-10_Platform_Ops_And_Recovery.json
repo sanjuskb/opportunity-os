@@ -1,0 +1,237 @@
+{
+  "id": "WF-10",
+  "name": "NexteRaS WF-10 — Global Error Trigger, Health Audit & DLQ Recovery",
+  "active": false,
+  "nodes": [
+    {
+      "id": "err-10",
+      "name": "Global n8n Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1.0,
+      "position": [
+        180,
+        220
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "sched-10",
+      "name": "Ops Health Audit (Every 30 Minutes)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        180,
+        400
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 */6 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ops-audit-10",
+      "name": "GET Internal Ops Health & Dead-Letter Backlog",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        400
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/automation/ops-health-audit",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "classify-err-10",
+      "name": "Classify Transient vs Permanent Failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2.0,
+      "position": [
+        440,
+        220
+      ],
+      "parameters": {
+        "jsCode": "const err = $input.first().json.execution?.error || {};\nconst msg = String(err.message || $input.first().json.message || 'unknown_error').slice(0, 300);\nconst status = Number(err.httpCode || err.statusCode || 500);\nconst isTransient = [408, 429, 500, 502, 503, 504].includes(status) || /timeout|rate limit/i.test(msg);\nreturn [{ json: { errorSummary: msg, statusCode: status, classification: isTransient ? 'transient' : 'permanent', workflowName: $input.first().json.workflow?.name || 'unknown', executionId: $input.first().json.execution?.id || 'n/a' } }];"
+      }
+    },
+    {
+      "id": "sentry-alert-10",
+      "name": "Forward Redacted Ops Alert to FastAPI Sentry Bridge",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        260
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/automation/sentry-alert",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ workflowName: $json.workflowName || 'WF-10', executionId: $json.executionId || 'health-check', classification: $json.classification || 'info', summary: $json.errorSummary || 'Ops health check reported backlog' }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "if-degraded-10",
+      "name": "Ops Health Degraded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        640,
+        420
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-ops-degraded-10",
+              "leftValue": "={{ $json.status !== 'healthy' || Number($json.outbox?.deadLetter || 0) > 0 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Global n8n Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Classify Transient vs Permanent Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Transient vs Permanent Failure": {
+      "main": [
+        [
+          {
+            "node": "Forward Redacted Ops Alert to FastAPI Sentry Bridge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ops Health Audit (Every 30 Minutes)": {
+      "main": [
+        [
+          {
+            "node": "GET Internal Ops Health & Dead-Letter Backlog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET Internal Ops Health & Dead-Letter Backlog": {
+      "main": [
+        [
+          {
+            "node": "Ops Health Degraded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ops Health Degraded?": {
+      "main": [
+        [
+          {
+            "node": "Forward Redacted Ops Alert to FastAPI Sentry Bridge",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": null,
+    "timezone": "Asia/Kolkata"
+  },
+  "tags": [
+    {
+      "name": "nexteras"
+    },
+    {
+      "name": "cat-o"
+    },
+    {
+      "name": "wf-10"
+    }
+  ],
+  "meta": {
+    "workflowCode": "WF-10",
+    "categoryCoverage": "O",
+    "description": "Self-observability and recovery workflow (errorWorkflow=null prevents error recursion) bridging failures and outbox DLQ metrics safely to Sentry.",
+    "templateCredsSetupCompleted": false,
+    "sanitizedExport": true
+  }
+}

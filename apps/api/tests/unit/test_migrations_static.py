@@ -55,12 +55,12 @@ def test_migration_files_ordered_and_present() -> None:
 def test_all_25_tables_created_and_rls_enabled() -> None:
     sql = _read_all_migrations()
     for table in EXPECTED_TABLES:
-        assert re.search(
-            rf"CREATE TABLE IF NOT EXISTS public\.{table}\b", sql
-        ), f"Missing CREATE TABLE for public.{table}"
-        assert re.search(
-            rf"ALTER TABLE public\.{table} ENABLE ROW LEVEL SECURITY;", sql
-        ), f"Missing ENABLE ROW LEVEL SECURITY for public.{table}"
+        assert re.search(rf"CREATE TABLE IF NOT EXISTS public\.{table}\b", sql), (
+            f"Missing CREATE TABLE for public.{table}"
+        )
+        assert re.search(rf"ALTER TABLE public\.{table} ENABLE ROW LEVEL SECURITY;", sql), (
+            f"Missing ENABLE ROW LEVEL SECURITY for public.{table}"
+        )
 
 
 def test_restricted_tables_have_no_client_policies() -> None:
@@ -68,9 +68,9 @@ def test_restricted_tables_have_no_client_policies() -> None:
         encoding="utf-8"
     )
     for table in ("opportunity_sources", "opportunity_embeddings"):
-        assert not re.search(
-            rf"CREATE POLICY[^;]*\bON public\.{table}\b", hardening_sql
-        ), f"public.{table} must not expose client RLS policies"
+        assert not re.search(rf"CREATE POLICY[^;]*\bON public\.{table}\b", hardening_sql), (
+            f"public.{table} must not expose client RLS policies"
+        )
 
 
 def test_public_read_tables_allow_anon_and_authenticated() -> None:
@@ -99,9 +99,9 @@ def test_auth_signup_trigger_is_security_definer_with_restricted_search_path() -
     hardening_sql = (MIGRATIONS_DIR / "20261126000001_harden_rls_and_auth_trigger.sql").read_text(
         encoding="utf-8"
     )
-    remediation_sql = (
-        MIGRATIONS_DIR / "20261126000003_security_audit_remediation.sql"
-    ).read_text(encoding="utf-8")
+    remediation_sql = (MIGRATIONS_DIR / "20261126000003_security_audit_remediation.sql").read_text(
+        encoding="utf-8"
+    )
     assert "AFTER INSERT ON auth.users" in hardening_sql
     assert "CREATE OR REPLACE FUNCTION public.handle_new_user()" in remediation_sql
     assert "SECURITY DEFINER" in remediation_sql
@@ -111,9 +111,9 @@ def test_auth_signup_trigger_is_security_definer_with_restricted_search_path() -
 
 
 def test_column_grants_and_application_update_revocations() -> None:
-    remediation_sql = (
-        MIGRATIONS_DIR / "20261126000003_security_audit_remediation.sql"
-    ).read_text(encoding="utf-8")
+    remediation_sql = (MIGRATIONS_DIR / "20261126000003_security_audit_remediation.sql").read_text(
+        encoding="utf-8"
+    )
     assert "REVOKE UPDATE ON public.applications FROM authenticated;" in remediation_sql
     assert "REVOKE UPDATE ON public.notifications FROM authenticated;" in remediation_sql
     assert "GRANT UPDATE (is_read) ON public.notifications TO authenticated;" in remediation_sql
@@ -137,9 +137,9 @@ def test_constraints_and_dual_vector_alignment() -> None:
 
 
 def test_embedding_pipeline_metadata_migration() -> None:
-    meta_sql = (
-        MIGRATIONS_DIR / "20261126000004_embedding_pipeline_metadata.sql"
-    ).read_text(encoding="utf-8")
+    meta_sql = (MIGRATIONS_DIR / "20261126000004_embedding_pipeline_metadata.sql").read_text(
+        encoding="utf-8"
+    )
     for col in ("content_hash", "embedding_status", "error_message", "retry_count", "updated_at"):
         assert col in meta_sql
     assert "CHECK (embedding_status IN ('pending', 'ready', 'failed'))" in meta_sql
@@ -163,3 +163,17 @@ def test_docker_compose_uses_supabase_host_and_asyncpg() -> None:
     assert "postgres:" not in compose or "host.docker.internal:54322" in compose
     assert "host.docker.internal:host-gateway" in compose
     assert "postgresql+asyncpg://postgres:postgres@host.docker.internal:54322/postgres" in compose
+
+
+def test_n8n_outbox_and_consent_migration() -> None:
+    n8n_sql = (MIGRATIONS_DIR / "20261201000001_n8n_automation_outbox_and_consent.sql").read_text(
+        encoding="utf-8"
+    )
+    assert "CREATE TABLE IF NOT EXISTS public.automation_outbox_events" in n8n_sql
+    assert "CREATE TABLE IF NOT EXISTS public.automation_delivery_logs" in n8n_sql
+    assert "ALTER TABLE public.automation_outbox_events ENABLE ROW LEVEL SECURITY;" in n8n_sql
+    assert "REVOKE ALL ON public.automation_outbox_events FROM anon, authenticated;" in n8n_sql
+    assert "ALTER TABLE public.automation_delivery_logs ENABLE ROW LEVEL SECURITY;" in n8n_sql
+    assert "purge_expired_automation_records" in n8n_sql
+    assert "welcome_sent_at" in n8n_sql
+    assert "unsubscribed_all" in n8n_sql

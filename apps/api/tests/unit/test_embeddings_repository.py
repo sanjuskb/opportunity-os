@@ -137,9 +137,7 @@ async def test_embedding_repository_upsert_save_and_failure_sql_contracts() -> N
     repo = EmbeddingRepository(spy)  # type: ignore[arg-type]
 
     # Upsert pending with model_version=None must NOT include embedding_model_version in WHERE
-    pending = await repo.upsert_pending(
-        opp_id, content_hash="hash_v1", model_version=None
-    )
+    pending = await repo.upsert_pending(opp_id, content_hash="hash_v1", model_version=None)
     assert pending.opportunity_id == opp_id
     pending_sql = spy.compiled_sql[-1]
     assert "INSERT INTO public.opportunity_embeddings" in pending_sql

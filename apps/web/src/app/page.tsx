@@ -1,57 +1,69 @@
 import React from 'react';
-import { APP_CONFIG } from '@opportunity-os/shared-config';
+import { LandingNavbar } from '../components/landing/navigation/LandingNavbar';
+import { HeroSection } from '../components/landing/hero/HeroSection';
+import { ProblemSection } from '../components/landing/sections/ProblemSection';
+import { UnifiedPlatformSection } from '../components/landing/sections/UnifiedPlatformSection';
+import { StudentSection } from '../components/landing/sections/StudentSection';
+import { CompanySection } from '../components/landing/sections/CompanySection';
+import { UniversitySection } from '../components/landing/sections/UniversitySection';
+import { AgentWorkforceSection } from '../components/landing/sections/AgentWorkforceSection';
+import { VoiceAISection } from '../components/landing/sections/VoiceAISection';
+import { FinalCTASection } from '../components/landing/sections/FinalCTASection';
 
 export default function HomePage() {
   return (
-    <main className="min-h-screen flex flex-col items-center justify-center p-6 text-center">
-      <div className="max-w-3xl space-y-6">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-          <span>Homingo Hackathon Edition 01</span>
-          <span>•</span>
-          <span>Voice-First AI Platform</span>
+    <div className="min-h-screen bg-[#080B10] text-slate-100 flex flex-col selection:bg-cyan-500/20 selection:text-cyan-300">
+      {/* 1. Sticky Navigation with Live Chapter Tracker */}
+      <LandingNavbar />
+
+      {/* 2. Cinematic Narrative Chapters */}
+      <main className="flex-1">
+        {/* Chapter 01: The Ecosystem (Neural Transit Maquette) */}
+        <HeroSection />
+
+        {/* Chapter 02: The Problem / The Fragmentation */}
+        <ProblemSection />
+
+        {/* Chapter 03: The Unified Platform Architecture */}
+        <UnifiedPlatformSection />
+
+        {/* Chapter 04: For Students (Career Passport & ATS Resume Studio) */}
+        <StudentSection />
+
+        {/* Chapter 05: For Companies (High-Precision Recruitment Pipeline) */}
+        <CompanySection />
+
+        {/* Chapter 06: For Universities (Institutional Placement Intelligence) */}
+        <UniversitySection />
+
+        {/* AI Agent Workforce */}
+        <AgentWorkforceSection />
+
+        {/* Chapter 07: Voice-First Intelligence (9 Indic Languages) */}
+        <VoiceAISection />
+
+        {/* Chapter 08: Closing Call to Action */}
+        <FinalCTASection />
+      </main>
+
+      {/* 3. Architectural Footer */}
+      <footer className="border-t border-white/[0.06] bg-[#05070A] py-12 px-4 sm:px-6 lg:px-8 text-xs text-slate-500">
+        <div className="mx-auto max-w-7xl flex flex-col sm:flex-row items-center justify-between gap-6">
+          <div className="flex items-center gap-3">
+            <span className="font-semibold text-slate-300">NexteRaS</span>
+            <span>•</span>
+            <span>The Upcoming Era.</span>
+            <span>•</span>
+            <span className="font-mono text-cyan-400">Team SyNtRax</span>
+          </div>
+
+          <div className="text-center sm:text-right text-slate-500 text-[11px] font-mono">
+            <span>Neural Transit Atlas & Architectural Maquette</span>
+            <span className="mx-2">•</span>
+            <span>Apache-2.0 License</span>
+          </div>
         </div>
-
-        <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight bg-gradient-to-r from-indigo-400 via-cyan-400 to-sky-300 bg-clip-text text-transparent">
-          {APP_CONFIG.APP_NAME}
-        </h1>
-
-        <p className="text-lg md:text-xl text-slate-400 leading-relaxed">
-          AI-powered career &amp; internship intelligence platform for Indian students.
-          Explore opportunities, verify eligibility, craft ATS resumes, and execute workflows in 7 native languages.
-        </p>
-
-        <div className="flex flex-wrap justify-center gap-2 pt-2">
-          {APP_CONFIG.SUPPORTED_LANGUAGES.map((lang) => (
-            <span
-              key={lang.code}
-              className="px-2.5 py-1 text-xs rounded-md bg-slate-800/80 border border-slate-700 text-slate-300"
-            >
-              {lang.native} ({lang.name})
-            </span>
-          ))}
-        </div>
-
-        <div className="pt-4 flex items-center justify-center gap-4">
-          <a
-            href="/opportunities"
-            className="px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium transition"
-          >
-            Explore Opportunities
-          </a>
-          <a
-            href="/career-passport"
-            className="px-5 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium border border-slate-700 transition"
-          >
-            Career Passport
-          </a>
-          <a
-            href="/login"
-            className="px-5 py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-indigo-300 font-medium border border-indigo-500/30 transition"
-          >
-            Sign In
-          </a>
-        </div>
-      </div>
-    </main>
+      </footer>
+    </div>
   );
 }

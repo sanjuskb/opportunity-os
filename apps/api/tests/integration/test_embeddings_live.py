@@ -96,9 +96,7 @@ async def test_embedding_constraints_upserts_concurrency_and_search_live() -> No
             assert retried_ok.error_message is None
 
             # 3. Worker B queues hash_v2: stale hash_v1 save and stale hash_v1 failure are both rejected
-            await repo.upsert_pending(
-                opp_ready_id, content_hash="hash_v2", model_version="1.0.0"
-            )
+            await repo.upsert_pending(opp_ready_id, content_hash="hash_v2", model_version="1.0.0")
             stale_save_pending = await repo.save_embedding(
                 opp_ready_id,
                 _unit_vec(0),
@@ -142,9 +140,7 @@ async def test_embedding_constraints_upserts_concurrency_and_search_live() -> No
             assert late_fail is None
 
             # 6. Pending row is excluded from similarity search; ready row is returned
-            await repo.upsert_pending(
-                opp_pending_id, content_hash="hash_p", model_version="1.0.0"
-            )
+            await repo.upsert_pending(opp_pending_id, content_hash="hash_p", model_version="1.0.0")
             results = await repo.search_similar_by_vector(
                 _unit_vec(0), limit=5, model_id=CANONICAL_MODEL_ID
             )
@@ -192,4 +188,11 @@ async def test_embedding_constraints_upserts_concurrency_and_search_live() -> No
                         {"oid": opp_missing_id},
                     )
     finally:
-        await db.dispose()
+        try:
+            async with db.session_factory() as cleanup_session, cleanup_session.begin():
+                await cleanup_session.execute(
+                    text("DELETE FROM public.opportunities WHERE id = ANY(:ids)"),
+                    {"ids": [opp_ready_id, opp_pending_id, opp_missing_id]},
+                )
+        finally:
+            await db.dispose()

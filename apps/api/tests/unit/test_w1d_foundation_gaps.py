@@ -306,9 +306,7 @@ def test_saved_opportunities_list_isolation_pagination_and_validation(
             offset: int = 0,
             active_only: bool = True,
         ) -> list[Opportunity]:
-            items = [
-                o for o in saved_by_user.get(user_id, []) if (not active_only or o.is_active)
-            ]
+            items = [o for o in saved_by_user.get(user_id, []) if (not active_only or o.is_active)]
             return items[offset : offset + limit]
 
     monkeypatch.setattr(opportunities_service_module, "OpportunityRepository", _FakeOppRepo)
@@ -688,7 +686,9 @@ async def test_approval_decision_does_not_create_duplicate_notifications_on_race
         return_exceptions=True,
     )
     assert sum(1 for r in results if not isinstance(r, Exception)) == 1
-    assert sum(1 for r in results if isinstance(r, ProblemDetailError) and r.status_code == 409) == 1
+    assert (
+        sum(1 for r in results if isinstance(r, ProblemDetailError) and r.status_code == 409) == 1
+    )
     assert len(notifications_created) == 1
 
 

@@ -55,7 +55,9 @@ def _unauthorized(detail: str = "Invalid or expired authentication token.") -> P
     )
 
 
-def _forbidden(detail: str = "You do not have permission to perform this action.") -> ProblemDetailError:
+def _forbidden(
+    detail: str = "You do not have permission to perform this action.",
+) -> ProblemDetailError:
     return ProblemDetailError(
         status_code=403,
         problem_type="urn:problem:forbidden",
@@ -87,8 +89,12 @@ class SupabaseJWTVerifier:
         if alg in ALLOWED_ASYMMETRIC_ALGS:
             jwks_url = self._settings.effective_jwks_url
             if not jwks_url:
-                logger.error("Asymmetric JWT received but SUPABASE_URL/SUPABASE_JWKS_URL is not configured.")
-                raise _unauthorized("Authentication service is not configured for asymmetric tokens.")
+                logger.error(
+                    "Asymmetric JWT received but SUPABASE_URL/SUPABASE_JWKS_URL is not configured."
+                )
+                raise _unauthorized(
+                    "Authentication service is not configured for asymmetric tokens."
+                )
             jwk_client = self._get_jwks_client(jwks_url)
             signing_key = jwk_client.get_signing_key_from_jwt(token)
             return signing_key.key, [alg]
@@ -96,8 +102,12 @@ class SupabaseJWTVerifier:
         if alg in ALLOWED_SYMMETRIC_ALGS:
             secret = self._settings.SUPABASE_JWT_SECRET
             if not _is_usable_secret(secret):
-                logger.error("HS256 JWT received but SUPABASE_JWT_SECRET is missing or placeholder.")
-                raise _unauthorized("Authentication service is not configured for symmetric tokens.")
+                logger.error(
+                    "HS256 JWT received but SUPABASE_JWT_SECRET is missing or placeholder."
+                )
+                raise _unauthorized(
+                    "Authentication service is not configured for symmetric tokens."
+                )
             return secret, [alg]
 
         raise _unauthorized("Unsupported JWT signing algorithm.")
@@ -137,7 +147,7 @@ class SupabaseJWTVerifier:
             if issuer:
                 decode_kwargs["issuer"] = issuer
 
-            claims: dict[str, Any] = jwt.decode(token, key, **decode_kwargs)
+            claims: dict[str, Any] = jwt.decode(token, key, leeway=5, **decode_kwargs)
         except ProblemDetailError:
             raise
         except PyJWTError as exc:
@@ -192,6 +202,16 @@ async def get_current_user(
     """Extract and verify Supabase Bearer JWT, returning AuthenticatedUser."""
     if credentials is None or credentials.scheme.lower() != "bearer" or not credentials.credentials:
         raise _unauthorized("Missing or invalid Authorization header.")
+    return verifier.verify_token(credentials.credentials)
+
+
+async def get_optional_current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
+    verifier: Annotated[SupabaseJWTVerifier, Depends(get_jwt_verifier)],
+) -> AuthenticatedUser | None:
+    """Extract and verify Supabase Bearer JWT when provided; otherwise return None."""
+    if credentials is None or credentials.scheme.lower() != "bearer" or not credentials.credentials:
+        return None
     return verifier.verify_token(credentials.credentials)
 
 

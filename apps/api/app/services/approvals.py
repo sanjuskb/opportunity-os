@@ -88,7 +88,11 @@ class ApprovalService:
         linked_app = await self._app_repo.get_by_user_and_opportunity(
             user_id, decided.opportunity_id
         )
-        if linked_app is not None and linked_app.status in ("ready_for_review", "drafting", "eligible"):
+        if linked_app is not None and linked_app.status in (
+            "ready_for_review",
+            "drafting",
+            "eligible",
+        ):
             next_app_status = "approved" if payload.approved else "drafting"
             updated_app = await self._app_repo.transition_status_for_user(
                 linked_app.id,
@@ -116,6 +120,22 @@ class ApprovalService:
             title=f"Action {decision_label.capitalize()}",
             message=f"Your {decided.action_type} request has been {decision_label}.",
             notif_type="approval_required",
+        )
+        from app.services.automation_outbox import enqueue_outbox_event
+
+        await enqueue_outbox_event(
+            self._session,
+            event_type="application.approved" if payload.approved else "application.status.updated",
+            aggregate_type="approval",
+            aggregate_id=decided.id,
+            user_id=user_id,
+            idempotency_key=f"wf06:decision:{decided.id}:{decision_label}",
+            payload={
+                "approvalRequestId": str(decided.id),
+                "opportunityId": str(decided.opportunity_id),
+                "approved": payload.approved,
+                "decisionStatus": decision_label,
+            },
         )
 
         await self._session.commit()

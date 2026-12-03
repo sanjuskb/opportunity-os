@@ -1,0 +1,471 @@
+{
+  "id": "WF-00a",
+  "name": "NexteRaS WF-00a — Shared HMAC-SHA256 Webhook Ingress & Router",
+  "active": false,
+  "nodes": [
+    {
+      "id": "wh-ingress",
+      "name": "NexteRaS Event Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.0,
+      "position": [
+        180,
+        300
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "nexteras-events",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "verify-hmac",
+      "name": "Verify HMAC-SHA256 & 300s Replay Window",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2.0,
+      "position": [
+        420,
+        300
+      ],
+      "parameters": {
+        "jsCode": "let nodeCrypto = null;\ntry {\n  nodeCrypto = require('crypto');\n} catch (_) {\n  nodeCrypto = null;\n}\n\nfunction timingSafeEqualStr(aStr, bStr) {\n  if (nodeCrypto && typeof nodeCrypto.timingSafeEqual === 'function') {\n    const aBuf = Buffer.from(aStr, 'utf8');\n    const bBuf = Buffer.from(bStr, 'utf8');\n    return aBuf.length === bBuf.length && nodeCrypto.timingSafeEqual(aBuf, bBuf);\n  }\n  if (aStr.length !== bStr.length) return false;\n  let diff = 0;\n  for (let i = 0; i < aStr.length; i += 1) diff |= aStr.charCodeAt(i) ^ bStr.charCodeAt(i);\n  return diff === 0;\n}\n\nfunction sha256Bytes(bytes) {\n  const K = [\n    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,\n    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,\n    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,\n    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,\n    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,\n    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,\n    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,\n    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2\n  ];\n  const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];\n  const l = bytes.length;\n  const padLen = ((l + 8) >> 6 << 6) + 64;\n  const m = new Uint8Array(padLen);\n  m.set(bytes);\n  m[l] = 0x80;\n  const bitHi = Math.floor((l * 8) / 0x100000000);\n  const bitLo = (l * 8) >>> 0;\n  const dv = new DataView(m.buffer);\n  dv.setUint32(padLen - 8, bitHi, false);\n  dv.setUint32(padLen - 4, bitLo, false);\n  const w = new Uint32Array(64);\n  const r = (x, n) => (x >>> n) | (x << (32 - n));\n  for (let off = 0; off < padLen; off += 64) {\n    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4, false);\n    for (let i = 16; i < 64; i++) {\n      const s0 = r(w[i-15], 7) ^ r(w[i-15], 18) ^ (w[i-15] >>> 3);\n      const s1 = r(w[i-2], 17) ^ r(w[i-2], 19) ^ (w[i-2] >>> 10);\n      w[i] = (w[i-16] + s0 + w[i-7] + s1) | 0;\n    }\n    let [a,b,c,d,e,f,g,h] = H;\n    for (let i = 0; i < 64; i++) {\n      const S1 = r(e, 6) ^ r(e, 11) ^ r(e, 25);\n      const ch = (e & f) ^ ((~e) & g);\n      const t1 = (h + S1 + ch + K[i] + w[i]) | 0;\n      const S0 = r(a, 2) ^ r(a, 13) ^ r(a, 22);\n      const maj = (a & b) ^ (a & c) ^ (b & c);\n      const t2 = (S0 + maj) | 0;\n      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;\n    }\n    H[0]=(H[0]+a)|0; H[1]=(H[1]+b)|0; H[2]=(H[2]+c)|0; H[3]=(H[3]+d)|0;\n    H[4]=(H[4]+e)|0; H[5]=(H[5]+f)|0; H[6]=(H[6]+g)|0; H[7]=(H[7]+h)|0;\n  }\n  const out = new Uint8Array(32);\n  const odv = new DataView(out.buffer);\n  for (let i = 0; i < 8; i++) odv.setUint32(i * 4, H[i] >>> 0, false);\n  return out;\n}\n\nfunction utf8Bytes(str) {\n  if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(str);\n  const s = unescape(encodeURIComponent(str));\n  const arr = new Uint8Array(s.length);\n  for (let i = 0; i < s.length; i++) arr[i] = s.charCodeAt(i);\n  return arr;\n}\n\nfunction hmacSha256Hex(keyStr, msgStr) {\n  if (nodeCrypto && typeof nodeCrypto.createHmac === 'function') {\n    return nodeCrypto.createHmac('sha256', keyStr).update(msgStr).digest('hex').toLowerCase();\n  }\n  let key = utf8Bytes(keyStr);\n  if (key.length > 64) key = sha256Bytes(key);\n  const oPad = new Uint8Array(64).fill(0x5c);\n  const iPad = new Uint8Array(64).fill(0x36);\n  for (let i = 0; i < key.length; i++) { oPad[i] ^= key[i]; iPad[i] ^= key[i]; }\n  const msg = utf8Bytes(msgStr);\n  const inner = new Uint8Array(64 + msg.length);\n  inner.set(iPad); inner.set(msg, 64);\n  const innerHash = sha256Bytes(inner);\n  const outer = new Uint8Array(64 + 32);\n  outer.set(oPad); outer.set(innerHash, 64);\n  return Array.from(sha256Bytes(outer)).map((b) => b.toString(16).padStart(2, '0')).join('');\n}\n\nfunction canonicalJson(val) {\n  if (val === null || typeof val !== 'object') return JSON.stringify(val);\n  if (Array.isArray(val)) return '[' + val.map(canonicalJson).join(',') + ']';\n  const keys = Object.keys(val).sort();\n  return '{' + keys.map((k) => JSON.stringify(k) + ':' + canonicalJson(val[k])).join(',') + '}';\n}\n\nconst headers = {};\nfor (const [k, v] of Object.entries($input.first().json.headers || {})) {\n  headers[String(k).toLowerCase()] = String(v || '').trim();\n}\n\nconst sigHeader = headers['x-nexteras-signature'] || '';\nconst tsHeader = headers['x-nexteras-timestamp'] || '';\nconst rawBodyObj = $input.first().json.body ?? $input.first().json;\nfunction escapeAscii(s) {\n  return s.replace(/[\\u007f-\\uffff]/g, (c) => '\\\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));\n}\nconst canon = typeof rawBodyObj === 'string' ? rawBodyObj : canonicalJson(rawBodyObj);\nconst candidates = typeof rawBodyObj === 'string'\n  ? [rawBodyObj]\n  : [canon, escapeAscii(canon), JSON.stringify(rawBodyObj)];\n\nconst secret = String($vars.WEBHOOK_HMAC_SECRET || '').trim();\nconst prevSecret = String($vars.WEBHOOK_HMAC_PREVIOUS_SECRET || '').trim();\n\nif (!secret || !sigHeader || !tsHeader) {\n  return [{ json: { authorized: false, statusCode: 401, reason: 'missing_signature_or_secret' } }];\n}\n\nconst tsInt = Number.parseInt(tsHeader, 10);\nconst nowTs = Math.floor(Date.now() / 1000);\nif (!Number.isFinite(tsInt) || Math.abs(nowTs - tsInt) > 300) {\n  return [{ json: { authorized: false, statusCode: 401, reason: 'timestamp_replay_expired' } }];\n}\n\nconst provided = sigHeader.toLowerCase().startsWith('sha256=')\n  ? sigHeader.slice(7).trim().toLowerCase()\n  : sigHeader.trim().toLowerCase();\n\nlet verified = false;\nfor (const candidateSecret of [secret, prevSecret].filter(Boolean)) {\n  for (const rawBody of candidates) {\n    const expected = hmacSha256Hex(candidateSecret, `${tsInt}.${rawBody}`);\n    if (timingSafeEqualStr(provided, expected)) {\n      verified = true;\n      break;\n    }\n  }\n  if (verified) break;\n}\n\nif (!verified) {\n  return [{ json: { authorized: false, statusCode: 401, reason: 'invalid_hmac_signature' } }];\n}\n\nconst parsed = typeof rawBodyObj === 'string' ? JSON.parse(rawBodyObj) : rawBodyObj;\nconst eventPayload = parsed.payload || parsed.data || {};\nreturn [{\n  json: {\n    authorized: true,\n    eventId: parsed.eventId,\n    eventType: parsed.eventType,\n    aggregateId: parsed.aggregateId,\n    userId: parsed.userId,\n    idempotencyKey: parsed.idempotencyKey,\n    payload: eventPayload,\n    data: eventPayload,\n    createdAt: parsed.createdAt,\n    deliveryStatus: 'sent',\n  }\n}];"
+      }
+    },
+    {
+      "id": "if-authorized",
+      "name": "Signature Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-authorized-00a",
+              "leftValue": "={{ Boolean($json.authorized) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "respond-unauth",
+      "name": "Reject 401 Unauthorized",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        480
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: $json.reason || \"unauthorized\" }) }}",
+        "options": {
+          "responseCode": 401
+        }
+      }
+    },
+    {
+      "id": "respond-ack",
+      "name": "Acknowledge 202 Accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        180
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ accepted: true, eventId: $json.eventId, eventType: $json.eventType }) }}",
+        "options": {
+          "responseCode": 202
+        }
+      }
+    },
+    {
+      "id": "switch-event",
+      "name": "Route Event Domain",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1140,
+        260
+      ],
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 9,
+        "output": "={{ ['user.first_login','user.registered'].includes($json.eventType) ? 0 : ['onboarding.completed','career_passport.completed','user.profile.updated'].includes($json.eventType) ? 1 : ['opportunity.discovered','opportunity.verified','opportunity.matched','opportunity.expiring'].includes($json.eventType) ? 2 : ['resume.uploaded','resume.processed','resume.processing_failed','resume.tailored'].includes($json.eventType) ? 3 : ['application.approval.requested','application.preparation.started','application.manual_required'].includes($json.eventType) ? 4 : ['application.approved','application.submitted','application.status.updated','application.failed'].includes($json.eventType) ? 5 : ['interview.scheduled','interview.completed'].includes($json.eventType) ? 6 : $json.eventType === 'voice_session.completed' ? 7 : 8 }}"
+      }
+    },
+    {
+      "id": "rcpt-router",
+      "name": "Post Delivery Receipt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1640,
+        320
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/webhooks/delivery-receipt",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:wf-00a:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-00a', channel: $json.channel || 'in_app', deliveryStatus: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null, markWelcomeSent: Boolean($json.markWelcomeSent)}) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "exec-wf01",
+      "name": "Route -> WF-01 Welcome",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1380,
+        80
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "WF-01_Smart_Registration_And_Welcome",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "exec-wf02",
+      "name": "Route -> WF-02 Passport",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1380,
+        160
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "WF-02_Career_Passport_Assistant",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "exec-wf04",
+      "name": "Route -> WF-04 Matching",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1380,
+        240
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "WF-04_Personalized_Matching_And_Alerts",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "exec-wf05",
+      "name": "Route -> WF-05 Resume",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1380,
+        320
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "WF-05_Resume_Processing_Coordinator",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "exec-wf06a",
+      "name": "Route -> WF-06a M11 Approval",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1380,
+        400
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "WF-06a_Application_Approval_M11_Gate",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "exec-wf06b",
+      "name": "Route -> WF-06b Follow-Up",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1380,
+        480
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "WF-06b_Post_Application_FollowUp_Tracker",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "exec-wf08",
+      "name": "Route -> WF-08 Interview",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1380,
+        560
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "WF-08_Interview_Prep_And_Calendar",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "exec-wf09b",
+      "name": "Route -> WF-09b Voice Recap",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.1,
+      "position": [
+        1380,
+        640
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "WF-09b_University_And_Voice_Recap",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "NexteRaS Event Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify HMAC-SHA256 & 300s Replay Window",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify HMAC-SHA256 & 300s Replay Window": {
+      "main": [
+        [
+          {
+            "node": "Signature Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signature Valid?": {
+      "main": [
+        [
+          {
+            "node": "Acknowledge 202 Accepted",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Route Event Domain",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject 401 Unauthorized",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Event Domain": {
+      "main": [
+        [
+          {
+            "node": "Route -> WF-01 Welcome",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route -> WF-02 Passport",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route -> WF-04 Matching",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route -> WF-05 Resume",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route -> WF-06a M11 Approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route -> WF-06b Follow-Up",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route -> WF-08 Interview",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route -> WF-09b Voice Recap",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Post Delivery Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "WF-10_Platform_Ops_And_Recovery",
+    "timezone": "Asia/Kolkata"
+  },
+  "tags": [
+    {
+      "name": "nexteras"
+    },
+    {
+      "name": "cat-infrastructure"
+    },
+    {
+      "name": "wf-00a"
+    }
+  ],
+  "meta": {
+    "workflowCode": "WF-00a",
+    "categoryCoverage": "Infrastructure",
+    "description": "Single shared signed webhook ingress enforcing X-NexteRaS-Signature HMAC-SHA256 & 300s replay protection before routing outbox events.",
+    "templateCredsSetupCompleted": false,
+    "sanitizedExport": true
+  }
+}

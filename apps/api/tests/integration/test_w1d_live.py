@@ -182,18 +182,14 @@ async def test_w1d_voice_saved_opportunities_and_concurrency_live() -> None:
                     ApplicationService(s2).update_status_by_client(
                         app_id,
                         user_a,
-                        ApplicationStatusUpdateRequest(
-                            status="saved", expected_status="drafting"
-                        ),
+                        ApplicationStatusUpdateRequest(status="saved", expected_status="drafting"),
                     ),
                     return_exceptions=True,
                 )
             assert sum(1 for r in results if not isinstance(r, Exception)) == 1
             assert (
                 sum(
-                    1
-                    for r in results
-                    if isinstance(r, ProblemDetailError) and r.status_code == 409
+                    1 for r in results if isinstance(r, ProblemDetailError) and r.status_code == 409
                 )
                 == 1
             )
@@ -226,7 +222,9 @@ async def test_w1d_voice_saved_opportunities_and_concurrency_live() -> None:
                     },
                 )
                 await conn.execute(
-                    text("UPDATE public.applications SET status = 'ready_for_review' WHERE id = :id"),
+                    text(
+                        "UPDATE public.applications SET status = 'ready_for_review' WHERE id = :id"
+                    ),
                     {"id": str(app_id)},
                 )
 

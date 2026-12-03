@@ -157,7 +157,9 @@ async def test_producer_pending_commit_before_enqueue_and_caller_session_untouch
 
     pool = _TrackingPool()
     res = await tasks_embeddings_module.enqueue_embed_opportunity(
-        _FakeFactory(), pool, opp.id  # type: ignore[arg-type]
+        _FakeFactory(),
+        pool,
+        opp.id,  # type: ignore[arg-type]
     )
     assert res["status"] == "pending_enqueued"
     assert events == ["upsert_pending", "commit", "enqueue"]
@@ -204,7 +206,9 @@ async def test_producer_ready_row_reuse_validation_and_redis_failure(
     factory = _FakeSessionFactory()
     pool = _FakeArqPool()
     res_skip = await tasks_embeddings_module.enqueue_embed_opportunity(
-        factory, pool, opp.id  # type: ignore[arg-type]
+        factory,
+        pool,
+        opp.id,  # type: ignore[arg-type]
     )
     assert res_skip["status"] == "already_ready"
     assert upsert_calls == 0
@@ -212,7 +216,10 @@ async def test_producer_ready_row_reuse_validation_and_redis_failure(
 
     # verify_model_version=True enqueues validation job WITHOUT calling upsert_pending
     res_val = await tasks_embeddings_module.enqueue_embed_opportunity(
-        factory, pool, opp.id, verify_model_version=True  # type: ignore[arg-type]
+        factory,
+        pool,
+        opp.id,
+        verify_model_version=True,  # type: ignore[arg-type]
     )
     assert res_val["status"] == "validation_enqueued"
     assert upsert_calls == 0
@@ -221,14 +228,20 @@ async def test_producer_ready_row_reuse_validation_and_redis_failure(
     # Duplicate enqueue handled safely
     dup_pool = _FakeArqPool(deduplicate=True)
     res_dup = await tasks_embeddings_module.enqueue_embed_opportunity(
-        factory, dup_pool, opp.id, verify_model_version=True  # type: ignore[arg-type]
+        factory,
+        dup_pool,
+        opp.id,
+        verify_model_version=True,  # type: ignore[arg-type]
     )
     assert res_dup["deduplicated"] is True
 
     # Redis enqueue failure returns enqueue_failed without incrementing retry_count
     fail_pool = _FakeArqPool(fail_redis=True)
     res_fail = await tasks_embeddings_module.enqueue_embed_opportunity(
-        factory, fail_pool, opp.id, verify_model_version=True  # type: ignore[arg-type]
+        factory,
+        fail_pool,
+        opp.id,
+        verify_model_version=True,  # type: ignore[arg-type]
     )
     assert res_fail["status"] == "enqueue_failed"
     assert existing_row.retry_count == 0
@@ -295,8 +308,12 @@ async def test_worker_embed_opportunity_validation_reuse_upgrade_and_race(
     }
 
     # 1. Invalid UUID / hash rejected cleanly
-    assert (await tasks_embeddings_module.embed_opportunity(ctx, "bad", current_hash))["status"] == "invalid_payload"
-    assert (await tasks_embeddings_module.embed_opportunity(ctx, str(opp.id), "bad"))["status"] == "invalid_payload"
+    assert (await tasks_embeddings_module.embed_opportunity(ctx, "bad", current_hash))[
+        "status"
+    ] == "invalid_payload"
+    assert (await tasks_embeddings_module.embed_opportunity(ctx, str(opp.id), "bad"))[
+        "status"
+    ] == "invalid_payload"
 
     # 2. Stale expected hash rejected
     stale = await tasks_embeddings_module.embed_opportunity(ctx, str(opp.id), "0" * 64)
@@ -358,9 +375,7 @@ async def test_worker_retry_failure_accounting_and_torch_thread_config(
         async def get_by_opportunity_id(self, _oid: UUID) -> OpportunityEmbedding:
             return row
 
-        async def record_failure(
-            self, _oid: UUID, err: str, **kwargs: Any
-        ) -> OpportunityEmbedding:
+        async def record_failure(self, _oid: UUID, err: str, **kwargs: Any) -> OpportunityEmbedding:
             failures_recorded.append((err, kwargs["content_hash"]))
             row.embedding_status = "failed"
             row.retry_count += 1

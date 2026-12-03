@@ -5,7 +5,8 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import AsyncIterator
-from urllib.parse import urlparse
+from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from fastapi import Request
 from sqlalchemy import text
@@ -22,19 +23,51 @@ from app.core.errors import ProblemDetailError
 
 logger = logging.getLogger("opportunity_os.db")
 
+_UNSUPPORTED_ASYNCPG_QUERY_PARAMS = frozenset({"sslmode", "pgbouncer", "channel_binding"})
+
 
 def normalize_async_database_url(raw_url: str) -> str:
-    """Validate and normalize PostgreSQL URL to use the asyncpg driver."""
+    """Validate and normalize PostgreSQL URL to use asyncpg and strip libpq-only query flags."""
     stripped = raw_url.strip()
     if not stripped:
         raise ValueError("DATABASE_URL must not be empty.")
 
     parsed = urlparse(stripped)
     if parsed.scheme in ("postgresql", "postgres"):
-        return f"postgresql+asyncpg://{stripped.split('://', 1)[1]}"
-    if parsed.scheme == "postgresql+asyncpg":
-        return stripped
-    raise ValueError(f"Unsupported DATABASE_URL scheme: {parsed.scheme}")
+        scheme = "postgresql+asyncpg"
+    elif parsed.scheme == "postgresql+asyncpg":
+        scheme = parsed.scheme
+    else:
+        raise ValueError(f"Unsupported DATABASE_URL scheme: {parsed.scheme}")
+
+    query_pairs = parse_qsl(parsed.query, keep_blank_values=True)
+    cleaned_pairs: list[tuple[str, str]] = []
+    has_ssl = any(k.lower() == "ssl" for k, _ in query_pairs)
+    for k, v in query_pairs:
+        low = k.lower()
+        if low in _UNSUPPORTED_ASYNCPG_QUERY_PARAMS:
+            if low == "sslmode" and not has_ssl:
+                mode = v.strip().lower()
+                if mode in ("require", "verify-ca", "verify-full"):
+                    cleaned_pairs.append(("ssl", mode))
+                    has_ssl = True
+                elif mode == "disable":
+                    cleaned_pairs.append(("ssl", "disable"))
+                    has_ssl = True
+            continue
+        cleaned_pairs.append((k, v))
+
+    return urlunparse(parsed._replace(scheme=scheme, query=urlencode(cleaned_pairs)))
+
+
+def build_asyncpg_connect_args(raw_url: str) -> dict[str, Any]:
+    """Build asyncpg connect_args (e.g., disabling prepared-statement cache on PgBouncer)."""
+    parsed = urlparse(raw_url.strip())
+    query_map = {k.lower(): v.strip().lower() for k, v in parse_qsl(parsed.query)}
+    uses_pgbouncer = query_map.get("pgbouncer") in ("true", "1", "yes") or parsed.port == 6543
+    if uses_pgbouncer:
+        return {"statement_cache_size": 0}
+    return {}
 
 
 class DatabaseManager:
@@ -43,6 +76,7 @@ class DatabaseManager:
     def __init__(self, app_settings: Settings | None = None) -> None:
         cfg = app_settings or settings
         url = normalize_async_database_url(cfg.DATABASE_URL)
+        connect_args = build_asyncpg_connect_args(cfg.DATABASE_URL)
         self._engine: AsyncEngine = create_async_engine(
             url,
             pool_size=10,
@@ -51,6 +85,7 @@ class DatabaseManager:
             pool_pre_ping=True,
             pool_recycle=1800,
             echo=False,
+            connect_args=connect_args,
         )
         self._session_factory: async_sessionmaker[AsyncSession] = async_sessionmaker(
             bind=self._engine,
@@ -78,9 +113,10 @@ class DatabaseManager:
             finally:
                 await session.close()
 
-    async def health_check(self, timeout_seconds: float = 2.0) -> bool:
+    async def health_check(self, timeout_seconds: float = 5.0) -> bool:
         """Execute bounded SELECT 1 against PostgreSQL without leaking credentials."""
         try:
+
             async def _ping() -> None:
                 async with self._engine.connect() as conn:
                     await conn.execute(text("SELECT 1"))

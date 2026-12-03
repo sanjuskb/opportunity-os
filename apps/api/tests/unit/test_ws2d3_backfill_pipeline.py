@@ -84,15 +84,11 @@ class _InMemoryBackfillEnv:
             ) -> list[Opportunity]:
                 env.page_queries += 1
                 eligible = [
-                    o
-                    for o in env.opps
-                    if o.is_active and (after_id is None or o.id > after_id)
+                    o for o in env.opps if o.is_active and (after_id is None or o.id > after_id)
                 ]
                 return eligible[:limit]
 
-            async def get_by_opportunity_id(
-                self, opp_id: UUID
-            ) -> OpportunityEmbedding | None:
+            async def get_by_opportunity_id(self, opp_id: UUID) -> OpportunityEmbedding | None:
                 return env.rows.get(opp_id)
 
             async def get_by_opportunity_ids(
@@ -448,9 +444,7 @@ async def test_concurrent_backfill_invocations_and_stale_worker_safety(
     monkeypatch.setattr(tasks_embeddings_module, "_load_active_opportunity", _fake_load_active)
     stale_hash = "b" * 64
     assert stale_hash != h_missing
-    worker_res = await tasks_embeddings_module.embed_opportunity(
-        ctx, str(id_missing), stale_hash
-    )
+    worker_res = await tasks_embeddings_module.embed_opportunity(ctx, str(id_missing), stale_hash)
     assert worker_res["status"] == "stale_skipped"
     assert env.rows[id_missing].content_hash == h_missing
     assert env.rows[id_missing].retry_count == 0

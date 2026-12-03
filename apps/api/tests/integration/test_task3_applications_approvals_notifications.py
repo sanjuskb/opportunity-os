@@ -157,7 +157,9 @@ async def test_applications_approvals_notifications_and_concurrency_live() -> No
             assert dup_resp.status_code == 409
 
             # User B cannot read, transition, or delete User A's application
-            assert client.get(f"/api/v1/applications/{app_1_id}", headers=headers_b).status_code == 404
+            assert (
+                client.get(f"/api/v1/applications/{app_1_id}", headers=headers_b).status_code == 404
+            )
             assert (
                 client.patch(
                     f"/api/v1/applications/{app_1_id}/status",
@@ -166,7 +168,10 @@ async def test_applications_approvals_notifications_and_concurrency_live() -> No
                 ).status_code
                 == 404
             )
-            assert client.delete(f"/api/v1/applications/{app_1_id}", headers=headers_b).status_code == 404
+            assert (
+                client.delete(f"/api/v1/applications/{app_1_id}", headers=headers_b).status_code
+                == 404
+            )
 
             # Privileged status bypass attempt -> 403
             assert (
@@ -206,7 +211,10 @@ async def test_applications_approvals_notifications_and_concurrency_live() -> No
             assert ready_resp.json()["status"] == "ready_for_review"
 
             # Cannot delete non-draft application -> 409
-            assert client.delete(f"/api/v1/applications/{app_1_id}", headers=headers_a).status_code == 409
+            assert (
+                client.delete(f"/api/v1/applications/{app_1_id}", headers=headers_a).status_code
+                == 409
+            )
 
             # 3. Approval pending list, ownership, decision, replay prevention & notifications
             pending_a = client.get("/api/v1/agents/approvals/pending", headers=headers_a)
@@ -256,7 +264,9 @@ async def test_applications_approvals_notifications_and_concurrency_live() -> No
 
             assert client.get("/api/v1/notifications", headers=headers_b).json() == []
             assert (
-                client.patch(f"/api/v1/notifications/{notif_id}/read", headers=headers_b).status_code
+                client.patch(
+                    f"/api/v1/notifications/{notif_id}/read", headers=headers_b
+                ).status_code
                 == 404
             )
             mark_read = client.patch(f"/api/v1/notifications/{notif_id}/read", headers=headers_a)

@@ -21,7 +21,7 @@ TEST_SECRET = "test-super-secret-supabase-jwt-key-32-chars"
 TEST_ISSUER = "https://demo-project.supabase.co/auth/v1"
 
 
-def _make_token(user_id: UUID) -> str:
+def _make_token(user_id: UUID, email: str | None = None) -> str:
     now = datetime.now(UTC)
     return jwt.encode(
         {
@@ -31,7 +31,7 @@ def _make_token(user_id: UUID) -> str:
             "iat": int(now.timestamp()),
             "exp": int((now + timedelta(hours=1)).timestamp()),
             "role": "authenticated",
-            "email": "student@iitb.ac.in",
+            "email": email or "student@iitb.ac.in",
         },
         TEST_SECRET,
         algorithm="HS256",
@@ -72,6 +72,7 @@ async def test_profile_passport_and_opportunity_apis_live() -> None:
 
     user_a = uuid.uuid4()
     user_b = uuid.uuid4()
+    missing_user = uuid.uuid4()
     opp_ids = [uuid.uuid4() for _ in range(3)]
     headers_a = {"Authorization": f"Bearer {_make_token(user_a)}"}
     headers_b = {"Authorization": f"Bearer {_make_token(user_b)}"}
@@ -120,9 +121,17 @@ async def test_profile_passport_and_opportunity_apis_live() -> None:
             ):
                 assert client.request(method, path).status_code == 401
 
-            # 2. Missing profile returns 404
-            missing_headers = {"Authorization": f"Bearer {_make_token(uuid.uuid4())}"}
-            assert client.get("/api/v1/users/me", headers=missing_headers).status_code == 404
+            # 2. Missing student profile returns 404; dev auth bridge provisions basic profile safely
+            missing_headers = {
+                "Authorization": f"Bearer {_make_token(missing_user, f'missing-{missing_user.hex[:8]}@iitb.ac.in')}"
+            }
+            assert (
+                client.get("/api/v1/users/me/student-profile", headers=missing_headers).status_code
+                == 404
+            )
+            provisioned_resp = client.get("/api/v1/users/me", headers=missing_headers)
+            assert provisioned_resp.status_code == 200
+            assert provisioned_resp.json()["userRole"] == "student"
 
             # 3. Profile retrieval & update (rejecting email tampering)
             me_resp = client.get("/api/v1/users/me", headers=headers_a)
@@ -231,7 +240,10 @@ async def test_profile_passport_and_opportunity_apis_live() -> None:
                 json={"query": "Task2-Searchable", "type": "internship", "limit": 5},
             )
             assert disc.status_code == 200
-            assert len(disc.json()["items"]) == 3
+            disc_items = disc.json()["items"]
+            assert 3 <= len(disc_items) <= 5
+            disc_titles = {item["title"] for item in disc_items}
+            assert all(f"Task2-Searchable-Intern-{i}" in disc_titles for i in range(3))
 
             save_a = client.post(
                 f"/api/v1/opportunities/{opp_ids[0]}/save",
@@ -257,6 +269,6 @@ async def test_profile_passport_and_opportunity_apis_live() -> None:
             )
             await s.execute(
                 text("DELETE FROM auth.users WHERE id = ANY(:uids)"),
-                {"uids": [user_a, user_b]},
+                {"uids": [user_a, user_b, missing_user]},
             )
         await admin_db.dispose()

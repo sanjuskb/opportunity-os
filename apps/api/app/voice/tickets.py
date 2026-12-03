@@ -41,9 +41,13 @@ class VoiceTicketStore:
         redis_client: Any | None = None,
         environment: str | None = None,
     ) -> None:
-        self._ttl_seconds = ttl_seconds if ttl_seconds is not None else settings.VOICE_TICKET_TTL_SECONDS
+        self._ttl_seconds = (
+            ttl_seconds if ttl_seconds is not None else settings.VOICE_TICKET_TTL_SECONDS
+        )
         self._redis = redis_client
-        self._environment = (environment if environment is not None else settings.ENVIRONMENT).strip().lower()
+        self._environment = (
+            (environment if environment is not None else settings.ENVIRONMENT).strip().lower()
+        )
         self._memory_store: dict[str, VoiceTicketPayload] = {}
         self._lock = asyncio.Lock()
 

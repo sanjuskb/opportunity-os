@@ -55,9 +55,7 @@ class NotificationRepository:
         await self._session.refresh(notif)
         return notif
 
-    async def mark_read_for_user(
-        self, notification_id: UUID, user_id: UUID
-    ) -> Notification | None:
+    async def mark_read_for_user(self, notification_id: UUID, user_id: UUID) -> Notification | None:
         stmt = (
             update(Notification)
             .where(

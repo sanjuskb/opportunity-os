@@ -1,0 +1,242 @@
+{
+  "id": "WF-09b",
+  "name": "NexteRaS WF-09b — Voice Coaching Recap & University Cohort Digest",
+  "active": false,
+  "nodes": [
+    {
+      "id": "sched-09b",
+      "name": "Weekly Friday University Digest (08:00 UTC)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        180,
+        220
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "evt-09b",
+      "name": "Voice Session Ended Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        180,
+        400
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "fetch-uni-09b",
+      "name": "Fetch Scoped University Cohort Aggregates",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        220
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/automation/university-digests",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 12000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "dispatch-voice-09b",
+      "name": "Dispatch Voice Action Plan Recap",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        400
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/automation/notifications/dispatch",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({userId: $json.userId, workflowName: 'WF-09b', idempotencyKey: $json.idempotencyKey, title: 'Voice Coach Action Plan Ready', message: 'Review your personalized action items from your latest session in /voice-ai.', notificationType: 'career_digest'}) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "rcpt-09b",
+      "name": "Post Delivery Receipt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        740,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/webhooks/delivery-receipt",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:wf-09b:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-09b', channel: $json.channel || 'in_app', deliveryStatus: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null, markWelcomeSent: Boolean($json.markWelcomeSent)}) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "unpack-09b",
+      "name": "Unpack University Digest Cohorts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2.0,
+      "position": [
+        600,
+        180
+      ],
+      "parameters": {
+        "jsCode": "const dateTag = new Date().toISOString().slice(0, 10);\nreturn ($input.first().json.institutions || []).map((inst) => ({\n  json: {\n    userId: inst.officerUserId,\n    channel: 'in_app',\n    deliveryStatus: 'sent',\n    idempotencyKey: `wf09b:univ:${inst.officerUserId}:${dateTag}`,\n  },\n}));"
+      }
+    }
+  ],
+  "connections": {
+    "Weekly Friday University Digest (08:00 UTC)": {
+      "main": [
+        [
+          {
+            "node": "Fetch Scoped University Cohort Aggregates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Scoped University Cohort Aggregates": {
+      "main": [
+        [
+          {
+            "node": "Unpack University Digest Cohorts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Voice Session Ended Trigger": {
+      "main": [
+        [
+          {
+            "node": "Dispatch Voice Action Plan Recap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch Voice Action Plan Recap": {
+      "main": [
+        [
+          {
+            "node": "Post Delivery Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpack University Digest Cohorts": {
+      "main": [
+        [
+          {
+            "node": "Post Delivery Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "WF-10_Platform_Ops_And_Recovery",
+    "timezone": "Asia/Kolkata"
+  },
+  "tags": [
+    {
+      "name": "nexteras"
+    },
+    {
+      "name": "cat-n"
+    },
+    {
+      "name": "wf-09b"
+    }
+  ],
+  "meta": {
+    "workflowCode": "WF-09b",
+    "categoryCoverage": "N",
+    "description": "Delivers strictly scoped institution placement cohort aggregates (Cat N) and post-voice coaching recaps (Cat I).",
+    "templateCredsSetupCompleted": false,
+    "sanitizedExport": true
+  }
+}

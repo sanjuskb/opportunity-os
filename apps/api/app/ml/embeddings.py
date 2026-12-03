@@ -89,6 +89,7 @@ class CanonicalEmbeddingAdapter:
         max_batch_size: int = DEFAULT_MAX_BATCH_SIZE,
         cpu_threads: int | None = None,
         encoder_override: TextEncoderBackend | None = None,
+        allow_subprocess_bridge: bool = False,
     ) -> None:
         if max_batch_size < 1:
             raise ValueError("max_batch_size must be at least 1.")
@@ -100,6 +101,7 @@ class CanonicalEmbeddingAdapter:
         self.max_batch_size = max_batch_size
         self.cpu_threads = cpu_threads
         self._encoder_override = encoder_override
+        self._allow_subprocess_bridge = allow_subprocess_bridge
         self._backend: TextEncoderBackend | None = encoder_override
         self._resolved_version: str | None = None
         self._init_lock = threading.Lock()
@@ -171,9 +173,7 @@ class CanonicalEmbeddingAdapter:
                 raise EmbeddingSubsystemUnavailableError(
                     "Unable to verify SemanticMatcher checkpoint provenance."
                 )
-            resolved_version = (
-                CANONICAL_FINETUNED_VERSION if flag else CANONICAL_PRETRAINED_VERSION
-            )
+            resolved_version = CANONICAL_FINETUNED_VERSION if flag else CANONICAL_PRETRAINED_VERSION
             backend = cast(TextEncoderBackend, matcher)
             self._backend = backend
             self._resolved_version = resolved_version
@@ -200,6 +200,12 @@ class CanonicalEmbeddingAdapter:
             self._resolved_version = CANONICAL_PRETRAINED_VERSION
             return self._backend, self._resolved_version
         except ImportError as exc:
+            if self._allow_subprocess_bridge:
+                bridge = _find_ml_venv_bridge()
+                if bridge is not None:
+                    self._backend = bridge
+                    self._resolved_version = bridge.model_version
+                    return self._backend, self._resolved_version
             raise EmbeddingSubsystemUnavailableError(
                 "No ML embedding backend is installed in this runtime."
             ) from exc
@@ -244,9 +250,7 @@ class CanonicalEmbeddingAdapter:
                 f"Embedding backend returned {len(raw_rows)} vectors for {len(cleaned)} inputs."
             )
 
-        vectors = [
-            _to_float32_normalized(row, row_index=idx) for idx, row in enumerate(raw_rows)
-        ]
+        vectors = [_to_float32_normalized(row, row_index=idx) for idx, row in enumerate(raw_rows)]
         return CanonicalEmbeddingOutput(
             vectors=vectors,
             model_id=self.model_id,
@@ -273,3 +277,61 @@ class _SentenceTransformerBackend:
             convert_to_numpy=True,
             show_progress_bar=False,
         )
+
+
+class _SubprocessMLVenvBackend:
+    """Local dev subprocess bridge to ml/.venv when API venv lacks torch/sentence-transformers."""
+
+    def __init__(self, python_exe: str, repo_root: str) -> None:
+        self._python_exe = python_exe
+        self._repo_root = repo_root
+        self._cache: dict[str, list[float]] = {}
+        ckpt_dir = os.path.join(repo_root, "ml", "artifacts", "minilm-nexteras-v1")
+        self.model_version = (
+            CANONICAL_FINETUNED_VERSION if os.path.isdir(ckpt_dir) else CANONICAL_PRETRAINED_VERSION
+        )
+
+    def encode(self, texts: Sequence[str]) -> list[list[float]]:
+        import json
+        import subprocess
+
+        text_list = list(texts)
+        missing = [t for t in dict.fromkeys(text_list) if t not in self._cache]
+        if missing:
+            script = (
+                "import json, sys; "
+                "from ml.src.matching.semantic_matcher import SemanticMatcher; "
+                "payload = json.loads(sys.stdin.read()); "
+                "vec = SemanticMatcher(device='cpu').encode(payload); "
+                "print(json.dumps(vec.tolist()))"
+            )
+            env = dict(os.environ)
+            env["PYTHONPATH"] = self._repo_root
+            env.setdefault("HF_HUB_OFFLINE", "1")
+            proc = subprocess.run(
+                [self._python_exe, "-c", script],
+                input=json.dumps(missing),
+                capture_output=True,
+                text=True,
+                cwd=self._repo_root,
+                env=env,
+                timeout=120,
+                check=True,
+            )
+            encoded = list(json.loads(proc.stdout.strip().splitlines()[-1]))
+            for k, v in zip(missing, encoded, strict=True):
+                if len(self._cache) >= 256:
+                    self._cache.pop(next(iter(self._cache)))
+                self._cache[k] = [float(x) for x in v]
+        return [list(self._cache[t]) for t in text_list]
+
+
+def _find_ml_venv_bridge() -> _SubprocessMLVenvBackend | None:
+    from pathlib import Path
+
+    repo_root = Path(__file__).resolve().parents[4]
+    for rel in ("ml/.venv/Scripts/python.exe", "ml/.venv/bin/python"):
+        candidate = repo_root / rel
+        if candidate.is_file():
+            return _SubprocessMLVenvBackend(str(candidate), str(repo_root))
+    return None

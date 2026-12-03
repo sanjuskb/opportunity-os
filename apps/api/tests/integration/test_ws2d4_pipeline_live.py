@@ -64,14 +64,10 @@ async def _cleanup_test_opportunities(db: DatabaseManager, opp_ids: list[UUID]) 
         return
     async with db.session_factory() as session, session.begin():
         await session.execute(
-            delete(OpportunityEmbedding).where(
-                OpportunityEmbedding.opportunity_id.in_(opp_ids)
-            )
+            delete(OpportunityEmbedding).where(OpportunityEmbedding.opportunity_id.in_(opp_ids))
         )
         await session.execute(
-            delete(OpportunityEligibility).where(
-                OpportunityEligibility.opportunity_id.in_(opp_ids)
-            )
+            delete(OpportunityEligibility).where(OpportunityEligibility.opportunity_id.in_(opp_ids))
         )
         await session.execute(delete(Opportunity).where(Opportunity.id.in_(opp_ids)))
 

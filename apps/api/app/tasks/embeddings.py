@@ -231,11 +231,7 @@ async def embed_opportunity(
         return {"status": "failed_max_retries", "opportunity_id": str(opp_uuid)}
 
     # 3. Reuse ready row only when hash, model_id, AND resolved_version all match
-    if (
-        row_status == "ready"
-        and row_model_id == model_id
-        and row_model_version == resolved_version
-    ):
+    if row_status == "ready" and row_model_id == model_id and row_model_version == resolved_version:
         return {
             "status": "already_ready",
             "opportunity_id": str(opp_uuid),
@@ -333,7 +329,9 @@ def _should_backfill_row(
         updated_at = existing.updated_at
         if updated_at is None:
             return True
-        aware_updated = updated_at if updated_at.tzinfo is not None else updated_at.replace(tzinfo=UTC)
+        aware_updated = (
+            updated_at if updated_at.tzinfo is not None else updated_at.replace(tzinfo=UTC)
+        )
         return aware_updated <= stale_pending_cutoff
 
     return True
@@ -457,3 +455,100 @@ async def backfill_missing_embeddings(
         "next_cursor": str(last_processed_id) if last_processed_id is not None else None,
         "completed": completed,
     }
+
+
+async def check_opportunity_deadlines(
+    ctx: dict[str, Any],
+    *,
+    window_hours: int = 72,
+) -> dict[str, int]:
+    """Create idempotent unread deadline alerts for bookmarked/draft applications nearing deadline."""
+    from sqlalchemy import and_, select
+
+    from app.models.entities import Application, Notification, Opportunity, SavedOpportunity
+
+    session_factory = ctx.get("session_factory")
+    if session_factory is None:
+        return {"checked": 0, "created": 0}
+
+    now = datetime.now(UTC)
+    horizon = now + timedelta(hours=max(1, window_hours))
+
+    async with session_factory() as session:
+        saved_stmt = (
+            select(
+                SavedOpportunity.user_id, Opportunity.id, Opportunity.title, Opportunity.deadline
+            )
+            .join(Opportunity, Opportunity.id == SavedOpportunity.opportunity_id)
+            .where(
+                and_(
+                    Opportunity.is_active.is_(True),
+                    Opportunity.deadline.is_not(None),
+                    Opportunity.deadline >= now,
+                    Opportunity.deadline <= horizon,
+                )
+            )
+        )
+        draft_stmt = (
+            select(Application.user_id, Opportunity.id, Opportunity.title, Opportunity.deadline)
+            .join(Opportunity, Opportunity.id == Application.opportunity_id)
+            .where(
+                and_(
+                    Application.status.in_(("saved", "drafting", "ready_for_review", "eligible")),
+                    Opportunity.is_active.is_(True),
+                    Opportunity.deadline.is_not(None),
+                    Opportunity.deadline >= now,
+                    Opportunity.deadline <= horizon,
+                )
+            )
+        )
+
+        pairs: dict[tuple[UUID, UUID], tuple[str, datetime]] = {}
+        for uid, oid, title, dl in (await session.execute(saved_stmt)).all():
+            pairs[(uid, oid)] = (title, dl)
+        for uid, oid, title, dl in (await session.execute(draft_stmt)).all():
+            pairs.setdefault((uid, oid), (title, dl))
+
+        created = 0
+        from app.services.automation_outbox import enqueue_outbox_event
+
+        for (uid, oid), (title, dl) in pairs.items():
+            dl_utc = dl if dl.tzinfo else dl.replace(tzinfo=UTC)
+            hours_left = max(1, int((dl_utc - now).total_seconds() // 3600))
+            tier = "6h" if hours_left <= 6 else ("24h" if hours_left <= 24 else "72h")
+            alert_title = f"Deadline Alert ({tier}): {title[:165]}"
+            exists_stmt = select(Notification.id).where(
+                Notification.user_id == uid,
+                Notification.type == "deadline_alert",
+                Notification.title == alert_title,
+            )
+            if (await session.execute(exists_stmt)).scalar_one_or_none() is None:
+                session.add(
+                    Notification(
+                        user_id=uid,
+                        title=alert_title,
+                        message=f"Application deadline on {dl.date().isoformat()} is approaching within {hours_left}h.",
+                        type="deadline_alert",
+                        is_read=False,
+                    )
+                )
+                await enqueue_outbox_event(
+                    session,
+                    event_type="opportunity.expiring",
+                    aggregate_type="opportunity",
+                    aggregate_id=oid,
+                    user_id=uid,
+                    idempotency_key=f"wf07:{tier}:{uid}:{oid}",
+                    payload={
+                        "opportunityId": str(oid),
+                        "title": title[:180],
+                        "tier": tier,
+                        "hoursRemaining": hours_left,
+                        "deadlineIso": dl_utc.isoformat(),
+                    },
+                )
+                created += 1
+
+        if created:
+            await session.commit()
+        return {"checked": len(pairs), "created": created}
