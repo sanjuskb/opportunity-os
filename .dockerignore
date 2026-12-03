@@ -22,6 +22,8 @@ __pycache__
 .env.*
 !.env.example
 *.log
+logs
+**/logs
 test-results
 playwright-report
 blob-report

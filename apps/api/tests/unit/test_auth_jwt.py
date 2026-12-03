@@ -280,3 +280,37 @@ def test_es256_jwks_verification_and_jwks_failure_handling(
     with pytest.raises(ProblemDetailError) as exc:
         verifier.verify_token(tok)
     assert exc.value.status_code == 401
+
+
+def test_small_iat_clock_skew_accepted_and_large_future_iat_rejected() -> None:
+    uid = uuid4()
+    now = datetime.now(UTC)
+    slight_future = jwt.encode(
+        {
+            "sub": str(uid),
+            "aud": "authenticated",
+            "iss": TEST_ISSUER,
+            "role": "authenticated",
+            "iat": int((now + timedelta(seconds=2)).timestamp()),
+            "exp": int((now + timedelta(minutes=15)).timestamp()),
+        },
+        TEST_HS256_SECRET,
+        algorithm="HS256",
+    )
+    assert _verifier().verify_token(slight_future).user_id == uid
+
+    far_future = jwt.encode(
+        {
+            "sub": str(uid),
+            "aud": "authenticated",
+            "iss": TEST_ISSUER,
+            "role": "authenticated",
+            "iat": int((now + timedelta(seconds=30)).timestamp()),
+            "exp": int((now + timedelta(minutes=15)).timestamp()),
+        },
+        TEST_HS256_SECRET,
+        algorithm="HS256",
+    )
+    with pytest.raises(ProblemDetailError) as exc:
+        _verifier().verify_token(far_future)
+    assert exc.value.status_code == 401

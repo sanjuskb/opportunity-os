@@ -147,7 +147,7 @@ class SupabaseJWTVerifier:
             if issuer:
                 decode_kwargs["issuer"] = issuer
 
-            claims: dict[str, Any] = jwt.decode(token, key, **decode_kwargs)
+            claims: dict[str, Any] = jwt.decode(token, key, leeway=5, **decode_kwargs)
         except ProblemDetailError:
             raise
         except PyJWTError as exc:
@@ -202,6 +202,16 @@ async def get_current_user(
     """Extract and verify Supabase Bearer JWT, returning AuthenticatedUser."""
     if credentials is None or credentials.scheme.lower() != "bearer" or not credentials.credentials:
         raise _unauthorized("Missing or invalid Authorization header.")
+    return verifier.verify_token(credentials.credentials)
+
+
+async def get_optional_current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
+    verifier: Annotated[SupabaseJWTVerifier, Depends(get_jwt_verifier)],
+) -> AuthenticatedUser | None:
+    """Extract and verify Supabase Bearer JWT when provided; otherwise return None."""
+    if credentials is None or credentials.scheme.lower() != "bearer" or not credentials.credentials:
+        return None
     return verifier.verify_token(credentials.credentials)
 
 

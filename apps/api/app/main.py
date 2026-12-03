@@ -8,13 +8,17 @@ from redis.asyncio import Redis
 from app.api.v1.router import v1_router
 from app.core.config import Settings, settings
 from app.core.errors import register_exception_handlers
+from app.core.observability import configure_observability, shutdown_observability
+from app.core.security_middleware import SecurityHeadersMiddleware
 from app.db.session import DatabaseManager
+from app.ml.embeddings import CanonicalEmbeddingAdapter
 from app.voice.tickets import VoiceTicketStore
 
 
 def create_application(app_settings: Settings | None = None) -> FastAPI:
     """Application factory for Opportunity OS FastAPI service."""
     cfg = app_settings or settings
+    configure_observability(cfg)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -29,6 +33,11 @@ def create_application(app_settings: Settings | None = None) -> FastAPI:
             )
         app.state.db = db_manager
         app.state.redis_client = redis_client
+        if getattr(app.state, "embedding_adapter", None) is None:
+            app.state.embedding_adapter = CanonicalEmbeddingAdapter(
+                cpu_threads=cfg.TORCH_NUM_THREADS,
+                allow_subprocess_bridge=(not cfg.is_production),
+            )
         app.state.voice_ticket_store = VoiceTicketStore(
             ttl_seconds=cfg.VOICE_TICKET_TTL_SECONDS,
             redis_client=redis_client,
@@ -40,6 +49,7 @@ def create_application(app_settings: Settings | None = None) -> FastAPI:
             if redis_client is not None:
                 await redis_client.aclose()
             await db_manager.dispose()
+            shutdown_observability()
 
     app = FastAPI(
         title=cfg.APP_NAME,
@@ -52,6 +62,7 @@ def create_application(app_settings: Settings | None = None) -> FastAPI:
 
     register_exception_handlers(app)
 
+    app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=cfg.CORS_ORIGINS,

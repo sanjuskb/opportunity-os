@@ -9,8 +9,9 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
 }
 
 export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
-  ({ className, label, error, options, id, ...props }, ref) => {
-    const selectId = id || (label ? label.toLowerCase().replace(/\s+/g, '-') : undefined);
+  ({ className, label, error, options, id, name, ...props }, ref) => {
+    const reactId = React.useId();
+    const selectId = id || (label ? label.toLowerCase().replace(/\s+/g, '-') : `select-${reactId}`);
 
     return (
       <div className="w-full space-y-1.5">
@@ -23,6 +24,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           <select
             ref={ref}
             id={selectId}
+            name={name ?? selectId}
             className={cn(
               'flex h-10 w-full appearance-none rounded-lg border border-slate-800 bg-[#0B0F19] px-3 py-2 pr-9 text-sm text-slate-200 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50 transition cursor-pointer',
               error && 'border-red-500',

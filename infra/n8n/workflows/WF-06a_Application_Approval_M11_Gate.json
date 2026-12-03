@@ -1,0 +1,167 @@
+{
+  "id": "WF-06a",
+  "name": "NexteRaS WF-06a — M11 Human Approval Escalation (Strictly Read-Only Alerting)",
+  "active": false,
+  "nodes": [
+    {
+      "id": "evt-06a",
+      "name": "M11 Approval Requested Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        180,
+        300
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "m11-guard-06a",
+      "name": "Validate Non-Bypass M11 Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2.0,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nif (!item.userId || !(item.aggregateId || item.payload?.approvalId || item.data?.approvalId)) {\n  throw new Error('Missing M11 approval identifiers');\n}\nreturn [{ json: { ...item, m11Policy: 'HUMAN_APPROVAL_REQUIRED_NO_BYPASS' } }];"
+      }
+    },
+    {
+      "id": "dispatch-m11-06a",
+      "name": "Notify Student to Review in Agent Control Center",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/automation/notifications/dispatch",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({userId: $json.userId, workflowName: 'WF-06a', idempotencyKey: $json.idempotencyKey, title: 'Human Review Required (M11): ' + (($json.payload && $json.payload.opportunityTitle) || ($json.data && $json.data.opportunityTitle) || 'Application Draft'), message: 'Your AI draft is paused awaiting explicit human approval in /agent-control-center before any submission occurs.', notificationType: 'approval_required'}) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "rcpt-06a",
+      "name": "Post Delivery Receipt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/webhooks/delivery-receipt",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:wf-06a:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-06a', channel: 'in_app', deliveryStatus: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null, markWelcomeSent: Boolean($json.markWelcomeSent)}) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "M11 Approval Requested Trigger": {
+      "main": [
+        [
+          {
+            "node": "Validate Non-Bypass M11 Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Non-Bypass M11 Payload": {
+      "main": [
+        [
+          {
+            "node": "Notify Student to Review in Agent Control Center",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Student to Review in Agent Control Center": {
+      "main": [
+        [
+          {
+            "node": "Post Delivery Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "WF-10_Platform_Ops_And_Recovery",
+    "timezone": "Asia/Kolkata"
+  },
+  "tags": [
+    {
+      "name": "nexteras"
+    },
+    {
+      "name": "cat-g"
+    },
+    {
+      "name": "wf-06a"
+    }
+  ],
+  "meta": {
+    "workflowCode": "WF-06a",
+    "categoryCoverage": "G",
+    "description": "Notifies the student immediately when M11 pauses for explicit approval; never approves or executes applications.",
+    "templateCredsSetupCompleted": false,
+    "sanitizedExport": true
+  }
+}

@@ -1,0 +1,267 @@
+{
+  "id": "WF-02",
+  "name": "NexteRaS WF-02 — Career Passport Completeness & Onboarding Nudges",
+  "active": false,
+  "nodes": [
+    {
+      "id": "sched-02",
+      "name": "Daily Passport Stale Check (10:00 IST)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        180,
+        220
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 10 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "evt-02",
+      "name": "Passport Event Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        180,
+        400
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "fetch-incomplete-02",
+      "name": "Fetch Cursor-Paginated Incomplete Onboarding",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        280
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/automation/incomplete-onboarding?min_age_hours=24&limit=50",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 12000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "split-02",
+      "name": "Iterate Consented Students",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3.0,
+      "position": [
+        680,
+        280
+      ],
+      "parameters": {
+        "batchSize": 10,
+        "options": {}
+      }
+    },
+    {
+      "id": "dispatch-nudge-02",
+      "name": "Send Missing-Field Guidance Notification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        920,
+        280
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/automation/notifications/dispatch",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({userId: $json.userId, workflowName: 'WF-02', idempotencyKey: $json.idempotencyKey, title: 'Complete Your Career Passport Setup', message: 'Hi ' + ($json.firstName || 'Learner') + ', add ' + (($json.missingSteps || []).join(', ') || 'your profile & first resume') + ' in /career-passport to unlock eligible matches.', notificationType: 'verification'}) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "rcpt-02",
+      "name": "Post Delivery Receipt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1180,
+        280
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/webhooks/delivery-receipt",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:wf-02:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-02', channel: 'in_app', deliveryStatus: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null, markWelcomeSent: Boolean($json.markWelcomeSent)}) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "unpack-02",
+      "name": "Unpack Incomplete Onboarding Items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2.0,
+      "position": [
+        540,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const items = $input.first().json.items || [];\nconst dateTag = new Date().toISOString().slice(0, 10);\nreturn items\n  .filter((x) => x && x.userId && !x.quietHoursActive)\n  .map((x) => ({\n    json: {\n      ...x,\n      idempotencyKey: `wf02:nudge:${x.userId}:${dateTag}`,\n    },\n  }));"
+      }
+    }
+  ],
+  "connections": {
+    "Daily Passport Stale Check (10:00 IST)": {
+      "main": [
+        [
+          {
+            "node": "Fetch Cursor-Paginated Incomplete Onboarding",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Passport Event Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch Cursor-Paginated Incomplete Onboarding",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Cursor-Paginated Incomplete Onboarding": {
+      "main": [
+        [
+          {
+            "node": "Unpack Incomplete Onboarding Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Iterate Consented Students": {
+      "main": [
+        [
+          {
+            "node": "Send Missing-Field Guidance Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Missing-Field Guidance Notification": {
+      "main": [
+        [
+          {
+            "node": "Post Delivery Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpack Incomplete Onboarding Items": {
+      "main": [
+        [
+          {
+            "node": "Iterate Consented Students",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "WF-10_Platform_Ops_And_Recovery",
+    "timezone": "Asia/Kolkata"
+  },
+  "tags": [
+    {
+      "name": "nexteras"
+    },
+    {
+      "name": "cat-b"
+    },
+    {
+      "name": "wf-02"
+    }
+  ],
+  "meta": {
+    "workflowCode": "WF-02",
+    "categoryCoverage": "B",
+    "description": "Monitors incomplete onboarding/Career Passports (24h/72h/7d stages) for consented students only.",
+    "templateCredsSetupCompleted": false,
+    "sanitizedExport": true
+  }
+}
