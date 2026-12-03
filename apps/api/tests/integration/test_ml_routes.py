@@ -97,7 +97,7 @@ def test_real_ml_endpoints_if_installed_in_environment() -> None:
     app = create_application()
     client = TestClient(app)
     res = client.post(
-        "/api/v1/eligibility/evaluate",
+        "/api/v1/ml/eligibility/evaluate",
         json={
             "student": {
                 "student_id": "s-api-1",

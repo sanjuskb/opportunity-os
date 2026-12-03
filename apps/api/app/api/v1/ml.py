@@ -25,7 +25,7 @@ from app.schemas.ml import (
 )
 
 ml_router = APIRouter(prefix="/ml", tags=["Machine Learning"])
-eligibility_router = APIRouter(prefix="/eligibility", tags=["Eligibility"])
+eligibility_router = APIRouter(prefix="/ml/eligibility", tags=["ML Eligibility"])
 
 
 def _require_ml_service(request: Request) -> Any:

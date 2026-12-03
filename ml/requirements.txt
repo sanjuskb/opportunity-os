@@ -179,3 +179,9 @@ websockets==17.4
 widgetsnbextension==4.0.16
 xxhash==4.1.0
 zstandard==0.25.0
+sqlalchemy[asyncio]>=2.0.35
+greenlet>=3.1.0
+asyncpg>=0.29.0
+redis>=5.1.0
+pyjwt[crypto]>=2.9.0
+pgvector>=0.3.0

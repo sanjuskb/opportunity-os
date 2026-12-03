@@ -41,7 +41,12 @@ api-integration = [
     "fastapi>=0.115.0",
     "pydantic-settings>=2.6.0",
     "uvicorn[standard]>=0.32.0",
-    "langgraph>=0.2.35"
+    "langgraph>=0.2.35",
+    "sqlalchemy[asyncio]>=2.0.35",
+    "asyncpg>=0.29.0",
+    "redis>=5.1.0",
+    "pyjwt[crypto]>=2.9.0",
+    "pgvector>=0.3.0"
 ]
 export = [
     "onnx>=1.15.0",
