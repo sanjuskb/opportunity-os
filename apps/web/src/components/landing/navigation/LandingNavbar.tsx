@@ -3,15 +3,42 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { APP_CONFIG } from '@opportunity-os/shared-config';
+import type { IndianLanguage } from '@opportunity-os/shared-types';
 import { Menu, X, Globe, ChevronDown, ArrowUpRight } from 'lucide-react';
+import { useAuth } from '@/components/auth/AuthProvider';
+import { useMockStore } from '../../../lib/mock-data/mockStore';
+
+const LANGUAGE_STORAGE_KEY = 'nexteras_preferred_language';
 
 export function LandingNavbar() {
+  const { user, loading, apiClient } = useAuth();
+  const { activeLanguage, setActiveLanguage } = useMockStore();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [selectedLang, setSelectedLang] = useState<string>(APP_CONFIG.DEFAULT_LANGUAGE);
   const [langDropdownOpen, setLangDropdownOpen] = useState(false);
   const [activeChapter, setActiveChapter] = useState<'01' | '02' | '03' | '04' | '05' | '06' | '07'>('01');
 
-  const activeLangObj = APP_CONFIG.SUPPORTED_LANGUAGES.find((l) => l.code === selectedLang);
+  const activeLangObj = APP_CONFIG.SUPPORTED_LANGUAGES.find((l) => l.code === activeLanguage);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const saved = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    if (saved && APP_CONFIG.SUPPORTED_LANGUAGES.some((l) => l.code === saved)) {
+      setActiveLanguage(saved as IndianLanguage);
+      document.documentElement.lang = saved;
+    }
+  }, [setActiveLanguage]);
+
+  const handleSelectLanguage = (code: string) => {
+    setActiveLanguage(code as IndianLanguage);
+    setLangDropdownOpen(false);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(LANGUAGE_STORAGE_KEY, code);
+      document.documentElement.lang = code;
+    }
+    if (user) {
+      void apiClient.updateMyProfile({ preferredLanguage: code }).catch(() => undefined);
+    }
+  };
 
   const CHAPTER_TITLES: Record<string, string> = {
     '01': 'The Ecosystem',
@@ -88,14 +115,24 @@ export function LandingNavbar() {
           </Link>
         </nav>
 
-        {/* Right Controls: Language Selector + Sign In + Primary Action */}
+        {/* Right Controls: Language Selector + Auth Action + Primary Action */}
         <div className="hidden md:flex items-center gap-4">
-          <Link
-            href="/login"
-            className="text-xs font-medium text-slate-300 hover:text-white px-2 py-1 transition-colors"
-          >
-            Sign In
-          </Link>
+          {!loading && user ? (
+            <Link
+              href="/settings"
+              prefetch={false}
+              className="text-xs font-medium text-slate-300 hover:text-white px-2 py-1 transition-colors"
+            >
+              Settings
+            </Link>
+          ) : (
+            <Link
+              href="/login"
+              className="text-xs font-medium text-slate-300 hover:text-white px-2 py-1 transition-colors"
+            >
+              Sign In
+            </Link>
+          )}
 
           {/* Indic Language Dropdown */}
           <div className="relative">
@@ -119,12 +156,10 @@ export function LandingNavbar() {
                 {APP_CONFIG.SUPPORTED_LANGUAGES.map((lang) => (
                   <button
                     key={lang.code}
-                    onClick={() => {
-                      setSelectedLang(lang.code);
-                      setLangDropdownOpen(false);
-                    }}
+                    type="button"
+                    onClick={() => handleSelectLanguage(lang.code)}
                     className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
-                      selectedLang === lang.code
+                      activeLanguage === lang.code
                         ? 'bg-cyan-500/15 text-cyan-300 font-semibold'
                         : 'text-slate-300 hover:bg-white/[0.06] hover:text-white'
                     }`}
@@ -164,13 +199,27 @@ export function LandingNavbar() {
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="md:hidden border-b border-white/10 bg-[#080B10] px-4 pt-3 pb-6 space-y-3">
+        <div className="md:hidden border-b border-white/10 bg-[#080B10] px-4 pt-3 pb-6 space-y-2 max-h-[85vh] overflow-y-auto">
           <Link
             href="/#ecosystem"
             onClick={() => setMobileMenuOpen(false)}
             className="block rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/[0.06]"
           >
             01 — The Ecosystem
+          </Link>
+          <Link
+            href="/#the-problem"
+            onClick={() => setMobileMenuOpen(false)}
+            className="block rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/[0.06]"
+          >
+            02 — The Fragmentation
+          </Link>
+          <Link
+            href="/#unified-platform"
+            onClick={() => setMobileMenuOpen(false)}
+            className="block rounded-lg px-3 py-2 text-sm text-slate-300 hover:bg-white/[0.06]"
+          >
+            03 — Unified Platform
           </Link>
           <Link
             href="/#students"
@@ -200,14 +249,48 @@ export function LandingNavbar() {
           >
             07 — Voice Intelligence
           </Link>
+
+          <div className="pt-2 border-t border-white/10">
+            <div className="px-3 py-1 text-[10px] font-mono uppercase tracking-wider text-slate-400">
+              Language ({activeLangObj?.name ?? 'English'})
+            </div>
+            <div className="grid grid-cols-3 gap-1.5 px-2 pt-1">
+              {APP_CONFIG.SUPPORTED_LANGUAGES.map((lang) => (
+                <button
+                  key={lang.code}
+                  type="button"
+                  onClick={() => handleSelectLanguage(lang.code)}
+                  className={`rounded-lg px-2 py-1.5 text-left text-xs transition ${
+                    activeLanguage === lang.code
+                      ? 'bg-cyan-500/20 text-cyan-300 font-semibold border border-cyan-500/40'
+                      : 'bg-white/[0.03] text-slate-300 hover:bg-white/[0.06]'
+                  }`}
+                >
+                  {lang.name}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="pt-3 border-t border-white/10 flex items-center justify-between">
-            <Link
-              href="/login"
-              onClick={() => setMobileMenuOpen(false)}
-              className="text-xs text-slate-400 hover:text-white font-medium"
-            >
-              Sign In
-            </Link>
+            {!loading && user ? (
+              <Link
+                href="/settings"
+                prefetch={false}
+                onClick={() => setMobileMenuOpen(false)}
+                className="text-xs text-slate-300 hover:text-white font-medium"
+              >
+                Settings
+              </Link>
+            ) : (
+              <Link
+                href="/login"
+                onClick={() => setMobileMenuOpen(false)}
+                className="text-xs text-slate-400 hover:text-white font-medium"
+              >
+                Sign In
+              </Link>
+            )}
             <Link
               href="/overview"
               prefetch={false}

@@ -5,9 +5,13 @@ import { Mic, Volume2, CheckCircle2 } from 'lucide-react';
 import { APP_CONFIG } from '@opportunity-os/shared-config';
 import { SplitTextReveal, ScrollRevealCard, useScrollReveal } from '../../ui/ScrollReveal';
 import { SpatialBackground } from '../SpatialBackground';
+import { useMockStore } from '../../../lib/mock-data/mockStore';
+import { getMessages } from '../../../lib/i18n/messages';
 
 export function VoiceAISection() {
   const { ref, isRevealed } = useScrollReveal(0.1, true);
+  const { activeLanguage, setActiveLanguage } = useMockStore();
+  const localized = getMessages(activeLanguage);
 
   return (
     <section
@@ -42,17 +46,29 @@ export function VoiceAISection() {
               Designed specifically for engineering students across India. Explore job qualifications, ask career questions, and practice mock interviews using natural speech in 9 Indian languages.
             </p>
 
-            {/* Language grid with staggered delays */}
+            {/* Language grid with interactive selection */}
             <div className="flex flex-wrap gap-2 pt-2">
               {APP_CONFIG.SUPPORTED_LANGUAGES.map((lang) => (
-                <div
+                <button
                   key={lang.code}
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-white/[0.08] bg-white/[0.02] text-xs font-medium text-slate-300 hover:border-violet-500/40 hover:text-violet-300 card-hover-lift transition"
+                  type="button"
+                  onClick={() => {
+                    setActiveLanguage(lang.code as typeof activeLanguage);
+                    if (typeof window !== 'undefined') {
+                      window.localStorage.setItem('nexteras_preferred_language', lang.code);
+                      document.documentElement.lang = lang.code;
+                    }
+                  }}
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-medium card-hover-lift transition ${
+                    activeLanguage === lang.code
+                      ? 'border-violet-400/60 bg-violet-500/15 text-violet-200'
+                      : 'border-white/[0.08] bg-white/[0.02] text-slate-300 hover:border-violet-500/40 hover:text-violet-300'
+                  }`}
                 >
                   <Volume2 className="h-3.5 w-3.5 text-violet-400" />
                   <span>{lang.name}</span>
                   <span className="text-[11px] text-slate-500 font-mono">({lang.native})</span>
-                </div>
+                </button>
               ))}
             </div>
           </ScrollRevealCard>
@@ -64,7 +80,7 @@ export function VoiceAISection() {
                 <div className="flex items-center gap-2">
                   <span className="h-2 w-2 rounded-full bg-violet-400 animate-ping" />
                   <span className="text-xs font-mono uppercase tracking-wider text-violet-300 font-semibold">
-                    Acoustic Wave Feedback
+                    {localized.copilotTitle}
                   </span>
                 </div>
                 <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-white/[0.04] text-slate-400 border border-white/[0.08]">
@@ -81,10 +97,10 @@ export function VoiceAISection() {
                   <div className="absolute -inset-2 rounded-full border border-violet-500/20 animate-ping" />
                 </div>
 
-                <div className="space-y-1">
-                  <div className="text-sm font-semibold text-white">Multilingual Voice Copilot</div>
+                <div className="space-y-1.5">
+                  <div className="text-sm font-semibold text-white">{localized.greeting}</div>
                   <div className="text-xs text-slate-400 max-w-sm">
-                    14-state acoustic lifecycle supporting real-time streaming speech transcription and localized Indic responses.
+                    &ldquo;{localized.sampleQuery}&rdquo;
                   </div>
                 </div>
 

@@ -47,7 +47,7 @@ const HUB_INFO: Record<
     subtitle: 'Autonomous Agent Orchestration & Real-time Matching',
     color: '#8B5CF6',
     badge: 'Violet Core',
-    metrics: '7 Native Languages',
+    metrics: '9 Native Languages',
   },
 };
 
