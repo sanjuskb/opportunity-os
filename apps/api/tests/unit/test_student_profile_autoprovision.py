@@ -285,3 +285,63 @@ def test_sync_extracted_profile_merges_resume_skills_case_insensitively() -> Non
     updated = student_repo.students[user_id]
     assert updated.skills == ["Python", "Docker", "FastAPI", "PostgreSQL"]
     assert updated.branch == "CSE"
+
+
+def test_sync_extracted_profile_reads_nested_profile_skills_and_safe_sentry_extra(
+    monkeypatch: object,
+) -> None:
+    import sys
+    from unittest.mock import MagicMock
+
+    from app.core import observability
+
+    user_id = uuid4()
+    session = _FakeSession()
+    svc = ResumeService(session)  # type: ignore[arg-type]
+    student_repo = _FakeStudentRepo()
+    svc._student_repo = student_repo  # type: ignore[assignment]
+
+    asyncio.run(
+        svc._sync_extracted_profile(
+            user_id,
+            {
+                "profile": {
+                    "technical_skills": ["LangGraph"],
+                    "frameworks": ["FastAPI", "langgraph"],
+                    "programming_languages": ["Python"],
+                }
+            },
+        )
+    )
+    assert student_repo.students[user_id].skills == ["LangGraph", "FastAPI", "Python"]
+
+    recorded_extras: list[tuple[str, object]] = []
+
+    class _FakeScope:
+        def __enter__(self) -> _FakeScope:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+        def set_tag(self, k: str, v: str) -> None:
+            return None
+
+        def set_extra(self, k: str, v: object) -> None:
+            recorded_extras.append((k, v))
+
+    fake_sentry = MagicMock()
+    fake_sentry.is_initialized.return_value = True
+    fake_sentry.new_scope.return_value = _FakeScope()
+    fake_sentry.capture_exception.return_value = "evt-extra-1"
+    monkeypatch.setattr(observability, "_sentry_config_key", "test-key")  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "sentry_sdk", fake_sentry)  # type: ignore[attr-defined]
+
+    ev_id = observability.capture_exception_safe(
+        RuntimeError("noop"),
+        tags={"t": "1"},
+        extra={"k": "v", "password": "secret"},
+    )
+    assert ev_id == "evt-extra-1"
+    assert ("k", "v") in recorded_extras
+    assert all(k != "password" for k, _ in recorded_extras)

@@ -379,10 +379,20 @@ def build_autonomous_career_graph(
             except Exception as exc:
                 logger.debug("Pinned opportunity lookup skipped (%s).", type(exc).__name__)
 
+        wf_type = str(state.get("workflow_type") or "full_pipeline")
+        discover_env: Literal["real", "simulation"] = (
+            "simulation" if (wf_type == "full_pipeline" and not pinned_id) else "real"
+        )
         try:
             page = await OpportunityService(db_session).discover(
-                uid, OpportunityDiscoverRequest(query=query, limit=max_cands)
+                uid,
+                OpportunityDiscoverRequest(query=query, environment=discover_env, limit=max_cands),
             )
+            if not page.items and discover_env == "simulation":
+                page = await OpportunityService(db_session).discover(
+                    uid,
+                    OpportunityDiscoverRequest(query=query, environment="real", limit=max_cands),
+                )
             for item in page.items:
                 oid = str(item.id)
                 if oid not in seen_ids:
@@ -393,6 +403,8 @@ def build_autonomous_career_graph(
                             "title": item.title,
                             "organization": item.organization,
                             "sourceUrl": item.source_url,
+                            "environment": getattr(item, "opportunity_environment", "real"),
+                            "isSimulated": bool(getattr(item, "is_simulated", False)),
                             "matchScore": float(item.match_score or 70.0),
                         }
                     )
@@ -759,6 +771,29 @@ def build_autonomous_career_graph(
             await db_session.flush()
 
         target_url = (state.get("portal_url") or state.get("selected_portal_url") or "").strip()
+        if opp_obj is not None and not is_sandbox_opp:
+            await record_agent_event(
+                db_session,
+                session_id=sid,
+                node_name="agent-approval-gate",
+                event_type="manual_external_required",
+                payload={
+                    "agentCode": "M11",
+                    "opportunityId": opp_id_str,
+                    "sourceUrl": target_url or opp_obj.source_url,
+                    "reason": "Autonomous form submission and M11 dispatch are restricted to Environment B Sandbox opportunities.",
+                },
+            )
+            return {
+                "application_id": str(app_row.id),
+                "screenshot_path": None,
+                "manual_completion_required": True,
+                "current_stage": "manual_external_recommended",
+                "status_message": (
+                    "Real-world Environment A opportunity prepared cleanly. Autonomous submission is disabled; apply manually on the verified source portal."
+                ),
+                "stage_trace": [*state.get("stage_trace", []), "M07_MANUAL_EXTERNAL_PACKET"],
+            }
         if state.get("run_playwright") and target_url and is_sandbox_opp:
             prep = await prepare_application_automation(
                 db_session,

@@ -807,10 +807,31 @@ class ResumeService:
 
     @staticmethod
     def _extract_skills_list(content: dict[str, Any]) -> list[str]:
-        raw = content.get("normalized_skills") or content.get("skills") or []
-        if not isinstance(raw, list):
-            return []
-        return [str(s) for s in raw if str(s).strip()]
+        candidates: list[Any] = []
+        for top_key in ("normalized_skills", "skills"):
+            val = content.get(top_key)
+            if isinstance(val, list):
+                candidates.extend(val)
+        profile_block = content.get("profile")
+        if isinstance(profile_block, dict):
+            for nested_key in (
+                "technical_skills",
+                "frameworks",
+                "programming_languages",
+                "tools",
+                "skills",
+            ):
+                val = profile_block.get(nested_key)
+                if isinstance(val, list):
+                    candidates.extend(val)
+        seen: set[str] = set()
+        extracted: list[str] = []
+        for item in candidates:
+            skill = str(item).strip()
+            if skill and skill.casefold() not in seen:
+                seen.add(skill.casefold())
+                extracted.append(skill)
+        return extracted
 
     @staticmethod
     def _not_found_error() -> ProblemDetailError:

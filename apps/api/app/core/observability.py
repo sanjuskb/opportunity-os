@@ -381,8 +381,9 @@ def capture_exception_safe(
     exc: BaseException,
     *,
     tags: dict[str, str] | None = None,
+    extra: dict[str, Any] | None = None,
 ) -> str | None:
-    """Capture an exception into Sentry with optional safe tags when Sentry is enabled."""
+    """Capture an exception into Sentry with optional safe tags/extra when Sentry is enabled."""
     if _running_under_pytest() and _sentry_config_key is None:
         return None
     try:
@@ -394,6 +395,10 @@ def capture_exception_safe(
             if tags:
                 for k, v in tags.items():
                     scope.set_tag(k, v)
+            if extra:
+                for k, v in extra.items():
+                    if not _is_sensitive_key(k):
+                        scope.set_extra(k, sanitize_telemetry_value(v, key_hint=k))
             event_id = sentry_sdk.capture_exception(exc)
             return str(event_id) if event_id is not None else None
     except Exception:

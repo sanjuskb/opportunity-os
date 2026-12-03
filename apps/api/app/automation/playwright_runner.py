@@ -309,7 +309,10 @@ async def prepare_application_automation(
         ) from exc
 
     async with async_playwright() as pw:
-        browser = await pw.chromium.launch(headless=settings.PLAYWRIGHT_HEADLESS)
+        browser = await pw.chromium.launch(
+            headless=settings.PLAYWRIGHT_HEADLESS,
+            args=["--no-sandbox", "--disable-dev-shm-usage"],
+        )
         context = await browser.new_context()
         page = await context.new_page()
         page.set_default_timeout(settings.PLAYWRIGHT_TIMEOUT_MS)
@@ -595,7 +598,10 @@ async def execute_approved_submission(
     from playwright.async_api import async_playwright
 
     async with async_playwright() as pw:
-        browser = await pw.chromium.launch(headless=settings.PLAYWRIGHT_HEADLESS)
+        browser = await pw.chromium.launch(
+            headless=settings.PLAYWRIGHT_HEADLESS,
+            args=["--no-sandbox", "--disable-dev-shm-usage"],
+        )
         context = await browser.new_context()
         page = await context.new_page()
         page.set_default_timeout(settings.PLAYWRIGHT_TIMEOUT_MS)
