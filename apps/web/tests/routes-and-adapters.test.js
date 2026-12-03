@@ -89,4 +89,18 @@ test('Onboarding step 2 validation requires college, fullName, branch, and valid
   assert.match(resumeSource, /useDeleteResume/);
   assert.match(resumeSource, /if \(!activeResume \|\| editing\) return;/);
   assert.match(resumeSource, /tailored_summary:\s*trimmedSummary/);
+
+  const oppsListSource = readFileSync(
+    resolve(process.cwd(), 'src/app/opportunities/page.tsx'),
+    'utf8'
+  );
+  const oppDetailSource = readFileSync(
+    resolve(process.cwd(), 'src/app/opportunities/[id]/page.tsx'),
+    'utf8'
+  );
+  assert.match(oppsListSource, /Load More Opportunities/);
+  assert.match(oppsListSource, /id="filter-city"/);
+  assert.match(oppsListSource, /id="filter-category"/);
+  assert.match(oppDetailSource, /Add to Calendar \(\.ics\)/);
+  assert.match(oppDetailSource, /Deadline TBD/);
 });
