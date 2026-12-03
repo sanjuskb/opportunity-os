@@ -8,6 +8,7 @@ import { useMockStore } from '../../lib/mock-data/mockStore';
 import { useAuth } from '@/components/auth/AuthProvider';
 import { trackEvent } from '@/lib/observability/posthog';
 import { useCanonicalCareerPassport, usePatchCanonicalCareerPassport } from '@/lib/queries/useOpportunityOs';
+import { validateOnboardingStep } from '@/lib/validation/onboarding';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
@@ -399,18 +400,27 @@ export default function OnboardingPage() {
               <p className="text-xs text-slate-400 leading-relaxed">
                 By completing onboarding, your verified Career Passport ID will be persisted to PostgreSQL across all 9 regional languages.
               </p>
-              {errorMsg && (
-                <div className="rounded-lg border border-rose-500/40 bg-rose-950/30 p-3 text-xs text-rose-200">
-                  {errorMsg}
-                </div>
-              )}
+            </div>
+          )}
+
+          {errorMsg && (
+            <div role="alert" className="rounded-lg border border-rose-500/40 bg-rose-950/30 p-3 text-xs text-rose-200 mt-4">
+              {errorMsg}
             </div>
           )}
 
           {/* Navigation Controls */}
           <div className="flex items-center justify-between pt-6 border-t border-slate-800 mt-6">
             {step > 1 ? (
-              <Button type="button" variant="outline" size="sm" onClick={() => setStep(step - 1)}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setErrorMsg(null);
+                  setStep(step - 1);
+                }}
+              >
                 <ArrowLeft className="h-4 w-4 mr-1" />
                 Back
               </Button>
@@ -424,6 +434,12 @@ export default function OnboardingPage() {
                 variant="primary"
                 size="md"
                 onClick={() => {
+                  const stepError = validateOnboardingStep(step, formData);
+                  if (stepError) {
+                    setErrorMsg(stepError);
+                    return;
+                  }
+                  setErrorMsg(null);
                   trackEvent('onboarding_step_completed', { stepNumber: step });
                   setStep(step + 1);
                 }}

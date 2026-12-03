@@ -8,6 +8,7 @@ import { useMockStore, UserRole } from '../../lib/mock-data/mockStore';
 import { useAuth } from '@/components/auth/AuthProvider';
 import {
   useRequestRoleUpgrade,
+  useRoleUpgradeRequests,
   useUpdateUserProfile,
   useUserProfile,
 } from '@/lib/queries/useOpportunityOs';
@@ -19,6 +20,7 @@ export default function RoleSelectionPage() {
   const { user } = useAuth();
   const { setUserRole } = useMockStore();
   const { data: userProfile } = useUserProfile();
+  const { data: roleRequests } = useRoleUpgradeRequests();
   const updateProfile = useUpdateUserProfile();
   const requestUpgrade = useRequestRoleUpgrade();
 
@@ -112,6 +114,17 @@ export default function RoleSelectionPage() {
           <p className="text-sm text-slate-400 max-w-md mx-auto">
             Student workspaces are instant; Company Recruiter and University Placement Portals require domain or invite verification.
           </p>
+          {userProfile && (
+            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-950/25 px-3.5 py-1 text-xs text-emerald-300">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              <span>
+                Active Role:{' '}
+                <strong className="capitalize">{userProfile.userRole ?? 'student'}</strong>
+                {userProfile.roleVerificationStatus ? ` (${userProfile.roleVerificationStatus})` : ''}
+                {userProfile.verifiedUniversityName ? ` • ${userProfile.verifiedUniversityName}` : ''}
+              </span>
+            </div>
+          )}
           {errorMsg && (
             <div className="mx-auto max-w-md rounded-lg border border-rose-500/40 bg-rose-950/30 px-3 py-2 text-xs text-rose-200">
               {errorMsg}
@@ -236,6 +249,30 @@ export default function RoleSelectionPage() {
               Submit Verification &amp; Unlock Portal
             </Button>
           </form>
+        )}
+
+        {roleRequests && roleRequests.length > 0 && (
+          <div className="rounded-2xl border border-slate-800 bg-[#0D1322] p-5 text-left space-y-3">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+              Submitted Role Verification Requests
+            </h2>
+            <div className="space-y-2">
+              {roleRequests.map((req) => (
+                <div
+                  key={req.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-2.5 text-xs"
+                >
+                  <div>
+                    <span className="font-semibold text-white capitalize">{req.requestedRole}</span>
+                    <span className="text-slate-400"> • {req.organizationName} ({req.workEmail})</span>
+                  </div>
+                  <span className="rounded-full border border-slate-700 bg-slate-900 px-2.5 py-0.5 text-[11px] font-semibold capitalize text-cyan-300">
+                    {req.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
         )}
       </div>
     </div>
