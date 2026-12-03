@@ -8,28 +8,28 @@ import { Mic, Award, FileText, Bot, ShieldCheck, Compass, ArrowRight } from 'luc
 export default function FeaturesPage() {
   const features = [
     {
-      title: '7-Language Voice Copilot',
+      title: '9-Language Voice Copilot',
       icon: Mic,
-      desc: 'Speak naturally in Telugu, Hindi, Tamil, Kannada, Malayalam, Bengali, or English to explore opportunities and practice technical interviews.',
-      badge: 'Indic NLP',
+      desc: 'Speak naturally in English, Hindi, Telugu, Tamil, Kannada, Malayalam, Bengali, Marathi, or Gujarati to explore opportunities and practice interviews.',
+      badge: '9 Indic Languages',
     },
     {
       title: 'Verified Career Passport',
       icon: Award,
-      desc: 'A digital, tamper-proof academic identity linked to AICTE DigiLocker, NPTEL certificates, and verified GitHub commits.',
+      desc: 'A digital academic identity persisted in PostgreSQL with university credential attestation, coursework, certifications, and verifiable project evidence.',
       badge: 'Zero Hallucinations',
     },
     {
       title: 'ATS Resume Studio',
       icon: FileText,
-      desc: 'Instant 94% parseable ATS scoring with AI-optimized bullet points quantified to highlight impact, latency, and throughput.',
-      badge: 'Scored 94/100',
+      desc: 'Upload PDF or DOCX resumes, inspect deterministic ATS skill alignment, and tailor role-specific PDFs grounded via NLI entailment verification.',
+      badge: 'NLI Grounded',
     },
     {
       title: 'Autonomous Agent Shuttles',
       icon: Bot,
-      desc: 'Proactive background agents that crawl job portals, match criteria, and prepare application drafts without prompt fatigue.',
-      badge: 'Proactive AI',
+      desc: 'LangGraph multi-agent workflows backed by PostgresSaver checkpointing, Playwright preparation, and mandatory human approval before submission.',
+      badge: 'HITL Guarded',
     },
     {
       title: 'Explainable Eligibility Pre-checks',
@@ -38,10 +38,10 @@ export default function FeaturesPage() {
       badge: 'Transparent Rubric',
     },
     {
-      title: 'Live Indic Ingestion Pipeline',
+      title: 'Live Web & Company Intelligence',
       icon: Compass,
-      desc: 'Aggregating from Olostep, Crustdata, research institutes, and corporate job boards into one structured intelligence stream.',
-      badge: '10k+ Postings',
+      desc: 'Aggregating real-world internship listings via Olostep web discovery, Crustdata company enrichment, and Watchtower monitors.',
+      badge: 'Olostep + Crustdata',
     },
   ];
 
@@ -77,11 +77,12 @@ export default function FeaturesPage() {
         </div>
 
         <div className="text-center pt-8">
-          <Link href="/register">
-            <Button variant="glow" size="lg">
-              <span>Get Started Now</span>
-              <ArrowRight className="h-4 w-4 ml-2" />
-            </Button>
+          <Link
+            href="/register"
+            className="inline-flex items-center justify-center font-medium rounded-lg transition bg-gradient-to-r from-indigo-600 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 text-white shadow-lg shadow-cyan-500/20 px-5 py-2.5 text-base gap-2.5"
+          >
+            <span>Get Started Now</span>
+            <ArrowRight className="h-4 w-4 ml-1" />
           </Link>
         </div>
       </main>

@@ -163,3 +163,17 @@ def test_docker_compose_uses_supabase_host_and_asyncpg() -> None:
     assert "postgres:" not in compose or "host.docker.internal:54322" in compose
     assert "host.docker.internal:host-gateway" in compose
     assert "postgresql+asyncpg://postgres:postgres@host.docker.internal:54322/postgres" in compose
+
+
+def test_n8n_outbox_and_consent_migration() -> None:
+    n8n_sql = (MIGRATIONS_DIR / "20261201000001_n8n_automation_outbox_and_consent.sql").read_text(
+        encoding="utf-8"
+    )
+    assert "CREATE TABLE IF NOT EXISTS public.automation_outbox_events" in n8n_sql
+    assert "CREATE TABLE IF NOT EXISTS public.automation_delivery_logs" in n8n_sql
+    assert "ALTER TABLE public.automation_outbox_events ENABLE ROW LEVEL SECURITY;" in n8n_sql
+    assert "REVOKE ALL ON public.automation_outbox_events FROM anon, authenticated;" in n8n_sql
+    assert "ALTER TABLE public.automation_delivery_logs ENABLE ROW LEVEL SECURITY;" in n8n_sql
+    assert "purge_expired_automation_records" in n8n_sql
+    assert "welcome_sent_at" in n8n_sql
+    assert "unsubscribed_all" in n8n_sql

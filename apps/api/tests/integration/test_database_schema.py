@@ -79,6 +79,8 @@ async def test_schema_tables_rls_and_vector_indexes() -> None:
             "notifications",
             "opportunity_monitors",
             "analytics_events",
+            "automation_outbox_events",
+            "automation_delivery_logs",
         }
         assert expected.issubset(rls_map.keys())
         for table in expected:

@@ -115,11 +115,12 @@ async def test_repositories_crud_isolation_pagination_and_constraints() -> None:
 
             # 3. OpportunityRepository: cursor pagination & vector similarity interface
             base_ts = datetime.now(UTC)
+            repo_tag = f"RepoIso-{user_a.hex[:6]}"
             for idx, oid in enumerate(opp_ids):
                 session.add(
                     Opportunity(
                         id=oid,
-                        title=f"Backend Intern #{idx}",
+                        title=f"{repo_tag} Backend Intern #{idx}",
                         organization="NexteRaS Labs",
                         location="Bengaluru",
                         type="internship",
@@ -146,7 +147,7 @@ async def test_repositories_crud_isolation_pagination_and_constraints() -> None:
 
             opp_repo = OpportunityRepository(session)
             page_1 = await opp_repo.list_paginated(
-                limit=2, opp_type="internship", search_query="Backend Intern"
+                limit=2, opp_type="internship", search_query=repo_tag
             )
             assert len(page_1.items) == 2
             assert page_1.has_more is True
@@ -156,7 +157,7 @@ async def test_repositories_crud_isolation_pagination_and_constraints() -> None:
                 cursor=page_1.next_cursor,
                 limit=2,
                 opp_type="internship",
-                search_query="Backend Intern",
+                search_query=repo_tag,
             )
             assert len(page_2.items) == 1
             assert page_2.has_more is False

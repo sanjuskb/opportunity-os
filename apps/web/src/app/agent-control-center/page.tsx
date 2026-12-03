@@ -9,6 +9,9 @@ import { AgentEventStream } from '../../components/agent-control/AgentEventStrea
 import { AgentInspector } from '../../components/agent-control/AgentInspector';
 import { AgentCommandBar } from '../../components/agent-control/AgentCommandBar';
 import { AgentInventoryView } from '../../components/agent-control/AgentInventoryView';
+import { AgentLiveBridge } from '../../components/agent-control/AgentLiveBridge';
+import { AgentControlPanelLayout } from '../../components/agent-control/AgentPanelFrame';
+import { useAgentControlStore } from '../../components/agent-control/useAgentControlStore';
 import { Network, Table, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen } from 'lucide-react';
 
 export default function AgentControlCenterPage() {
@@ -16,26 +19,31 @@ export default function AgentControlCenterPage() {
   const [mobileTab, setMobileTab] = useState<'network' | 'events' | 'inspector'>('network');
   const [leftPanelOpen, setLeftPanelOpen] = useState(true);
   const [rightPanelOpen, setRightPanelOpen] = useState(true);
+  const { setExpandedPanel } = useAgentControlStore();
 
   return (
     <DashboardLayout>
-      <div className="flex flex-col h-[calc(100vh-5.5rem)] max-h-[960px] bg-[#05070B] text-slate-100 overflow-hidden border border-white/[0.08] rounded-2xl m-2 sm:m-3 shadow-2xl">
+      <AgentLiveBridge />
+      <div className="flex flex-col min-w-0 max-w-full min-h-[680px] xl:h-[calc(100vh-5.5rem)] xl:max-h-[960px] bg-[#05070B] text-slate-100 overflow-hidden border border-white/[0.08] rounded-2xl m-2 sm:m-3 shadow-2xl">
         {/* 1. Master Control Header with VORTEX Telemetry Bar */}
         <AgentControlHeader />
 
         {/* 2. Category Architecture & Quick Workflow Filter Pills */}
         <div className="flex flex-wrap items-center justify-between border-b border-white/[0.06] bg-[#06080E] px-3 sm:px-4 py-1.5 gap-2 shrink-0">
-          <div className="flex-1 min-w-[280px]">
+          <div className="flex-1 min-w-0 w-full sm:w-auto">
             <AgentCategoryFilterPills />
           </div>
 
           {/* View Toggles & Panel Controls */}
-          <div className="flex items-center gap-2 shrink-0">
-            {/* Panel Collapse Toggles (Desktop only) */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {/* Panel Collapse Toggles (Desktop >= xl) */}
             <div className="hidden xl:flex items-center gap-1 p-1 rounded-lg border border-white/[0.08] bg-[#0A0D16] text-[11px] font-mono text-slate-400">
               <button
                 type="button"
-                onClick={() => setLeftPanelOpen(!leftPanelOpen)}
+                onClick={() => {
+                  setExpandedPanel('none');
+                  setLeftPanelOpen((prev) => !prev);
+                }}
                 className={`p-1.5 rounded hover:text-white transition ${
                   leftPanelOpen ? 'bg-cyan-500/20 text-cyan-300' : 'text-slate-500'
                 }`}
@@ -45,7 +53,10 @@ export default function AgentControlCenterPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setRightPanelOpen(!rightPanelOpen)}
+                onClick={() => {
+                  setExpandedPanel('none');
+                  setRightPanelOpen((prev) => !prev);
+                }}
                 className={`p-1.5 rounded hover:text-white transition ${
                   rightPanelOpen ? 'bg-cyan-500/20 text-cyan-300' : 'text-slate-500'
                 }`}
@@ -85,11 +96,14 @@ export default function AgentControlCenterPage() {
           </div>
         </div>
 
-        {/* Mobile Viewport Tab Switcher (Visible only < 1024px) */}
-        <div className="flex lg:hidden border-b border-white/[0.08] bg-[#090C16] text-xs font-mono shrink-0">
+        {/* Compact / Tablet / Mobile Tab Switcher (Visible < 1280px) */}
+        <div className="flex xl:hidden border-b border-white/[0.08] bg-[#090C16] text-xs font-mono shrink-0">
           <button
             type="button"
-            onClick={() => setMobileTab('network')}
+            onClick={() => {
+              setExpandedPanel('none');
+              setMobileTab('network');
+            }}
             className={`flex-1 py-2 text-center font-semibold border-b-2 transition ${
               mobileTab === 'network'
                 ? 'border-cyan-400 text-cyan-300 bg-white/[0.03]'
@@ -100,7 +114,10 @@ export default function AgentControlCenterPage() {
           </button>
           <button
             type="button"
-            onClick={() => setMobileTab('events')}
+            onClick={() => {
+              setExpandedPanel('none');
+              setMobileTab('events');
+            }}
             className={`flex-1 py-2 text-center font-semibold border-b-2 transition ${
               mobileTab === 'events'
                 ? 'border-cyan-400 text-cyan-300 bg-white/[0.03]'
@@ -111,7 +128,10 @@ export default function AgentControlCenterPage() {
           </button>
           <button
             type="button"
-            onClick={() => setMobileTab('inspector')}
+            onClick={() => {
+              setExpandedPanel('none');
+              setMobileTab('inspector');
+            }}
             className={`flex-1 py-2 text-center font-semibold border-b-2 transition ${
               mobileTab === 'inspector'
                 ? 'border-cyan-400 text-cyan-300 bg-white/[0.03]'
@@ -122,41 +142,24 @@ export default function AgentControlCenterPage() {
           </button>
         </div>
 
-        {/* 3. Main Central Studio Space */}
-        {viewMode === 'inventory' ? (
-          <div className="flex-1 overflow-y-auto min-h-0">
-            <AgentInventoryView onClose={() => setViewMode('graph')} />
-          </div>
-        ) : (
-          <div className="flex-1 flex overflow-hidden relative min-h-0">
-            {/* Left Column: Tabbed Monitoring Panel (Events, Telemetry, Workflows) */}
-            <div
-              className={`shrink-0 transition-all duration-300 z-10 h-full overflow-hidden ${
-                leftPanelOpen ? 'w-72 xl:w-80' : 'w-0 hidden'
-              } ${mobileTab === 'events' ? 'block w-full' : 'hidden lg:block'}`}
-            >
-              <AgentEventStream />
-            </div>
-
-            {/* Center Column: Interactive Autonomous Agent Graph Canvas */}
-            <div
-              className={`flex-1 flex flex-col relative overflow-hidden h-full min-h-0 min-w-0 ${
-                mobileTab === 'network' ? 'block' : 'hidden lg:flex'
-              }`}
-            >
-              <AgentNetworkGraph className="flex-1 w-full h-full" />
-            </div>
-
-            {/* Right Column: Agent Inspector & Service Integrations */}
-            <div
-              className={`shrink-0 transition-all duration-300 z-10 h-full overflow-hidden ${
-                rightPanelOpen ? 'w-72 xl:w-80' : 'w-0 hidden'
-              } ${mobileTab === 'inspector' ? 'block w-full' : 'hidden lg:block'}`}
-            >
-              <AgentInspector />
-            </div>
-          </div>
-        )}
+        {/* 3. Main 3-Panel Studio Space (All 3 Panels Support Independent Full-Width Expansion) */}
+        <AgentControlPanelLayout
+          leftPanelOpen={leftPanelOpen}
+          rightPanelOpen={rightPanelOpen}
+          mobileTab={mobileTab}
+          leftSlot={<AgentEventStream />}
+          middleSlot={
+            <>
+              <div className={viewMode === 'inventory' ? 'flex-1 overflow-y-auto min-h-0 min-w-0' : 'hidden'}>
+                <AgentInventoryView onClose={() => setViewMode('graph')} />
+              </div>
+              <div className={viewMode === 'graph' ? 'flex-1 flex flex-col min-h-0 min-w-0' : 'hidden'}>
+                <AgentNetworkGraph className="flex-1 w-full h-full" />
+              </div>
+            </>
+          }
+          rightSlot={<AgentInspector />}
+        />
 
         {/* 4. Bottom Grounded Query & Command Bar */}
         <div className="shrink-0">

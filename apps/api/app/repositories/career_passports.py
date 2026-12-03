@@ -35,6 +35,7 @@ class CareerPassportRepository:
         coursework: list[Any] | None = None,
         certifications: list[Any] | None = None,
         projects: list[Any] | None = None,
+        work_experience: list[Any] | None = None,
     ) -> CareerPassport | None:
         student_stmt = select(StudentProfile).where(StudentProfile.user_id == user_id)
         student = (await self._session.execute(student_stmt)).scalar_one_or_none()
@@ -49,6 +50,7 @@ class CareerPassportRepository:
                 coursework=coursework or [],
                 certifications=certifications or [],
                 projects=projects or [],
+                work_experience=work_experience or [],
             )
             self._session.add(passport)
         else:
@@ -60,6 +62,8 @@ class CareerPassportRepository:
                 passport.certifications = certifications
             if projects is not None:
                 passport.projects = projects
+            if work_experience is not None:
+                passport.work_experience = work_experience
             passport.last_updated = datetime.now(UTC)
 
         await self._session.flush()

@@ -1,26 +1,34 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { sanitizeNextPath } from '@/lib/auth/redirect';
+import {
+  buildSameOriginRedirectUrl,
+  isProtectedPath,
+  shouldFailClosedWithoutConfig,
+} from '@/lib/auth/route-guard';
 import { getSupabasePublicConfig } from '@/lib/supabase/env';
 
-const PROTECTED_PREFIXES = [
-  '/career-passport',
-  '/applications',
-  '/resume',
-  '/interview',
-  '/analytics',
-  '/settings',
-];
-
-function isProtectedPath(pathname: string): boolean {
-  return PROTECTED_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+function buildSameOriginUrl(request: NextRequest, pathnameAndSearch: string): URL {
+  return buildSameOriginRedirectUrl(
+    request.headers,
+    request.nextUrl.protocol,
+    request.nextUrl.host,
+    pathnameAndSearch
   );
 }
 
 export async function middleware(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+  const protectedRoute = isProtectedPath(pathname);
   const config = getSupabasePublicConfig();
+
   if (!config) {
+    if (protectedRoute && shouldFailClosedWithoutConfig()) {
+      const nextTarget = encodeURIComponent(`${pathname}${search}`);
+      return NextResponse.redirect(
+        buildSameOriginUrl(request, `/login?error=auth_unconfigured&next=${nextTarget}`)
+      );
+    }
     return NextResponse.next({ request });
   }
 
@@ -45,20 +53,14 @@ export async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const { pathname, search } = request.nextUrl;
-
-  if (!user && isProtectedPath(pathname)) {
-    const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = '/login';
-    loginUrl.search = '';
-    loginUrl.searchParams.set('next', `${pathname}${search}`);
-    return NextResponse.redirect(loginUrl);
+  if (!user && protectedRoute) {
+    const nextTarget = encodeURIComponent(`${pathname}${search}`);
+    return NextResponse.redirect(buildSameOriginUrl(request, `/login?next=${nextTarget}`));
   }
 
-  if (user && pathname === '/login') {
-    const safeNext = sanitizeNextPath(request.nextUrl.searchParams.get('next'), '/opportunities');
-    const targetUrl = new URL(safeNext, request.nextUrl.origin);
-    return NextResponse.redirect(targetUrl);
+  if (user && (pathname === '/login' || pathname === '/register')) {
+    const safeNext = sanitizeNextPath(request.nextUrl.searchParams.get('next'), '/overview');
+    return NextResponse.redirect(buildSameOriginUrl(request, safeNext));
   }
 
   return response;

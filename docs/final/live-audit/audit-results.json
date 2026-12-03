@@ -1,0 +1,156 @@
+{
+  "auditTimestamp": "2026-11-29T17:35:00+05:30",
+  "repository": "opportunity-os",
+  "branch": "feat/nexteras-complete-architecture",
+  "headCommit": "146b72b",
+  "verdict": {
+    "demoReadiness": "READY",
+    "localProductionLikeVerification": "VERIFIED COMPLETE (WITH MINOR UX POLISH)",
+    "hostedProductionDeployment": "BLOCKED ON EXTERNAL CONFIGURATION"
+  },
+  "testSuites": {
+    "ruff": {
+      "status": "PASS",
+      "issues": 0
+    },
+    "mypy": {
+      "status": "PASS",
+      "filesChecked": 71,
+      "errors": 0
+    },
+    "backendUnit": {
+      "status": "PASS",
+      "passed": 108,
+      "failed": 0,
+      "skipped": 0
+    },
+    "backendIntegration": {
+      "status": "PARTIAL",
+      "passed": 31,
+      "failed": 0,
+      "skipped": 1,
+      "skipReason": "tests/integration/test_ws2d4_pipeline_live.py:220 skipped because apps/api/.venv does not install ML embedding packages (covered in ml/.venv)"
+    },
+    "mlTests": {
+      "status": "PASS",
+      "passed": 32,
+      "failed": 0,
+      "skipped": 0,
+      "durationSeconds": 391.01,
+      "hfHubOffline": true
+    },
+    "pnpmTypeCheck": {
+      "status": "PASS",
+      "packages": 5
+    },
+    "pnpmLint": {
+      "status": "PASS",
+      "warningsOrErrors": 0
+    },
+    "pnpmTest": {
+      "status": "PASS",
+      "apiClientPassed": 6,
+      "webPassed": 15
+    },
+    "webProductionBuild": {
+      "status": "PASS",
+      "staticPagesGenerated": 34,
+      "middlewareKb": 94.5
+    }
+  },
+  "studentWorkflows": {
+    "S01_registrationAndEmailOtp": {
+      "status": "PARTIAL",
+      "details": "OAuth buttons rendered; honest SMTP error surfaced with zero leaked dev token; live inbox delivery BLOCKED by external Hosted Supabase SMTP 500 (unverified Resend domain)."
+    },
+    "S02_loginAndInvalidPassword": {
+      "status": "PASS",
+      "details": "Wrong password showed 'Invalid login credentials'; valid synthetic student login redirected cleanly to /overview."
+    },
+    "S03_interactiveOnboarding5Steps": {
+      "status": "PASS",
+      "details": "Completed all 5 onboarding steps interactively; persisted Rohan Kulkarni, IIT Bombay, CGPA 8.9, skills, and goals."
+    },
+    "S04_careerPassportSettingsSync": {
+      "status": "PASS",
+      "details": "Verified bidirectional PostgreSQL persistence between /career-passport (CGPA 8.95, Docker) and /settings (phone +919820155119, Pune)."
+    },
+    "S05_envADiscoveryAndEligibility": {
+      "status": "PASS",
+      "details": "Filtered Python + Bengaluru, ran semantic discovery (16 matches), evaluated eligibility (78%), verified external Apply link and strict exclusion of autonomous submit."
+    },
+    "S06_resumeStudioAndExports": {
+      "status": "PARTIAL",
+      "details": "Generate v1, ATS Check (80%), Tailor v2, and binary PDF (1632 B) & DOCX (36974 B) exports PASS; Chrome DevTools upload_file blocked by MCP workspaceRoots restriction while multipart POST /api/v1/resumes/upload passed in live Phase 3 API checks (201 valid, 422 invalid .exe)."
+    },
+    "S07_agentControlM01M14AndM11": {
+      "status": "PASS",
+      "details": "Verified live SSE stream, M11 Reject halt on Run 1, and M11 Approve & Resume Playwright submission on Kaveri Cloud Sandbox Run 2 (NX-SBX-3EECDC4A) with /applications persistence."
+    },
+    "S08_directSandboxManualApply": {
+      "status": "PASS",
+      "details": "Deccan Robotics form verified with 0 duplicate schedule text and 12/12 labeled accessible inputs; submitted cleanly with confirmation receipt NX-SBX-81F76106."
+    },
+    "S09_notificationsAndWatchtowerEdit": {
+      "status": "PASS",
+      "details": "Marked notification read (200), created Stripe India monitor (201), edited hourly & Paused/Resumed inline (200) across reload, and deleted cleanly (204)."
+    },
+    "S10_voiceCopilotAndHistory": {
+      "status": "PARTIAL",
+      "details": "VoiceDrawer Copilot grounded chat (200), /voice-ai persisted conversation history, and WebSocket ticket connect ('Gemini Live Connected') PASS; Start Microphone triggered Chrome native mic permission dialog stalling DevTools tab, while Phase 3 live WS verified completed & interrupted rows in PG17."
+    },
+    "S11_mockInterviewAi": {
+      "status": "PASS",
+      "details": "Started Backend Engineering Intern interview, submitted 874-char technical answer, received rubric score 92/100 (200), and verified persistence after reload."
+    },
+    "S12_marketAnalytics": {
+      "status": "PASS",
+      "details": "GET /api/v1/analytics/overview (200) rendered 133 active opportunities, 4 applications, top skills, and locations cleanly with 0 console errors."
+    },
+    "S13_publicPagesAndA11ySweep": {
+      "status": "PASS",
+      "details": "/, /about, /features, /how-it-works, /ai-agents rendered with 0 error overlays and 0 desktop overflow; Spline runtime logged third-party Missing property console error on /; textarea id/name gaps noted on /interview and /company/create."
+    },
+    "S14_companyAndUniversityPortals": {
+      "status": "PASS",
+      "details": "Company portal verified /company/dashboard, /company/candidates, /company/create (201), /company/applicants (200); University portal verified /university/dashboard, /university/students, /university/verification (200 Approve Credential)."
+    },
+    "S15_responsiveMobile375x812": {
+      "status": "PARTIAL",
+      "details": "Zero horizontal overflow on /overview, /opportunities, /sandbox/apply/[slug], and /voice-ai; /agent-control-center SVG diagram expanded scrollWidth to 514px vs 375px clientWidth."
+    }
+  },
+  "securityNegativeProbes": {
+    "N01_unauthProtectedRoutes": "PASS",
+    "N02_studentForbiddenFromPortals": "PASS",
+    "N03_crossUserOwnershipIsolation": "PASS",
+    "N04_envAToEnvBBlocking": "PASS",
+    "N05_spoofedApprovalToken": "PASS",
+    "N06_ssrfBlockedPostAndPatch": "PASS",
+    "N07_devFallbackRemoved404": "PASS",
+    "N08_openRedirectSanitized": "PASS",
+    "N09_invalidExtensionUploadRejected": "PASS",
+    "N10_singleUseWsTicketAndPersistence": "PASS"
+  },
+  "integrations": {
+    "geminiRest": "VERIFIED COMPLETE",
+    "geminiLiveWebsocket": "VERIFIED COMPLETE",
+    "olostep": "VERIFIED COMPLETE",
+    "crustdata": "VERIFIED COMPLETE",
+    "hostedStorageRls": "VERIFIED COMPLETE",
+    "redisAndArqWorker": "VERIFIED COMPLETE",
+    "posthog": "VERIFIED COMPLETE",
+    "oauthAuthorizeRedirects": "FUNCTIONALLY COMPLETE, EXTERNAL CONFIGURATION PENDING",
+    "resendAndSupabaseSmtp": "BLOCKED",
+    "sentry": "FUNCTIONALLY COMPLETE, EXTERNAL CONFIGURATION PENDING",
+    "n8nCloudPro": "INTENTIONALLY DEFERRED",
+    "digilockerAndNad": "INTENTIONALLY DEFERRED"
+  },
+  "fixesAppliedThisAudit": [
+    "apps/api/app/api/v1/voice.py: added session_persisted end_session ACK, honest interrupted vs completed status tracking, _open_persist_session dependency_overrides support, and AsyncIterator return annotation",
+    "apps/api/app/automation/playwright_runner.py: gated localhost/127.0.0.1 sandbox exceptions strictly on not settings.is_production",
+    "apps/api/app/api/v1/sandbox.py: tightened /sandbox/submissions boundary check for application_execution_mode and /sandbox/ URL path",
+    "apps/api/app/{schemas/common.py,services/intelligence.py,api/v1/router.py}: added PATCH /api/v1/watchtower/monitors/{monitor_id} with strict ownership and SSRF guards",
+    "packages/api-client + apps/web: added updateWatchtowerMonitor, /voice-ai Copilot conversation history, VoiceDrawer clean WS persistence without duplicate REST createVoiceSession, Input/Select accessibility ids, and removed duplicate / Hybrid schedule label on /sandbox/apply/[slug]"
+  ]
+}
