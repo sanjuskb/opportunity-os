@@ -1,4 +1,5 @@
 import asyncio
+import hmac
 import logging
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -778,7 +779,7 @@ async def upload_resume(
     session: _DbSession,
     file: Annotated[UploadFile, File(...)],
     title: Annotated[str | None, Form()] = None,
-    sync_to_profile: Annotated[bool, Form()] = False,
+    sync_to_profile: Annotated[bool, Form()] = True,
 ) -> ResumeResponse:
     """Upload a PDF/DOCX/TXT/MD/JSON resume, store privately, and extract structured fields."""
     raw_bytes = await file.read()
@@ -1017,7 +1018,7 @@ async def receive_olostep_webhook(
 ) -> dict[str, Any]:
     """Authenticated webhook receiver for Olostep monitor/crawl completion notifications."""
     expected = settings.OLOSTEP_WEBHOOK_SECRET.strip()
-    if not expected or x_olostep_secret != expected:
+    if not expected or not x_olostep_secret or not hmac.compare_digest(x_olostep_secret, expected):
         from app.core.errors import ProblemDetailError
 
         raise ProblemDetailError(

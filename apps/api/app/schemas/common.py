@@ -373,6 +373,13 @@ class ApplicationResponse(CamelModel):
     submission_method: str
     confirmation_code: str | None = None
     created_at: datetime | None = None
+    opportunity_title: str | None = None
+    organization_name: str | None = None
+    opportunity_environment: str | None = None
+    is_simulated: bool | None = None
+    source_url: str | None = None
+    latest_approval_id: UUID | None = None
+    latest_approval_status: str | None = None
 
 
 class ApprovalRequestResponse(CamelModel):

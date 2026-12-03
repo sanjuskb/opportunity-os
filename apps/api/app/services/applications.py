@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ProblemDetailError
 from app.core.observability import track_product_event
-from app.models.entities import Application
+from app.models.entities import Application, ApprovalRequest, Opportunity
 from app.repositories.applications import ApplicationRepository
 from app.repositories.opportunities import OpportunityRepository
 from app.repositories.profiles import ProfileRepository
@@ -46,7 +47,7 @@ class ApplicationService:
         self, user_id: UUID, *, limit: int = 50, offset: int = 0
     ) -> list[ApplicationResponse]:
         rows = await self._repo.list_for_user(user_id, limit=limit, offset=offset)
-        return [self._to_response(r) for r in rows]
+        return await self._hydrate_responses(rows, user_id=user_id)
 
     async def get_application(self, application_id: UUID, user_id: UUID) -> ApplicationResponse:
         record = await self._repo.get_for_user(application_id, user_id)
@@ -57,7 +58,8 @@ class ApplicationService:
                 title="Application Not Found",
                 detail="Requested application does not exist.",
             )
-        return self._to_response(record)
+        hydrated = await self._hydrate_responses([record], user_id=user_id)
+        return hydrated[0]
 
     async def create_application(
         self, user_id: UUID, payload: ApplicationCreateRequest
@@ -199,8 +201,49 @@ class ApplicationService:
             )
         await self._session.commit()
 
+    async def _hydrate_responses(
+        self, rows: list[Application], *, user_id: UUID
+    ) -> list[ApplicationResponse]:
+        if not rows:
+            return []
+        opp_map: dict[UUID, Opportunity] = {}
+        approval_map: dict[UUID, ApprovalRequest] = {}
+        if hasattr(self._session, "execute"):
+            opp_ids = list({r.opportunity_id for r in rows})
+            try:
+                opp_res = await self._session.execute(
+                    select(Opportunity).where(Opportunity.id.in_(opp_ids))
+                )
+                opp_map = {opp.id: opp for opp in opp_res.scalars().all()}
+                apr_res = await self._session.execute(
+                    select(ApprovalRequest)
+                    .where(
+                        ApprovalRequest.user_id == user_id,
+                        ApprovalRequest.opportunity_id.in_(opp_ids),
+                    )
+                    .order_by(ApprovalRequest.created_at.desc())
+                )
+                for apr in apr_res.scalars().all():
+                    approval_map.setdefault(apr.opportunity_id, apr)
+            except Exception:
+                opp_map = {}
+                approval_map = {}
+        return [
+            self._to_response(
+                r,
+                opp=opp_map.get(r.opportunity_id),
+                approval=approval_map.get(r.opportunity_id),
+            )
+            for r in rows
+        ]
+
     @staticmethod
-    def _to_response(record: Application) -> ApplicationResponse:
+    def _to_response(
+        record: Application,
+        *,
+        opp: Opportunity | None = None,
+        approval: ApprovalRequest | None = None,
+    ) -> ApplicationResponse:
         return ApplicationResponse(
             id=record.id,
             user_id=record.user_id,
@@ -210,4 +253,13 @@ class ApplicationService:
             submission_method=record.submission_method or "manual",
             confirmation_code=record.confirmation_code,
             created_at=record.created_at,
+            opportunity_title=opp.title if opp is not None else None,
+            organization_name=opp.organization if opp is not None else None,
+            opportunity_environment=(
+                getattr(opp, "opportunity_environment", None) if opp is not None else None
+            ),
+            is_simulated=(bool(getattr(opp, "is_simulated", False)) if opp is not None else None),
+            source_url=opp.source_url if opp is not None else None,
+            latest_approval_id=approval.id if approval is not None else None,
+            latest_approval_status=approval.status if approval is not None else None,
         )
