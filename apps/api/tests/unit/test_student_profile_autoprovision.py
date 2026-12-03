@@ -95,6 +95,13 @@ class _FakeStudentRepo:
         self.students[user_id] = created
         return created
 
+    async def upsert_for_user(self, user_id: UUID, **kwargs: object) -> SimpleNamespace:
+        record = await self.ensure_for_user(user_id)
+        for key, value in kwargs.items():
+            if value is not None:
+                setattr(record, key, value)
+        return record
+
     async def list_education_for_user(self, user_id: UUID) -> list[SimpleNamespace]:
         return list(self.education.get(user_id, []))
 
@@ -255,3 +262,26 @@ def test_resume_generate_autoprovisions_student_profile_when_missing() -> None:
     assert res.title == "Auto Provisioned Resume"
     assert user_id in student_repo.students
     assert len(created_calls) == 1
+
+
+def test_sync_extracted_profile_merges_resume_skills_case_insensitively() -> None:
+    user_id = uuid4()
+    session = _FakeSession()
+    svc = ResumeService(session)  # type: ignore[arg-type]
+    student_repo = _FakeStudentRepo()
+    existing = asyncio.run(student_repo.ensure_for_user(user_id))
+    existing.skills = ["Python", "Docker"]
+    svc._student_repo = student_repo  # type: ignore[assignment]
+
+    asyncio.run(
+        svc._sync_extracted_profile(
+            user_id,
+            {
+                "profile": {"degree": "B.Tech", "branch_or_specialization": "CSE", "cgpa": 9.2},
+                "normalized_skills": ["python", "FastAPI", "PostgreSQL"],
+            },
+        )
+    )
+    updated = student_repo.students[user_id]
+    assert updated.skills == ["Python", "Docker", "FastAPI", "PostgreSQL"]
+    assert updated.branch == "CSE"
