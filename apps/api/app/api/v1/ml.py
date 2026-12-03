@@ -74,7 +74,9 @@ def _degraded_api_only_health() -> MLHealthResponse:
         loaded_models=[],
         registry_count=0,
         ml_available=False,
-        details={"note": "Running in slim API-only environment without heavy torch ML runtime installed."},
+        details={
+            "note": "Running in slim API-only environment without heavy torch ML runtime installed."
+        },
     )
 
 
