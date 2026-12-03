@@ -65,22 +65,29 @@ def _require_ml_service(request: Request) -> Any:
         ) from exc
 
 
+def _degraded_api_only_health() -> MLHealthResponse:
+    return MLHealthResponse(
+        status="degraded_api_only",
+        readiness="ml_package_not_installed",
+        device="cpu",
+        cuda_available=False,
+        loaded_models=[],
+        registry_count=0,
+        ml_available=False,
+        details={"note": "Running in slim API-only environment without heavy torch ML runtime installed."},
+    )
+
+
 @ml_router.get("/health", response_model=MLHealthResponse)
 async def ml_health(request: Request) -> MLHealthResponse:
     """Non-blocking ML readiness and loaded-model memory telemetry."""
     if getattr(request.app.state, "ml_service", None) is None and not is_ml_subsystem_available():
-        return MLHealthResponse(
-            status="degraded_api_only",
-            readiness="ml_package_not_installed",
-            device="cpu",
-            cuda_available=False,
-            loaded_models=[],
-            registry_count=0,
-            ml_available=False,
-            details={"note": "Running in slim API-only environment without ml.src installed."},
-        )
-    svc = _require_ml_service(request)
-    payload = svc.health_and_readiness()
+        return _degraded_api_only_health()
+    try:
+        svc = _require_ml_service(request)
+        payload = svc.health_and_readiness()
+    except (MLSubsystemUnavailableError, HTTPException, ImportError):
+        return _degraded_api_only_health()
     return MLHealthResponse(**payload.model_dump(), ml_available=True)
 
 

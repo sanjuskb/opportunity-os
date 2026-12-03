@@ -199,3 +199,29 @@ def test_real_ml_endpoints_if_installed_in_environment() -> None:
     payload = res.json()
     assert payload["is_eligible"] is True
     assert payload["score"] > 0
+
+
+def test_ml_health_and_routes_degrade_cleanly_when_torch_absent(monkeypatch: Any) -> None:
+    from app.ml import adapter
+
+    reset_local_rate_limits()
+    monkeypatch.setattr(adapter, "_has_torch_runtime", lambda: False)
+    app = create_application(Settings(ENVIRONMENT="development", REDIS_URL=""))
+    _configure_test_auth(app)
+    client = TestClient(app)
+    headers = _auth_headers()
+
+    assert adapter.is_ml_subsystem_available() is False
+    health = client.get("/api/v1/ml/health", headers=headers)
+    assert health.status_code == 200
+    body = health.json()
+    assert body["status"] == "degraded_api_only"
+    assert body["ml_available"] is False
+
+    resp = client.post(
+        "/api/v1/ml/extract-resume",
+        json={"resume_text": "B.Tech CSE Python"},
+        headers=headers,
+    )
+    assert resp.status_code == 503
+    assert resp.json()["detail"]["status"] == 503
