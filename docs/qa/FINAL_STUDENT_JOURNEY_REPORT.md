@@ -1,0 +1,28 @@
+# NexteRaS — Final End-to-End Student Journey Report
+
+**Primary Student Persona:** `sanjay` (`25211a0571@bvrit.ac.in`, canonical UUID `2d2b67f6-af4f-4727-86ac-9975426dbfa5`)  
+**Audited Commit Range:** `f387c69` -> `a6b8b6a` (`a6b8b6aaaa3de32b8edabaff3e4982c4fdb463c0`)  
+**Test Environment:** Live production Chrome session against `https://nexteras.terrafluxapp.xyz` and `https://api.nexteras.terrafluxapp.xyz`
+
+---
+
+## Journey Walkthrough & Observed Results
+
+| Journey Step | Route(s) | Actions Executed in Chrome | Persistence / Backend Effect | Verdict |
+|---|---|---|---|---|
+| 1. Public Discovery & i18n | `/`, `/about`, `/features`, `/how-it-works`, `/ai-agents`, `/audit-nonexistent-page` | Verified 3D Ecosystem switcher (`Companies`, `Students`, `Reset Overview`), `en->hi->te` persistence across reload, `390x844` drawer, footer nav, branded `404` | `localStorage` + `PATCH /api/v1/users/me`; `0` NexteRaS console errors | **PASS** (after `768caf9` -> `a119bbc`) |
+| 2. Sign-In & Session Persistence | `/login`, `/forgot-password`, `/reset-password`, `/settings` | Email OTP (`791641`), Password (`400` negative + `204` logout + login), Google/GitHub/LinkedIn OIDC callbacks, scanner-safe `/reset-password` | Unified `providers: ["email","google","github","linkedin_oidc"]` on `2d2b67f6...`; session survives reload | **PASS** (after `ad30a3c`/`f5eba6d`) |
+| 3. Student Overview & Onboarding | `/overview`, `/onboarding` | Checked live KPIs (`185->200` opps), tested Step 2 empty College guard + prefilled Decimal `"8.50"` + `"BVRIT"` advance to Step 3 | `GET /analytics/overview` `200`; `PATCH /career-passport/canonical` `200` | **RETEST PASSED** (`a0a013a`, `8ce388d`) |
+| 4. Career Passport & Role Verification | `/career-passport`, `/role-selection` | Created/reloaded/deleted `[AUDIT-TEST]` item (`35%->50%->35%`), verified `#passport-category` a11y (`0` warnings), inspected Company/University modals | `ensure_for_user` prevents first-run `404` (`1c33198`); `GET /role-requests` `200` | **PASS** (`f3fe1c8`, `5a8e981`) |
+| 5. Resume Upload, Sync, Generation, NLI Tailor, Export & Cleanup | `/resume` | Tested `.exe` (`422`); user uploaded `my_resume.pdf` (`1d4fc29f...`, `28422 B`, `0.819`, CGPA `9.20`); generated Master Resume (`201`); edited summary & reloaded; ATS (`80%`); NLI tailor (`50%`, `1` rejected claim); exported PDF (`1522 B`) & DOCX (`36862 B`); verified auto skill-sync (`audit_sync_test.txt` `45->60`) & `204` cleanup | Private Supabase `resumes` bucket (`signedUrl` `200`); real `my_resume.pdf` untouched; PostgreSQL state clean | **RETEST PASSED** (`8ce388d`, `db88509`, `21d5573`) |
+| 6. Opportunity Discovery, Research, Eligibility & Watchtower | `/opportunities`, `/opportunities/[id]`, `/notifications` | Cursor pagination `60->120->180` (`0` dupes), `?environment=simulation`, `"AI Intern Hyderabad"` live research (`9` new), `19bdda09...` eligibility (`32.5`), save/unsave reload, `Deadline TBD` `.ics` (`200`), Watchtower CRUD + `.local` SSRF (`422`) | `totalAccepted: 800->804`; synthetic `[AUDIT-TEST]` monitor deleted (`204`) | **RETEST PASSED** (`db88509`/`cff227e`, `8e057ec`) |
+| 7. AI Copilot, Interview & Voice AI | `/voice-ai`, `/interview`, `VoiceDrawer` | Text Copilot chat with `gemini-3-flash-preview` (`3` live tools, reload persistence); Mock Interview `3`-turn (`98.33/100`, `Strengths` + `Next Improvements`); Hindi Voice Drawer + `POST /voice/tickets` (`200`) | PostgreSQL conversation & interview rows persisted; live mic paused at human permission boundary | **PASS** (`VOI-02`/`VOI-03`), **PARTIAL** (`VOI-01` mic) |
+| 8. Env A Protection vs Env B Full Autonomous Sandbox Submissions | `/opportunities/[id]`, `/agent-control-center`, `/sandbox/apply/[slug]`, `/applications` | Verified Env A `403` + manual draft create/reload/hydrated Card/delete (`204`); verified pinned Env A `requires_manual_completion` (`approvalRequestId: null`); submitted all 3 Sandbox partners (`Deccan` `NX-SBX-2E1A39BE`, `Nalanda` Playwright + M11 `Approve & Resume Agent` -> `NX-SBX-2B2BB338`, `Kaveri` dry-run M11 -> `Execute Approved Submit` fallback -> `NX-SBX-9755FC7C`) | PostgreSQL `applications` shows `3` submitted Env B rows (`applicationsByStatus: {"submitted": 3}` on `/analytics`); pre/post Playwright PNGs captured; `0` pending approvals left | **RETEST PASSED** (`21d5573`/`8e057ec`, `a7e2f26`/`79bdd23`) |
+| 9. Settings, Unsubscribe & Analytics | `/settings`, `/analytics`, `/preferences/unsubscribe` | Updated `quietHoursEnd` `7->8->7` (`200`) with hard-reload verification; checked invalid (`400`) & missing (`422`) unsubscribe tokens; checked `/analytics` live metrics (`200` opps, `3` apps) | PostgreSQL `user_preferences` & PostHog `6` dashboards confirmed live (`$ip: null`) | **PASS** |
+
+---
+
+## Synthetic vs Real Account Hygiene Final Check
+- **Retained User Data:** `my_resume.pdf` (`1d4fc29f-c2eb-4cdd-8f83-b0f73979cbc6`, `updatedAt: 2026-12-03T10:02:01.707987Z`), canonical CGPA `9.20`, `completenessScore: 45`, `skills: []`, quiet hours `22`–`7`, active role `student (verified)`.
+- **Submitted Sandbox Applications (Env B Only):** Deccan (`f509054d-3721-41b8-9634-29f4cdb75691` / `NX-SBX-2E1A39BE`), Nalanda (`33623f61-22d7-4c7d-9593-301e2e18a259` / `NX-SBX-2B2BB338`), Kaveri (`9ca3a523-4898-44d4-baa8-bdb37d94ea14` / `NX-SBX-9755FC7C`).
+- **Deleted Synthetic Artifacts:** All temporary Env A drafts (`f5f0a51c...`, `ec215bc3...`, `d198153b...`, `3cad3414...`), test Passport items, test resumes (`ed0cdb07...`, `644ae652...`, `e37a420a...`), test Watchtower monitors, and test pending approvals were rejected/deleted (`204`). Zero Env A real external applications were submitted.
