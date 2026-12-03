@@ -103,4 +103,17 @@ test('Onboarding step 2 validation requires college, fullName, branch, and valid
   assert.match(oppsListSource, /id="filter-category"/);
   assert.match(oppDetailSource, /Add to Calendar \(\.ics\)/);
   assert.match(oppDetailSource, /Deadline TBD/);
+
+  const passportSource = readFileSync(
+    resolve(process.cwd(), 'src/app/career-passport/page.tsx'),
+    'utf8'
+  );
+  const interviewSource = readFileSync(
+    resolve(process.cwd(), 'src/app/interview/page.tsx'),
+    'utf8'
+  );
+  assert.match(passportSource, /id="passport-category"/);
+  assert.match(passportSource, /name="passportCategory"/);
+  assert.match(interviewSource, /latestFeedback\.strengths/);
+  assert.match(interviewSource, /latestFeedback\.improvements/);
 });
