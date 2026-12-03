@@ -119,6 +119,19 @@ class StudentProfileRepository:
         await self._session.refresh(existing)
         return existing
 
+    async def ensure_for_user(self, user_id: UUID) -> StudentProfile:
+        """Return existing StudentProfile or initialize an editable default row."""
+        existing = await self.get_by_user_id(user_id)
+        if existing is not None:
+            return existing
+        return await self.upsert_for_user(
+            user_id,
+            college_name="Pending College Details",
+            degree="B.Tech",
+            branch="Computer Science",
+            graduation_year=2027,
+        )
+
     async def list_education_for_user(self, user_id: UUID) -> list[Education]:
         student = await self.get_by_user_id(user_id)
         if student is None:

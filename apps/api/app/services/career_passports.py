@@ -164,19 +164,43 @@ class CareerPassportService:
                 embedding_adapter=self._embedding_adapter,
             )
 
-    async def get_passport(self, user_id: UUID) -> CareerPassportResponse:
+    async def _ensure_student_and_passport(self, user_id: UUID) -> CareerPassport:
+        """Ensure base profile, student profile, and career passport exist for item/passport ops."""
         passport = await self._repo.get_by_user_id(user_id)
-        if passport is None:
-            student = await self._student_repo.get_by_user_id(user_id)
-            if student is None:
+        if passport is not None:
+            return passport
+
+        profile = await self._profile_repo.get_by_user_id(user_id)
+        if profile is None and hasattr(self._profile_repo, "ensure_for_user"):
+            profile = await self._profile_repo.ensure_for_user(user_id)
+        if profile is None:
+            raise ProblemDetailError(
+                status_code=404,
+                problem_type="urn:problem:not_found",
+                title="Profile Not Found",
+                detail="Authenticated user profile does not exist.",
+            )
+
+        student = await self._student_repo.get_by_user_id(user_id)
+        if student is None:
+            if hasattr(self._student_repo, "ensure_for_user"):
+                student = await self._student_repo.ensure_for_user(user_id)
+            else:
                 raise ProblemDetailError(
                     status_code=404,
                     problem_type="urn:problem:not_found",
                     title="Student Profile Not Found",
                     detail="Create a student profile before accessing Career Passport.",
                 )
-            passport = await self._repo.upsert_for_user(user_id)
-            assert passport is not None
+
+        passport = await self._repo.upsert_for_user(user_id)
+        assert passport is not None
+        return passport
+
+    async def get_passport(self, user_id: UUID) -> CareerPassportResponse:
+        had_passport = await self._repo.get_by_user_id(user_id) is not None
+        passport = await self._ensure_student_and_passport(user_id)
+        if not had_passport:
             await self._session.commit()
         return self._to_response(passport)
 
@@ -395,18 +419,7 @@ class CareerPassportService:
     async def add_item(
         self, user_id: UUID, payload: CareerPassportItemCreateRequest
     ) -> CareerPassportResponse:
-        passport = await self._repo.get_by_user_id(user_id)
-        if passport is None:
-            student = await self._student_repo.get_by_user_id(user_id)
-            if student is None:
-                raise ProblemDetailError(
-                    status_code=404,
-                    problem_type="urn:problem:not_found",
-                    title="Student Profile Not Found",
-                    detail="Create a student profile before adding Career Passport items.",
-                )
-            passport = await self._repo.upsert_for_user(user_id)
-            assert passport is not None
+        passport = await self._ensure_student_and_passport(user_id)
 
         item_entry: dict[str, Any] = {**payload.data, "id": str(uuid4())}
         current_items: list[Any] = list(getattr(passport, payload.category) or [])
