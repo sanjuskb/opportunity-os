@@ -18,3 +18,16 @@ id = "generic-api-key"
     '''"olo_(?:live_)?test_[a-z0-9_]+"''',
     '''"crust_test_[a-z0-9_]+"''',
   ]
+
+  [[rules.allowlists]]
+  description = "Allowlist strictly known synthetic n8n test literals in automated test files"
+  condition = "AND"
+  regexTarget = "line"
+  paths = [
+    '''^apps/api/tests/(?:unit|integration)/test_n8n_(?:automation_security|outbox_postgres_live)\.py$''',
+  ]
+  regexes = [
+    '''"live-pg-test-jwt-secret-min-32-chars-ok"''',
+    '''"live-test-unsub-secret-key-32chars"''',
+    '''"rotated-previous-secret-1234567"''',
+  ]

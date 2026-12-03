@@ -22,7 +22,7 @@ All automated checks below were executed directly against the consolidated `deve
 | **Backend Unit & Security** | `apps/api/.venv/Scripts/pytest.exe tests/unit` | `129/129` passed (JWT auth, RBAC, IDOR, migrations static, n8n static + security, LangGraph WS8 orchestrator, voice WebSocket/Gemini failover, resumes, embeddings, worker). |
 | **Backend Integration (Offline / Non-DB)** | `apps/api/.venv/Scripts/pytest.exe tests/integration` | `15 passed, 18 skipped` (`test_ml_routes.py` 4/4, `test_protected_routes_and_voice.py` 9/9, `test_automation_jobs_ws7_ws9.py` 1/2, `test_intelligence_live.py` 1/2; 18 live PostgreSQL/Redis tests skipped cleanly because local Docker Postgres `127.0.0.1:54332` and Redis `127.0.0.1:6379` are not running). |
 | **ML Full Offline Suite** | `HF_HUB_OFFLINE=1 PYTHONPATH=. ml/.venv/Scripts/pytest.exe ml/tests` | `32/32` passed (MiniLM v1 fine-tuned inference, multilingual MiniLM-L12, DeBERTa NLI, extraction, eligibility, ranking, verification, LangGraph/FastAPI E2E). |
-| **Git Hygiene & Secrets** | `git diff --check` + tracked secret scan | Clean (`0` whitespace errors; `.env`, `apps/web/.env.local`, and backups remain untracked/ignored). |
+| **Git Hygiene & Secrets** | `git diff --check` + `.gitleaks.toml` + `security-checks.yml` | Clean (`0` whitespace errors; `.env`, `apps/web/.env.local`, and backups remain untracked/ignored; `.gitleaks.toml` strictly scopes synthetic n8n test literals in `71845e9`). |
 
 ---
 
