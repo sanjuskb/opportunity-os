@@ -3,6 +3,7 @@ import assert from 'node:assert';
 import { MOCK_OPPORTUNITIES, MOCK_ELIGIBILITY_CACHE } from '../src/lib/mock-data/opportunities.ts';
 import { CURRENT_STUDENT, MOCK_CANDIDATES } from '../src/lib/mock-data/students.ts';
 import { APP_CONFIG } from '@opportunity-os/shared-config';
+import { validateOnboardingStep } from '../src/lib/validation/onboarding.ts';
 
 test('Mock opportunities dataset is robust and adheres to NexteRaS schema', () => {
   assert.ok(MOCK_OPPORTUNITIES.length >= 6, 'Must provide at least 6 ingested opportunities');
@@ -45,4 +46,32 @@ test('Explainable match breakdown provides deterministic pre-checks and skill ov
   assert.strictEqual(match.deterministicChecks.degreeMatched, true);
   assert.strictEqual(match.deterministicChecks.cgpaMatched, true);
   assert.ok(match.skillOverlap.matchedSkills.length > 0);
+});
+
+test('Onboarding step 2 validation requires college, fullName, branch, and valid CGPA', async () => {
+  assert.equal(
+    validateOnboardingStep(2, { fullName: '', collegeName: 'BVRIT', branch: 'CSE', cgpa: 8.5 }),
+    'Enter your full name before continuing.'
+  );
+  assert.equal(
+    validateOnboardingStep(2, { fullName: 'Sanjay', collegeName: '  ', branch: 'CSE', cgpa: 8.5 }),
+    'Enter your college or university name before continuing.'
+  );
+  assert.equal(
+    validateOnboardingStep(2, { fullName: 'Sanjay', collegeName: 'BVRIT', branch: 'CSE', cgpa: 11 }),
+    'Current CGPA / Percentage must be between 0.0 and 10.0.'
+  );
+  assert.equal(
+    validateOnboardingStep(2, { fullName: 'Sanjay', collegeName: 'BVRIT', branch: 'CSE', cgpa: 8.5 }),
+    null
+  );
+
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const roleSource = readFileSync(
+    resolve(process.cwd(), 'src/app/role-selection/page.tsx'),
+    'utf8'
+  );
+  assert.match(roleSource, /useRoleUpgradeRequests/);
+  assert.match(roleSource, /Active Role:/);
 });
