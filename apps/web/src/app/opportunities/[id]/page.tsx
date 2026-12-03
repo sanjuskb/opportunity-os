@@ -173,21 +173,21 @@ export default function OpportunityDetailPage({ params }: { params: Promise<{ id
                 {opportunity.stipendOrSalary && (
                   <span className="text-emerald-400 font-bold">{opportunity.stipendOrSalary}</span>
                 )}
-                {opportunity.deadline && (
-                  <span className="flex flex-wrap items-center gap-2 text-amber-400">
-                    <span className="flex items-center gap-1">
-                      <Calendar className="h-4 w-4" />
-                      Deadline: {new Date(opportunity.deadline).toLocaleDateString()}
-                    </span>
-                    <a
-                      href={apiClient.getOpportunityCalendarUrl(opportunity.id)}
-                      download={`nexteras-deadline-${opportunity.id}.ics`}
-                      className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/20 transition"
-                    >
-                      Add to Calendar (.ics)
-                    </a>
+                <span className="flex flex-wrap items-center gap-2 text-amber-400">
+                  <span className="flex items-center gap-1">
+                    <Calendar className="h-4 w-4" />
+                    {opportunity.deadline
+                      ? `Deadline: ${new Date(opportunity.deadline).toLocaleDateString()}`
+                      : 'Deadline TBD'}
                   </span>
-                )}
+                  <a
+                    href={apiClient.getOpportunityCalendarUrl(opportunity.id)}
+                    download={`nexteras-deadline-${opportunity.id}.ics`}
+                    className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/20 transition"
+                  >
+                    Add to Calendar (.ics)
+                  </a>
+                </span>
               </div>
             </div>
 

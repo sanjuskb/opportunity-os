@@ -49,6 +49,10 @@ export default function OpportunitiesPage() {
   const [selectedCity, setSelectedCity] = useState<string>('');
   const [selectedWorkMode, setSelectedWorkMode] = useState<string>('all');
   const [semanticHits, setSemanticHits] = useState<ApiOpportunity[] | null>(null);
+  const [extraOpportunities, setExtraOpportunities] = useState<ApiOpportunity[]>([]);
+  const [extraNextCursor, setExtraNextCursor] = useState<string | null>(null);
+  const [extraHasMore, setExtraHasMore] = useState<boolean | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [researchBusy, setResearchBusy] = useState(false);
   const [researchStatus, setResearchStatus] = useState<string | null>(null);
   const autoSyncedRef = useRef(false);
@@ -74,7 +78,56 @@ export default function OpportunitiesPage() {
   const toggleSave = useToggleSaveOpportunity();
   const createApp = useCreateApplication();
 
-  const opportunities = semanticHits ?? oppPage?.items ?? [];
+  useEffect(() => {
+    setExtraOpportunities([]);
+    setExtraNextCursor(null);
+    setExtraHasMore(null);
+  }, [environmentFilter, selectedState, selectedCity, selectedWorkMode]);
+
+  const mergedCatalogItems = React.useMemo(() => {
+    const baseItems = oppPage?.items ?? [];
+    if (extraOpportunities.length === 0) return baseItems;
+    const seen = new Set(baseItems.map((o) => o.id));
+    const combined = [...baseItems];
+    for (const item of extraOpportunities) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        combined.push(item);
+      }
+    }
+    return combined;
+  }, [oppPage?.items, extraOpportunities]);
+
+  const opportunities = semanticHits ?? mergedCatalogItems;
+  const activeCursor = extraNextCursor ?? oppPage?.nextCursor ?? null;
+  const hasMoreCatalog =
+    semanticHits === null &&
+    Boolean(activeCursor) &&
+    (extraHasMore !== null ? extraHasMore : Boolean(oppPage?.hasMore));
+
+  const handleLoadMore = async () => {
+    if (!activeCursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const nextPage = await apiClient.listOpportunities({
+        cursor: activeCursor,
+        limit: 60,
+        environment: environmentFilter,
+        country: 'India',
+        state: selectedState || undefined,
+        city: selectedCity || undefined,
+        workMode:
+          selectedWorkMode !== 'all'
+            ? (selectedWorkMode as 'onsite' | 'hybrid' | 'remote')
+            : undefined,
+      });
+      setExtraOpportunities((prev) => [...prev, ...nextPage.items]);
+      setExtraNextCursor(nextPage.nextCursor ?? null);
+      setExtraHasMore(nextPage.hasMore);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
   const savedSet = new Set((savedRows ?? []).map((r) => r.id));
   const appliedSet = new Set((applications ?? []).map((a) => a.opportunityId));
 
@@ -267,6 +320,9 @@ export default function OpportunitiesPage() {
         <div className="grid grid-cols-1 md:grid-cols-6 gap-3 p-4 rounded-xl border border-slate-800 bg-[#0B0F19]">
           <div className="md:col-span-2">
             <Input
+              id="opportunities-search"
+              name="searchQuery"
+              aria-label="Search opportunities"
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
@@ -283,6 +339,9 @@ export default function OpportunitiesPage() {
           </div>
 
           <select
+            id="filter-city"
+            name="city"
+            aria-label="Filter by City"
             value={selectedCity}
             onChange={(e) => setSelectedCity(e.target.value)}
             className="flex h-10 w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-slate-200"
@@ -297,6 +356,9 @@ export default function OpportunitiesPage() {
           </select>
 
           <select
+            id="filter-state"
+            name="state"
+            aria-label="Filter by State"
             value={selectedState}
             onChange={(e) => setSelectedState(e.target.value)}
             className="flex h-10 w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-slate-200"
@@ -310,6 +372,9 @@ export default function OpportunitiesPage() {
           </select>
 
           <select
+            id="filter-work-mode"
+            name="workMode"
+            aria-label="Filter by Work Mode"
             value={selectedWorkMode}
             onChange={(e) => setSelectedWorkMode(e.target.value)}
             className="flex h-10 w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-slate-200"
@@ -321,6 +386,9 @@ export default function OpportunitiesPage() {
           </select>
 
           <select
+            id="filter-category"
+            name="category"
+            aria-label="Filter by Category"
             value={selectedType}
             onChange={(e) => setSelectedType(e.target.value)}
             className="flex h-10 w-full rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-xs text-slate-200"
@@ -557,6 +625,19 @@ export default function OpportunitiesPage() {
                 </Card>
               );
             })}
+          </div>
+        )}
+
+        {hasMoreCatalog && (
+          <div className="flex justify-center pt-2">
+            <Button
+              variant="outline"
+              size="md"
+              isLoading={loadingMore}
+              onClick={() => void handleLoadMore()}
+            >
+              <span>Load More Opportunities</span>
+            </Button>
           </div>
         )}
       </div>
