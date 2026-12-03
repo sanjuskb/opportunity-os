@@ -580,6 +580,7 @@ async def execute_approved_submission(
         )
     ).scalar_one_or_none()
 
+    candidate_values = _build_candidate_field_map(profile, student, latest_resume)
     screenshot_dir = Path(settings.PLAYWRIGHT_SCREENSHOT_DIR)
     screenshot_dir.mkdir(parents=True, exist_ok=True)
     post_shot_path = screenshot_dir / f"submitted_{application_id}_{approval.id}.png"
@@ -612,11 +613,20 @@ async def execute_approved_submission(
                     state="visible", timeout=12000
                 )
             for sel, val in filled_fields.items():
-                if "file" in sel:
+                if "file" in sel or not val:
                     continue
                 loc = page.locator(sel).first
                 if await loc.count() > 0 and await loc.is_visible():
                     await loc.fill(val)
+            for selector_keys, value in candidate_values.items():
+                if not value:
+                    continue
+                for sel in selector_keys:
+                    loc = page.locator(sel).first
+                    if await loc.count() > 0 and await loc.is_visible():
+                        if not (await loc.input_value()).strip():
+                            await loc.fill(value)
+                        break
             file_input = page.locator("input[type='file'][name='resume'], input[type='file']").first
             if await file_input.count() > 0:
                 await file_input.set_input_files(str(temp_resume_pdf))
