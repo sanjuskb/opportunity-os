@@ -49,6 +49,7 @@ export function UnifiedPlatformSection() {
 
   return (
     <section
+      id="unified-platform"
       ref={ref}
       className="relative py-28 lg:py-36 border-b border-white/[0.06] bg-[#080B10] overflow-hidden"
     >

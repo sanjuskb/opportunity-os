@@ -16,7 +16,7 @@ const DynamicEcosystemCampus = dynamic(
 );
 
 export function HeroSection() {
-  const [activeRole, setActiveRole] = useState<EcosystemRole>('students');
+  const [activeRole, setActiveRole] = useState<EcosystemRole | 'core'>('students');
 
   return (
     <section
@@ -42,6 +42,7 @@ export function HeroSection() {
             <DynamicEcosystemCampus
               activeRole={activeRole}
               onRoleChange={setActiveRole}
+              onReset={() => setActiveRole('core')}
             />
           </div>
         </div>

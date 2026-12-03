@@ -1,4 +1,5 @@
 import React from 'react';
+import Link from 'next/link';
 import { LandingNavbar } from '../components/landing/navigation/LandingNavbar';
 import { HeroSection } from '../components/landing/hero/HeroSection';
 import { ProblemSection } from '../components/landing/sections/ProblemSection';
@@ -48,7 +49,7 @@ export default function HomePage() {
 
       {/* 3. Architectural Footer */}
       <footer className="border-t border-white/[0.06] bg-[#05070A] py-12 px-4 sm:px-6 lg:px-8 text-xs text-slate-500">
-        <div className="mx-auto max-w-7xl flex flex-col sm:flex-row items-center justify-between gap-6">
+        <div className="mx-auto max-w-7xl flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-3">
             <span className="font-semibold text-slate-300">NexteRaS</span>
             <span>•</span>
@@ -57,7 +58,25 @@ export default function HomePage() {
             <span className="font-mono text-cyan-400">Team SyNtRax</span>
           </div>
 
-          <div className="text-center sm:text-right text-slate-500 text-[11px] font-mono">
+          <nav aria-label="Footer navigation" className="flex flex-wrap items-center justify-center gap-5 text-slate-400">
+            <Link href="/about" className="hover:text-cyan-300 transition-colors">
+              About
+            </Link>
+            <Link href="/features" className="hover:text-cyan-300 transition-colors">
+              Features
+            </Link>
+            <Link href="/how-it-works" className="hover:text-cyan-300 transition-colors">
+              How It Works
+            </Link>
+            <Link href="/ai-agents" className="hover:text-cyan-300 transition-colors">
+              AI Agents
+            </Link>
+            <Link href="/sandbox/companies" className="hover:text-cyan-300 transition-colors">
+              Sandbox Portal
+            </Link>
+          </nav>
+
+          <div className="text-center md:text-right text-slate-500 text-[11px] font-mono">
             <span>Neural Transit Atlas & Architectural Maquette</span>
             <span className="mx-2">•</span>
             <span>Apache-2.0 License</span>

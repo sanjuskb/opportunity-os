@@ -27,7 +27,7 @@ const ROLES: {
     color: '#06B6D4',
     activeBorder: 'border-cyan-500/50',
     activeBg: 'bg-cyan-950/30 text-cyan-300',
-    description: 'Verify eligibility, generate tailored ATS resumes, and voice-apply in 7 regional languages.',
+    description: 'Verify eligibility, generate tailored ATS resumes, and voice-apply in 9 regional languages.',
     icon: GraduationCap,
   },
   {
