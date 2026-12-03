@@ -107,7 +107,10 @@ CAREER_TOOL_DECLARATIONS: list[dict[str, Any]] = [
         "parameters": {
             "type": "OBJECT",
             "properties": {
-                "opportunity_id": {"type": "STRING", "description": "UUID of the target opportunity."},
+                "opportunity_id": {
+                    "type": "STRING",
+                    "description": "UUID of the target opportunity.",
+                },
                 "custom_focus": {"type": "STRING", "description": "Optional tailoring emphasis."},
             },
             "required": ["opportunity_id"],
@@ -124,7 +127,10 @@ CAREER_TOOL_DECLARATIONS: list[dict[str, Any]] = [
                     "type": "STRING",
                     "description": "Optional specific opportunity UUID.",
                 },
-                "language": {"type": "STRING", "description": "Preferred ISO code (en, hi, te, ta, kn, ml, bn, mr, gu)."},
+                "language": {
+                    "type": "STRING",
+                    "description": "Preferred ISO code (en, hi, te, ta, kn, ml, bn, mr, gu).",
+                },
             },
             "required": ["query"],
         },
@@ -147,7 +153,10 @@ CAREER_TOOL_DECLARATIONS: list[dict[str, Any]] = [
         "parameters": {
             "type": "OBJECT",
             "properties": {
-                "target_organization": {"type": "STRING", "description": "Company or organization name."},
+                "target_organization": {
+                    "type": "STRING",
+                    "description": "Company or organization name.",
+                },
                 "target_url": {"type": "STRING", "description": "Optional public career page URL."},
                 "frequency": {"type": "STRING", "description": "hourly, daily, or weekly."},
             },
@@ -226,7 +235,10 @@ class GeminiClient:
                 for api_key in self._api_keys:
                     if api_key in bad_keys:
                         continue
-                    if attempts >= max_attempts or (time.monotonic() - started) >= max_budget_seconds:
+                    if (
+                        attempts >= max_attempts
+                        or (time.monotonic() - started) >= max_budget_seconds
+                    ):
                         break
                     attempts += 1
                     url = f"{self._base_url}/models/{model_name}:generateContent"
@@ -418,11 +430,16 @@ class GeminiClient:
         lang_name = SUPPORTED_LANGUAGE_NAMES.get(language, language)
         low = user_message.lower()
         if tool_executor is not None:
-            if any(k in low for k in ("create resume", "generate resume", "build resume", "make resume")):
-                res = await tool_executor("generate_resume_from_passport", {"custom_focus": user_message})
+            if any(
+                k in low
+                for k in ("create resume", "generate resume", "build resume", "make resume")
+            ):
+                res = await tool_executor(
+                    "generate_resume_from_passport", {"custom_focus": user_message}
+                )
                 if res.get("resumeId"):
                     return (
-                        f"[{lang_name}] Created ATS resume \"{res.get('title')}\" from your Career Passport. "
+                        f'[{lang_name}] Created ATS resume "{res.get("title")}" from your Career Passport. '
                         f"Download PDF/DOCX anytime in Resume Studio."
                     )
             if any(k in low for k in ("mock interview", "practice interview", "start interview")):

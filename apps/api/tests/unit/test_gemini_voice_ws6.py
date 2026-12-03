@@ -290,7 +290,9 @@ def test_websocket_voice_persists_completed_and_interrupted_status(
             assert ws.receive_json()["event"] == "session_ready"
             ws.send_text('{"event": "session_init", "language": "mr"}')
             assert ws.receive_json()["event"] == "session_acknowledged"
-            ws.send_text('{"event": "text_turn", "text": "Show FastAPI internships", "language": "mr"}')
+            ws.send_text(
+                '{"event": "text_turn", "text": "Show FastAPI internships", "language": "mr"}'
+            )
             assert ws.receive_json()["event"] == "ai_transcript"
             assert ws.receive_json()["event"] == "turn_complete"
             ws.send_text('{"event": "end_session"}')
@@ -367,4 +369,3 @@ async def test_gemini_client_failover_immediately_on_upstream_503(
     assert len(seen_calls) == 2
     assert seen_calls[0][0] == "gemini-3-flash-preview"
     assert seen_calls[1][0] != "gemini-3-flash-preview"
-

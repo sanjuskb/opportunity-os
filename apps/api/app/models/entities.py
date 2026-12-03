@@ -56,9 +56,7 @@ class Profile(Base):
         nullable=True,
     )
     verified_university_name: Mapped[str | None] = mapped_column(Text, nullable=True)
-    welcome_sent_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    welcome_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -971,9 +969,7 @@ class UserPreferences(Base):
     preferred_locations: Mapped[list[str]] = mapped_column(
         ARRAY(Text), nullable=True, server_default="{}"
     )
-    remote_only: Mapped[bool | None] = mapped_column(
-        Boolean, nullable=True, server_default="false"
-    )
+    remote_only: Mapped[bool | None] = mapped_column(Boolean, nullable=True, server_default="false")
     min_stipend: Mapped[Decimal | None] = mapped_column(
         Numeric(10, 2), nullable=True, server_default="0"
     )
@@ -984,16 +980,14 @@ class UserPreferences(Base):
     email_urgent: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     whatsapp_urgent: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     whatsapp_phone: Mapped[str | None] = mapped_column(Text, nullable=True)
-    whatsapp_verified: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, server_default="false"
-    )
+    whatsapp_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     calendar_invites: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     timezone: Mapped[str] = mapped_column(Text, nullable=False, server_default="Asia/Kolkata")
-    quiet_hours_start: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="22")
-    quiet_hours_end: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="7")
-    unsubscribed_all: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, server_default="false"
+    quiet_hours_start: Mapped[int] = mapped_column(
+        SmallInteger, nullable=False, server_default="22"
     )
+    quiet_hours_end: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="7")
+    unsubscribed_all: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -1019,9 +1013,7 @@ class AutomationOutboxEvent(Base):
         nullable=True,
     )
     idempotency_key: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
-    payload: Mapped[dict[str, Any]] = mapped_column(
-        JSONB, nullable=False, server_default="{}"
-    )
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, server_default="{}")
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="pending")
     retry_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     max_retries: Mapped[int] = mapped_column(Integer, nullable=False, server_default="5")
@@ -1030,9 +1022,7 @@ class AutomationOutboxEvent(Base):
     )
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     last_error_classification: Mapped[str | None] = mapped_column(String(40), nullable=True)
-    dispatched_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    dispatched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

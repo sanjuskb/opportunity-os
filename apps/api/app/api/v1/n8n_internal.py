@@ -81,7 +81,11 @@ def _is_usable_token(val: str) -> bool:
 
 def _public_api_v1_base(cfg: Any) -> str:
     """Resolve the public `/api/v1` base URL for direct API links (.ics downloads, RFC 8058 unsubscribe)."""
-    explicit = (getattr(cfg, "NEXT_PUBLIC_API_BASE_URL", "") or os.getenv("NEXT_PUBLIC_API_BASE_URL", "")).strip().rstrip("/")
+    explicit = (
+        (getattr(cfg, "NEXT_PUBLIC_API_BASE_URL", "") or os.getenv("NEXT_PUBLIC_API_BASE_URL", ""))
+        .strip()
+        .rstrip("/")
+    )
     if explicit.startswith(("https://", "http://")):
         return explicit if explicit.endswith("/api/v1") else f"{explicit}/api/v1"
     return f"{cfg.NEXT_PUBLIC_APP_URL.rstrip('/')}/api/v1"
