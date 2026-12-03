@@ -96,6 +96,7 @@ _SECRET_VALUE_PATTERNS = (
     re.compile(r"\bre_[0-9A-Za-z_]{16,}\b"),
     re.compile(r"\beyJ[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\b"),
     re.compile(r"(?:postgres(?:ql)?(?:\+\w+)?|redis|rediss)://[^@\s]+@[^\s]+", re.IGNORECASE),
+    re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b"),
 )
 
 _REDACTED = "[Filtered]"

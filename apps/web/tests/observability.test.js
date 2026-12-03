@@ -54,7 +54,7 @@ test('scrubSentryPayload strips PII, cookies, request bodies, and sensitive extr
       values: [
         {
           type: 'Error',
-          value: 'Failed with Bearer token_abc_123',
+          value: 'Failed with Bearer token_abc_123 for student@bvrit.ac.in',
           stacktrace: { frames: [{ filename: 'page.tsx', vars: { secret: '123' } }] },
         },
       ],
@@ -74,6 +74,7 @@ test('scrubSentryPayload strips PII, cookies, request bodies, and sensitive extr
   assert.equal(out.extra.transcript, '[Filtered]');
   assert.equal(out.extra.safeCount, 5);
   assert.equal(out.exception.values[0].value.includes('token_abc_123'), false);
+  assert.equal(out.exception.values[0].value.includes('student@bvrit.ac.in'), false);
   assert.equal('vars' in out.exception.values[0].stacktrace.frames[0], false);
 });
 

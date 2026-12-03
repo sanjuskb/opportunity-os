@@ -70,7 +70,7 @@ def test_scrub_sentry_event_drops_4xx_problem_detail_and_redacts_secrets_and_pii
             "values": [
                 {
                     "type": "RuntimeError",
-                    "value": "Failed connecting postgres://postgres:supersecret@db.internal:5432/postgres",
+                    "value": "Failed connecting postgres://postgres:supersecret@db.internal:5432/postgres for leak@example.com",
                     "stacktrace": {
                         "frames": [{"filename": "app.py", "vars": {"secret": "leaked"}}]
                     },
@@ -97,6 +97,7 @@ def test_scrub_sentry_event_drops_4xx_problem_detail_and_redacts_secrets_and_pii
     assert scrubbed["extra"]["safe_count"] == 3
     assert "sntryh_" not in scrubbed["extra"]["note"]
     assert "supersecret" not in scrubbed["exception"]["values"][0]["value"]
+    assert "leak@example.com" not in scrubbed["exception"]["values"][0]["value"]
     assert "vars" not in scrubbed["exception"]["values"][0]["stacktrace"]["frames"][0]
 
 
