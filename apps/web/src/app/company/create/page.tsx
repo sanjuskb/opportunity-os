@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { PlusCircle } from 'lucide-react';
@@ -10,11 +11,16 @@ import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { Select } from '../../../components/ui/Select';
 import { useAuth } from '@/components/auth/AuthProvider';
+import { useUserProfile } from '@/lib/queries/useOpportunityOs';
 
 export default function CreateOpportunityPage() {
   const router = useRouter();
   const qc = useQueryClient();
   const { user, apiClient } = useAuth();
+  const { data: userProfile } = useUserProfile();
+  const requiresCompanyRole = Boolean(
+    userProfile && (userProfile.userRole ?? 'student') !== 'company'
+  );
 
   const [title, setTitle] = useState('');
   const [organization, setOrganization] = useState('');
@@ -66,6 +72,15 @@ export default function CreateOpportunityPage() {
           </p>
         </div>
 
+        {requiresCompanyRole && (
+          <div className="p-4 rounded-xl border border-amber-500/40 bg-amber-950/30 text-xs text-amber-200 flex items-center justify-between gap-3">
+            <span>Recruiter portal endpoints require your workspace role to be set to Company.</span>
+            <Link href="/role-selection">
+              <Button variant="outline" size="sm">Switch Workspace Role</Button>
+            </Link>
+          </div>
+        )}
+
         {errorMsg && (
           <div className="p-3 rounded-xl border border-rose-500/40 bg-rose-950/30 text-xs text-rose-200">
             {errorMsg}
@@ -116,7 +131,7 @@ export default function CreateOpportunityPage() {
 
           <div className="flex justify-end gap-3">
             <Button type="button" variant="outline" size="md" onClick={() => router.back()}>Cancel</Button>
-            <Button type="submit" variant="glow" size="md" isLoading={busy} disabled={!user}>
+            <Button type="submit" variant="glow" size="md" isLoading={busy} disabled={!user || requiresCompanyRole}>
               <PlusCircle className="h-4 w-4 mr-1.5" />
               <span>Publish to Ecosystem</span>
             </Button>

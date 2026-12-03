@@ -135,4 +135,11 @@ test('Onboarding step 2 validation requires college, fullName, branch, and valid
   assert.match(sandboxApplySource, /id="resume_id"/);
   assert.match(sandboxApplySource, /id="relocation_ok"/);
   assert.doesNotMatch(agentDataSource, /BGE Embeddings|format_ats_latex/);
+
+  const companyCreateSource = readFileSync(
+    resolve(process.cwd(), 'src/app/company/create/page.tsx'),
+    'utf8'
+  );
+  assert.match(applicationsSource, /Playwright Post-Submit Screenshot/);
+  assert.match(companyCreateSource, /requiresCompanyRole/);
 });

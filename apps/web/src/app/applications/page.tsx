@@ -328,7 +328,16 @@ export default function ApplicationsPage() {
                         {log.actionType}
                       </Badge>
                     </div>
-                    {log.screenshotUrl && <BrowserScreenshotPreview logId={log.id} />}
+                    {log.screenshotUrl && (
+                      <BrowserScreenshotPreview
+                        logId={log.id}
+                        label={
+                          log.actionType === 'submit'
+                            ? 'Playwright Post-Submit Screenshot'
+                            : 'Playwright Pre-Submit Screenshot'
+                        }
+                      />
+                    )}
                   </div>
                 ))}
               </div>
