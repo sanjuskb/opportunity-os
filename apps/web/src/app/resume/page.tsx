@@ -12,6 +12,7 @@ import {
   Wand2,
   Save,
   History,
+  Trash2,
 } from 'lucide-react';
 import { DashboardLayout } from '../../components/dashboard/DashboardLayout';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
@@ -23,6 +24,7 @@ import { trackEvent } from '@/lib/observability/posthog';
 import {
   useAnalyzeResume,
   useCanonicalCareerPassport,
+  useDeleteResume,
   useGenerateResumeFromPassport,
   useOpportunities,
   useResumes,
@@ -41,6 +43,7 @@ export default function ResumePage() {
   const uploadMutation = useUploadResume();
   const generateMutation = useGenerateResumeFromPassport();
   const updateMutation = useUpdateResume();
+  const deleteMutation = useDeleteResume();
   const analyzeMutation = useAnalyzeResume();
   const tailorMutation = useTailorResume();
 
@@ -53,6 +56,8 @@ export default function ResumePage() {
   const [tailorRes, setTailorRes] = useState<ResumeCustomizationResult | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [downloadingFormat, setDownloadingFormat] = useState<'pdf' | 'docx' | null>(null);
 
   const [editing, setEditing] = useState(false);
   const [editTitle, setEditTitle] = useState('');
@@ -73,7 +78,7 @@ export default function ResumePage() {
   >;
 
   useEffect(() => {
-    if (!activeResume) return;
+    if (!activeResume || editing) return;
     const content = (activeVersion?.content ?? activeResume.masterContent ?? {}) as Record<
       string,
       unknown
@@ -82,7 +87,7 @@ export default function ResumePage() {
     setEditSummary(String(content.tailored_summary || content.summary || ''));
     const rawSkills = (content.normalized_skills || content.skills || []) as string[];
     setEditSkillsCsv(Array.isArray(rawSkills) ? rawSkills.join(', ') : '');
-  }, [activeResume, activeVersion]);
+  }, [activeResume, activeVersion, editing]);
 
   const handleGenerateFromPassport = async () => {
     setErrorMsg(null);
@@ -138,13 +143,17 @@ export default function ResumePage() {
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
+    const trimmedSummary = editSummary.trim();
     try {
       const updated = await updateMutation.mutateAsync({
         resumeId: activeResume.id,
         title: editTitle.trim() || activeResume.title,
         masterContent: {
           ...previewContent,
-          summary: editSummary.trim(),
+          summary: trimmedSummary,
+          ...(previewContent.tailored_summary !== undefined
+            ? { tailored_summary: trimmedSummary }
+            : {}),
           skills: parsedSkills,
           normalized_skills: parsedSkills,
         },
@@ -154,6 +163,25 @@ export default function ResumePage() {
       setStatusMsg(`Saved updated sections for "${updated.title}" as a new immutable version.`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to save resume edits.');
+    }
+  };
+
+  const handleDeleteResume = async () => {
+    if (!activeResume) return;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    const deletedTitle = activeResume.title;
+    try {
+      await deleteMutation.mutateAsync(activeResume.id);
+      setConfirmDelete(false);
+      setEditing(false);
+      setSelectedResumeId('');
+      setSelectedVersionNum(null);
+      setAnalysis(null);
+      setTailorRes(null);
+      setStatusMsg(`Deleted resume "${deletedTitle}".`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to delete resume.');
     }
   };
 
@@ -206,20 +234,23 @@ export default function ResumePage() {
   const handleDownloadFile = async (format: 'pdf' | 'docx') => {
     if (!activeResume) return;
     setErrorMsg(null);
+    setDownloadingFormat(format);
     try {
-      const blob = await apiClient.fetchResumeFile(
-        activeResume.id,
-        format,
-        selectedVersionNum ?? undefined
-      );
+      const versionToFetch = selectedVersionNum ?? activeVersion?.versionNumber ?? undefined;
+      const blob = await apiClient.fetchResumeFile(activeResume.id, format, versionToFetch);
       const blobUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = blobUrl;
-      a.download = `nexteras-resume-${activeResume.id}-v${selectedVersionNum ?? activeVersion?.versionNumber ?? 1}.${format}`;
+      a.download = `nexteras-resume-${activeResume.id}-v${versionToFetch ?? 1}.${format}`;
       a.click();
       URL.revokeObjectURL(blobUrl);
+      setStatusMsg(
+        `Exported "${activeResume.title}" (v${versionToFetch ?? 1}) as ${format.toUpperCase()}.`
+      );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : `${format.toUpperCase()} download failed.`);
+    } finally {
+      setDownloadingFormat(null);
     }
   };
 
@@ -244,6 +275,9 @@ export default function ResumePage() {
 
           <div className="flex flex-wrap items-center gap-2">
             <input
+              id="resume-upload-input"
+              name="resumeFile"
+              aria-label="Upload PDF or DOCX resume file"
               ref={fileInputRef}
               type="file"
               accept=".pdf,.docx,.txt,.md,.json"
@@ -290,11 +324,23 @@ export default function ResumePage() {
               <Sparkles className="h-4 w-4 mr-1.5" />
               <span>Tailor to Opportunity</span>
             </Button>
-            <Button variant="outline" size="sm" disabled={!activeResume} onClick={() => void handleDownloadFile('pdf')}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!activeResume || downloadingFormat !== null}
+              isLoading={downloadingFormat === 'pdf'}
+              onClick={() => void handleDownloadFile('pdf')}
+            >
               <Download className="h-4 w-4 mr-1" />
               <span>PDF</span>
             </Button>
-            <Button variant="outline" size="sm" disabled={!activeResume} onClick={() => void handleDownloadFile('docx')}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!activeResume || downloadingFormat !== null}
+              isLoading={downloadingFormat === 'docx'}
+              onClick={() => void handleDownloadFile('docx')}
+            >
               <Download className="h-4 w-4 mr-1" />
               <span>DOCX</span>
             </Button>
@@ -348,12 +394,18 @@ export default function ResumePage() {
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1">
-                <label className="text-[11px] font-bold uppercase text-slate-400">Active Resume Record</label>
+                <label htmlFor="active-resume-select" className="text-[11px] font-bold uppercase text-slate-400">
+                  Active Resume Record
+                </label>
                 <select
+                  id="active-resume-select"
+                  name="activeResumeId"
                   value={activeResume.id}
                   onChange={(e) => {
                     setSelectedResumeId(e.target.value);
                     setSelectedVersionNum(null);
+                    setConfirmDelete(false);
+                    setEditing(false);
                     setTailorRes(null);
                     setAnalysis(null);
                   }}
@@ -367,10 +419,12 @@ export default function ResumePage() {
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-[11px] font-bold uppercase text-slate-400">
+                <label htmlFor="version-history-select" className="text-[11px] font-bold uppercase text-slate-400">
                   Version History ({versionList.length})
                 </label>
                 <select
+                  id="version-history-select"
+                  name="versionNumber"
                   value={selectedVersionNum ?? activeVersion?.versionNumber ?? ''}
                   onChange={(e) => setSelectedVersionNum(e.target.value ? Number(e.target.value) : null)}
                   className="w-full h-10 rounded-lg border border-slate-800 bg-slate-900 px-3 text-xs text-slate-200"
@@ -406,10 +460,47 @@ export default function ResumePage() {
                       </span>
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setEditing((v) => !v)}>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setConfirmDelete(false);
+                        setEditing((v) => !v);
+                      }}
+                    >
                       {editing ? 'Cancel' : 'Edit Sections'}
                     </Button>
+                    {confirmDelete ? (
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          isLoading={deleteMutation.isPending}
+                          onClick={() => void handleDeleteResume()}
+                        >
+                          <Trash2 className="h-3.5 w-3.5 mr-1" />
+                          <span>Confirm Delete</span>
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setConfirmDelete(false)}
+                        >
+                          Keep
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-label="Delete resume"
+                        onClick={() => setConfirmDelete(true)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5 mr-1" />
+                        <span>Delete</span>
+                      </Button>
+                    )}
                     <Badge variant="emerald">Active</Badge>
                   </div>
                 </CardHeader>
@@ -418,8 +509,12 @@ export default function ResumePage() {
                     <form onSubmit={handleSaveEdit} className="space-y-3">
                       <Input label="Resume Title" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
                       <div>
-                        <label className="block text-xs font-semibold text-slate-300 mb-1">Professional Summary</label>
+                        <label htmlFor="edit-summary-textarea" className="block text-xs font-semibold text-slate-300 mb-1">
+                          Professional Summary
+                        </label>
                         <textarea
+                          id="edit-summary-textarea"
+                          name="summary"
                           rows={4}
                           value={editSummary}
                           onChange={(e) => setEditSummary(e.target.value)}
@@ -494,11 +589,17 @@ export default function ResumePage() {
                   <CardTitle>Target Opportunity &amp; NLI Grounding</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4 text-xs">
-                  <select
-                    value={selectedOpportunityId}
-                    onChange={(e) => setSelectedOpportunityId(e.target.value)}
-                    className="w-full h-10 rounded-lg border border-slate-800 bg-slate-900 px-3 text-xs text-slate-200"
-                  >
+                  <div className="space-y-1">
+                    <label htmlFor="target-opportunity-select" className="block text-xs font-semibold text-slate-300">
+                      Target Opportunity
+                    </label>
+                    <select
+                      id="target-opportunity-select"
+                      name="targetOpportunityId"
+                      value={selectedOpportunityId}
+                      onChange={(e) => setSelectedOpportunityId(e.target.value)}
+                      className="w-full h-10 rounded-lg border border-slate-800 bg-slate-900 px-3 text-xs text-slate-200"
+                    >
                     <option value="">Select opportunity for ATS gap check / tailoring...</option>
                     {opportunities.map((opp) => (
                       <option key={opp.id} value={opp.id}>
@@ -506,6 +607,7 @@ export default function ResumePage() {
                       </option>
                     ))}
                   </select>
+                  </div>
 
                   <Input
                     label="Optional Tailoring Focus"

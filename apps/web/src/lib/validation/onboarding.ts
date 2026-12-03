@@ -2,7 +2,7 @@ export interface OnboardingStepInput {
   fullName: string;
   collegeName: string;
   branch: string;
-  cgpa: number;
+  cgpa: number | string;
 }
 
 /**
@@ -19,7 +19,9 @@ export function validateOnboardingStep(step: number, input: OnboardingStepInput)
     if (!input.branch.trim()) {
       return 'Enter your branch or major before continuing.';
     }
-    if (!Number.isFinite(input.cgpa) || input.cgpa < 0 || input.cgpa > 10) {
+    const rawCgpa = typeof input.cgpa === 'string' ? input.cgpa.trim() : String(input.cgpa);
+    const parsedCgpa = rawCgpa === '' ? Number.NaN : Number(rawCgpa);
+    if (!Number.isFinite(parsedCgpa) || parsedCgpa < 0 || parsedCgpa > 10) {
       return 'Current CGPA / Percentage must be between 0.0 and 10.0.';
     }
   }
