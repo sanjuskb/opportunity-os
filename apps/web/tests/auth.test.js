@@ -7,7 +7,12 @@ import {
   shouldFailClosedWithoutConfig,
 } from '../src/lib/auth/route-guard.ts';
 import { getSupabasePublicConfig } from '../src/lib/supabase/env.ts';
-import { OAUTH_PROVIDERS, extractOAuthProfileFields, formatAuthDeliveryError } from '../src/lib/auth/oauth.ts';
+import {
+  OAUTH_PROVIDERS,
+  extractOAuthProfileFields,
+  formatAuthDeliveryError,
+  validatePasswordUpdate,
+} from '../src/lib/auth/oauth.ts';
 import * as oauthHelpers from '../src/lib/auth/oauth.ts';
 
 test('getSupabasePublicConfig prefers NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', () => {
@@ -233,4 +238,31 @@ test('buildSameOriginRedirectUrl preserves forwarded host and fallback host clea
     '/login?next=%2Fsettings'
   );
   assert.equal(withHostOnly.toString(), 'http://127.0.0.1:3000/login?next=%2Fsettings');
+});
+
+test('validatePasswordUpdate enforces minimum length and matching confirmation', () => {
+  assert.equal(
+    validatePasswordUpdate('short', 'short'),
+    'Password must be at least 8 characters.'
+  );
+  assert.equal(validatePasswordUpdate('validpass1', 'mismatch1'), 'Passwords do not match.');
+  assert.equal(validatePasswordUpdate('validpass1', 'validpass1'), null);
+  assert.equal(validatePasswordUpdate('validpass1'), null);
+  assert.equal(sanitizeNextPath('/settings?recovery=1', '/overview'), '/settings?recovery=1');
+});
+
+test('forgot-password recovery targets /settings?recovery=1 and settings exposes Account Security & Password', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { resolve } = await import('node:path');
+  const forgotSource = readFileSync(
+    resolve(process.cwd(), 'src/app/forgot-password/page.tsx'),
+    'utf8'
+  );
+  const settingsSource = readFileSync(
+    resolve(process.cwd(), 'src/app/settings/page.tsx'),
+    'utf8'
+  );
+  assert.match(forgotSource, /\/settings\?recovery=1|encodeURIComponent\('\/settings\?recovery=1'\)/);
+  assert.match(settingsSource, /Account Security &amp; Password/);
+  assert.match(settingsSource, /auth\.updateUser\(\s*\{\s*password:\s*newPassword\s*\}\s*\)/);
 });

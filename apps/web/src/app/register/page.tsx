@@ -7,7 +7,7 @@ import { GraduationCap, Building2, School, KeyRound, Mail } from 'lucide-react';
 import { APP_CONFIG } from '@opportunity-os/shared-config';
 import { createClient } from '@/lib/supabase/client';
 import { getSupabasePublicConfig } from '@/lib/supabase/env';
-import { formatAuthDeliveryError } from '@/lib/auth/oauth';
+import { formatAuthDeliveryError, validatePasswordUpdate } from '@/lib/auth/oauth';
 import { OAuthButtons } from '@/components/auth/OAuthButtons';
 import { trackEvent } from '@/lib/observability/posthog';
 import { useMockStore } from '../../lib/mock-data/mockStore';
@@ -76,9 +76,12 @@ export default function RegisterPage() {
       return;
     }
     const cleanEmail = email.trim();
-    if (authMethod === 'password' && password.length < 8) {
-      setErrorMsg('Password must be at least 8 characters.');
-      return;
+    if (authMethod === 'password') {
+      const passwordError = validatePasswordUpdate(password);
+      if (passwordError) {
+        setErrorMsg(passwordError);
+        return;
+      }
     }
 
     setIsLoading(true);
