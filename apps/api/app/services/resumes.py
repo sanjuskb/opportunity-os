@@ -769,7 +769,7 @@ class ResumeService:
         raw_profile = structured.get("profile")
         profile_block: dict[str, Any] = raw_profile if isinstance(raw_profile, dict) else {}
         existing = await self._student_repo.get_by_user_id(user_id)
-        college = (existing.college_name if existing else None) or "University Profile"
+        college = (existing.college_name if existing else None) or "Pending College Details"
         degree = profile_block.get("degree") or (existing.degree if existing else None) or "B.Tech"
         branch = (
             profile_block.get("branch_or_specialization")
@@ -785,6 +785,14 @@ class ResumeService:
             if cgpa_val is not None
             else (existing.cgpa if existing else None)
         )
+        existing_skills = list(existing.skills or []) if existing else []
+        seen_skills = {s.casefold() for s in existing_skills if isinstance(s, str)}
+        merged_skills = list(existing_skills)
+        for skill in self._extract_skills_list(structured):
+            if skill.casefold() not in seen_skills:
+                seen_skills.add(skill.casefold())
+                merged_skills.append(skill)
+
         await self._student_repo.upsert_for_user(
             user_id,
             college_name=college,
@@ -794,6 +802,7 @@ class ResumeService:
             cgpa=cgpa,
             state=existing.state if existing else None,
             bio=existing.bio if existing else None,
+            skills=merged_skills if merged_skills else None,
         )
 
     @staticmethod
