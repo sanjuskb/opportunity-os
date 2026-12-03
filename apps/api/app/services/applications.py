@@ -207,7 +207,8 @@ class ApplicationService:
         if not rows:
             return []
         opp_map: dict[UUID, Opportunity] = {}
-        approval_map: dict[UUID, ApprovalRequest] = {}
+        latest_approval_map: dict[UUID, ApprovalRequest] = {}
+        approved_approval_map: dict[UUID, ApprovalRequest] = {}
         if hasattr(self._session, "execute"):
             opp_ids = list({r.opportunity_id for r in rows})
             try:
@@ -224,15 +225,23 @@ class ApplicationService:
                     .order_by(ApprovalRequest.created_at.desc())
                 )
                 for apr in apr_res.scalars().all():
-                    approval_map.setdefault(apr.opportunity_id, apr)
+                    latest_approval_map.setdefault(apr.opportunity_id, apr)
+                    if apr.status == "approved":
+                        approved_approval_map.setdefault(apr.opportunity_id, apr)
             except Exception:
                 opp_map = {}
-                approval_map = {}
+                latest_approval_map = {}
+                approved_approval_map = {}
         return [
             self._to_response(
                 r,
                 opp=opp_map.get(r.opportunity_id),
-                approval=approval_map.get(r.opportunity_id),
+                approval=(
+                    approved_approval_map.get(r.opportunity_id)
+                    or latest_approval_map.get(r.opportunity_id)
+                    if r.status == "approved"
+                    else latest_approval_map.get(r.opportunity_id)
+                ),
             )
             for r in rows
         ]
