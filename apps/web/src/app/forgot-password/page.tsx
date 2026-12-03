@@ -27,8 +27,9 @@ export default function ForgotPasswordPage() {
     setSubmitting(true);
     try {
       const supabase = createClient();
+      const recoveryNext = encodeURIComponent('/settings?recovery=1');
       const { error } = await supabase.auth.resetPasswordForEmail(trimmedEmail, {
-        redirectTo: `${window.location.origin}/auth/callback?next=/settings`,
+        redirectTo: `${window.location.origin}/auth/callback?next=${recoveryNext}`,
       });
       if (error) {
         setErrorMsg(formatAuthDeliveryError(error.message));
@@ -69,7 +70,7 @@ export default function ForgotPasswordPage() {
               </div>
               <h2 className="text-sm font-bold text-white">Recovery Link Dispatched</h2>
               <p className="text-xs text-slate-300 leading-relaxed">
-                Check <span className="text-cyan-300">{email}</span> for password reset instructions.
+                Check <span className="text-cyan-300">{email}</span> and click the recovery link to set a new password in Settings.
               </p>
               <div className="pt-2">
                 <Link href="/login">

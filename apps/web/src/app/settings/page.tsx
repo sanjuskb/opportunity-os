@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Bell, Globe, Save, Check, Shield, User } from 'lucide-react';
+import { Bell, Globe, Save, Check, Shield, User, KeyRound } from 'lucide-react';
 import type { NotificationFrequency } from '@opportunity-os/shared-types';
 import { APP_CONFIG } from '@opportunity-os/shared-config';
 import { DashboardLayout } from '../../components/dashboard/DashboardLayout';
@@ -12,6 +12,9 @@ import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { useMockStore } from '../../lib/mock-data/mockStore';
 import { useAuth } from '@/components/auth/AuthProvider';
+import { createClient } from '@/lib/supabase/client';
+import { getSupabasePublicConfig } from '@/lib/supabase/env';
+import { formatAuthDeliveryError, MIN_PASSWORD_LENGTH, validatePasswordUpdate } from '@/lib/auth/oauth';
 import { hasAnalyticsConsent, setAnalyticsConsent } from '@/lib/observability/posthog';
 import {
   useCanonicalCareerPassport,
@@ -52,9 +55,31 @@ export default function SettingsPage() {
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [analyticsEnabled, setAnalyticsEnabled] = useState<boolean>(true);
+  const [isRecoveryFlow, setIsRecoveryFlow] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [updatingPassword, setUpdatingPassword] = useState(false);
+  const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
 
   useEffect(() => {
     setAnalyticsEnabled(hasAnalyticsConsent());
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('recovery') === '1') {
+        setIsRecoveryFlow(true);
+      }
+    }
+    if (!getSupabasePublicConfig()) return;
+    const supabase = createClient();
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsRecoveryFlow(true);
+      }
+    });
+    return () => subscription.unsubscribe();
   }, []);
 
   useEffect(() => {
@@ -137,6 +162,43 @@ export default function SettingsPage() {
     }
   };
 
+  const handlePasswordUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    setPasswordError(null);
+    setPasswordSuccess(null);
+
+    const validationError = validatePasswordUpdate(newPassword, confirmPassword);
+    if (validationError) {
+      setPasswordError(validationError);
+      return;
+    }
+    if (!getSupabasePublicConfig()) {
+      setPasswordError('Supabase authentication configuration is unavailable.');
+      return;
+    }
+
+    setUpdatingPassword(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) {
+        setPasswordError(formatAuthDeliveryError(error.message));
+        return;
+      }
+      setNewPassword('');
+      setConfirmPassword('');
+      setIsRecoveryFlow(false);
+      setPasswordSuccess('Password updated successfully. You can now sign in with your email and new password.');
+    } catch (err) {
+      setPasswordError(
+        err instanceof Error ? formatAuthDeliveryError(err.message) : 'Unable to update password.'
+      );
+    } finally {
+      setUpdatingPassword(false);
+    }
+  };
+
   return (
     <DashboardLayout>
       <div className="space-y-6 max-w-4xl">
@@ -201,6 +263,88 @@ export default function SettingsPage() {
                 Sign In
               </Link>
             )}
+          </CardContent>
+        </Card>
+
+        <Card id="password-security">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <KeyRound className="h-4 w-4 text-cyan-400" />
+              <span>Account Security &amp; Password</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {isRecoveryFlow && (
+              <div
+                role="status"
+                className="rounded-lg border border-cyan-500/40 bg-cyan-950/30 p-3 text-xs text-cyan-200"
+              >
+                Password recovery verified — choose and confirm your new password below to finish resetting your account.
+              </div>
+            )}
+
+            {passwordSuccess && (
+              <div
+                role="status"
+                className="rounded-lg border border-emerald-500/40 bg-emerald-950/30 p-3 text-xs text-emerald-300 flex items-center gap-2"
+              >
+                <Check className="h-4 w-4 shrink-0" />
+                <span>{passwordSuccess}</span>
+              </div>
+            )}
+
+            {passwordError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-rose-500/40 bg-rose-950/30 p-3 text-xs text-rose-200"
+              >
+                {passwordError}
+              </div>
+            )}
+
+            <p className="text-xs text-slate-400">
+              Set or update your sign-in password after email recovery or OAuth sign-in (minimum {MIN_PASSWORD_LENGTH} characters).
+            </p>
+
+            <form onSubmit={handlePasswordUpdate} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Input
+                  label="New Password"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={MIN_PASSWORD_LENGTH}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  required
+                  disabled={!user}
+                  placeholder="At least 8 characters"
+                />
+                <Input
+                  label="Confirm New Password"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={MIN_PASSWORD_LENGTH}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
+                  disabled={!user}
+                  placeholder="Re-enter new password"
+                />
+              </div>
+
+              <div className="flex justify-end">
+                <Button
+                  type="submit"
+                  variant="secondary"
+                  size="sm"
+                  isLoading={updatingPassword}
+                  disabled={!user}
+                >
+                  <KeyRound className="h-3.5 w-3.5 mr-1.5" />
+                  <span>Update Password</span>
+                </Button>
+              </div>
+            </form>
           </CardContent>
         </Card>
 
