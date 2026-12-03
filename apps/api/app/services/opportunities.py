@@ -49,6 +49,11 @@ class OpportunityService:
         cursor: str | None = None,
         limit: int = 20,
         opp_type: str | None = None,
+        environment: Literal["all", "real", "simulation"] | None = None,
+        country: str | None = None,
+        state: str | None = None,
+        city: str | None = None,
+        work_mode: str | None = None,
         search_query: str | None = None,
         active_only: bool = True,
         sort_order: Literal["asc", "desc"] = "desc",
@@ -58,6 +63,11 @@ class OpportunityService:
                 cursor=cursor,
                 limit=limit,
                 opp_type=opp_type,
+                environment=environment,
+                country=country,
+                state=state,
+                city=city,
+                work_mode=work_mode,
                 search_query=search_query,
                 active_only=active_only,
                 sort_order=sort_order,
@@ -102,6 +112,11 @@ class OpportunityService:
                 for opp, score in vec_hits:
                     if payload.type and opp.type != payload.type:
                         continue
+                    if (
+                        payload.environment in ("real", "simulation")
+                        and getattr(opp, "opportunity_environment", "real") != payload.environment
+                    ):
+                        continue
                     semantic_by_id[opp.id] = (opp, score)
             except Exception as exc:  # noqa: BLE001
                 logger.debug("Vector search unavailable (%s); continuing with SQL recall.", exc)
@@ -110,6 +125,11 @@ class OpportunityService:
         sql_page = await self._repo.list_paginated(
             limit=payload.limit,
             opp_type=payload.type,
+            environment=payload.environment,
+            country=payload.country,
+            state=payload.state,
+            city=payload.city,
+            work_mode=payload.work_mode,
             search_query=query_text,
             active_only=True,
         )
@@ -123,6 +143,11 @@ class OpportunityService:
             broad_page = await self._repo.list_paginated(
                 limit=payload.limit,
                 opp_type=payload.type,
+                environment=payload.environment,
+                country=payload.country,
+                state=payload.state,
+                city=payload.city,
+                work_mode=payload.work_mode,
                 search_query=None,
                 active_only=True,
             )
@@ -286,6 +311,34 @@ class OpportunityService:
             deadline=opp.deadline,
             source_url=opp.source_url,
             source_provider=opp.source_provider,
+            source_type=getattr(opp, "source_type", "external_web") or "external_web",
+            source_domain=getattr(opp, "source_domain", None),
+            opportunity_environment=(
+                "simulation"
+                if getattr(opp, "opportunity_environment", "real") == "simulation"
+                else "real"
+            ),
+            is_simulated=bool(getattr(opp, "is_simulated", False)),
+            simulation_company_id=getattr(opp, "simulation_company_id", None),
+            application_execution_mode=(
+                "sandbox_autonomous"
+                if getattr(opp, "application_execution_mode", "external_manual")
+                == "sandbox_autonomous"
+                else (
+                    "internal_direct"
+                    if getattr(opp, "application_execution_mode", "external_manual")
+                    == "internal_direct"
+                    else "external_manual"
+                )
+            ),
+            verification_status=getattr(opp, "verification_status", "newly_discovered")
+            or "newly_discovered",
+            verification_checked_at=getattr(opp, "verification_checked_at", None),
+            country=getattr(opp, "country", "India") or "India",
+            state=getattr(opp, "state", None),
+            city=getattr(opp, "city", None),
+            work_mode=getattr(opp, "work_mode", None),
+            experience_level=getattr(opp, "experience_level", None),
             retrieval_timestamp=opp.retrieval_timestamp,
             is_active=bool(opp.is_active) if opp.is_active is not None else True,
             required_skills=list(elig.required_skills or []) if elig else [],

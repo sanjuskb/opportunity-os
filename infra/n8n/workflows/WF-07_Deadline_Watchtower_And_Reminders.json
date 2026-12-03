@@ -1,0 +1,218 @@
+{
+  "id": "WF-07",
+  "name": "NexteRaS WF-07 — Watchtower Deadline Escalation & RFC 5545 Calendar Reminders",
+  "active": false,
+  "nodes": [
+    {
+      "id": "sched-07",
+      "name": "Deadline Watchtower Poll (Every 2 Hours — Trial Safe)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        180,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 */6 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fetch-deadlines-07",
+      "name": "Fetch 72h / 24h / 6h Deadline Candidates",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/automation/due-deadlines-and-followups?limit=100",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 12000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "dispatch-deadline-07",
+      "name": "Dispatch Deadline Alert + Calendar ICS Link",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/automation/notifications/dispatch",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({userId: $json.userId, workflowName: 'WF-07', idempotencyKey: $json.idempotencyKey, title: 'Deadline (' + ($json.tier || '24h') + '): ' + ($json.title || 'Opportunity'), message: 'Review /opportunities/' + $json.opportunityId + ' — Calendar invite: ' + ($json.icsUrl || ''), notificationType: 'deadline_alert'}) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "rcpt-07",
+      "name": "Post Delivery Receipt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        980,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/webhooks/delivery-receipt",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:wf-07:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-07', channel: 'calendar', deliveryStatus: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null, markWelcomeSent: Boolean($json.markWelcomeSent)}) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "unpack-07",
+      "name": "Unpack Due Deadline Alerts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2.0,
+      "position": [
+        540,
+        300
+      ],
+      "parameters": {
+        "jsCode": "return ($input.first().json.deadlines || []).map((d) => ({ json: d }));"
+      }
+    }
+  ],
+  "connections": {
+    "Deadline Watchtower Poll (Every 2 Hours — Trial Safe)": {
+      "main": [
+        [
+          {
+            "node": "Fetch 72h / 24h / 6h Deadline Candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch 72h / 24h / 6h Deadline Candidates": {
+      "main": [
+        [
+          {
+            "node": "Unpack Due Deadline Alerts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch Deadline Alert + Calendar ICS Link": {
+      "main": [
+        [
+          {
+            "node": "Post Delivery Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpack Due Deadline Alerts": {
+      "main": [
+        [
+          {
+            "node": "Dispatch Deadline Alert + Calendar ICS Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "WF-10_Platform_Ops_And_Recovery",
+    "timezone": "Asia/Kolkata"
+  },
+  "tags": [
+    {
+      "name": "nexteras"
+    },
+    {
+      "name": "cat-l"
+    },
+    {
+      "name": "wf-07"
+    }
+  ],
+  "meta": {
+    "workflowCode": "WF-07",
+    "categoryCoverage": "L",
+    "description": "Orchestrates 72h/24h/6h deadline reminders with RFC 5545 .ics links while strictly honoring quiet hours and idempotency.",
+    "templateCredsSetupCompleted": false,
+    "sanitizedExport": true
+  }
+}

@@ -1,0 +1,143 @@
+{
+  "id": "WF-08",
+  "name": "NexteRaS WF-08 — Interview Preparation Dossier, Calendar Hold & Score Recap",
+  "active": false,
+  "nodes": [
+    {
+      "id": "evt-08",
+      "name": "Interview Scheduled / Completed Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        180,
+        300
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "dispatch-interview-08",
+      "name": "Dispatch Interview Prep Link & Calendar ICS Hold",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/automation/notifications/dispatch",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({userId: $json.userId, workflowName: 'WF-08', idempotencyKey: $json.idempotencyKey, title: $json.eventType === 'interview.completed' ? 'Mock Interview Score & Practice Plan Ready' : 'Interview Scheduled — Prep Dossier & .ics Hold', message: 'Open /interview in Interview Copilot for curated drills, phrasing review, and your calendar invite.', notificationType: 'deadline_alert'}) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "rcpt-08",
+      "name": "Post Delivery Receipt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        740,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/webhooks/delivery-receipt",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:wf-08:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-08', channel: 'calendar', deliveryStatus: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null, markWelcomeSent: Boolean($json.markWelcomeSent)}) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Interview Scheduled / Completed Trigger": {
+      "main": [
+        [
+          {
+            "node": "Dispatch Interview Prep Link & Calendar ICS Hold",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch Interview Prep Link & Calendar ICS Hold": {
+      "main": [
+        [
+          {
+            "node": "Post Delivery Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "WF-10_Platform_Ops_And_Recovery",
+    "timezone": "Asia/Kolkata"
+  },
+  "tags": [
+    {
+      "name": "nexteras"
+    },
+    {
+      "name": "cat-j"
+    },
+    {
+      "name": "wf-08"
+    }
+  ],
+  "meta": {
+    "workflowCode": "WF-08",
+    "categoryCoverage": "J",
+    "description": "Generates interview prep prompts, calendar holds, and post-interview weak-area drill recommendations without exposing raw transcripts.",
+    "templateCredsSetupCompleted": false,
+    "sanitizedExport": true
+  }
+}

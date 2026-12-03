@@ -15,6 +15,7 @@ from typing import Any, cast
 from urllib.parse import urlparse
 
 from app.core.config import settings
+from app.core.observability import configure_observability, shutdown_observability
 from app.db.session import DatabaseManager, check_db_health
 from app.ml.embeddings import CanonicalEmbeddingAdapter
 
@@ -147,12 +148,16 @@ async def _run_healthcheck() -> int:
 
 
 async def on_startup(ctx: dict[str, Any]) -> None:
-    """Initialize worker DB pool and single lazy CanonicalEmbeddingAdapter instance."""
+    """Initialize worker observability, DB pool, and single lazy embedding adapter."""
+    configure_observability(settings, service_name="worker", include_arq=True)
     configure_cpu_threads(settings.TORCH_NUM_THREADS)
     db = DatabaseManager(settings)
     ctx["db"] = db
     ctx["session_factory"] = db.session_factory
-    ctx["embedding_adapter"] = CanonicalEmbeddingAdapter(cpu_threads=settings.TORCH_NUM_THREADS)
+    ctx["embedding_adapter"] = CanonicalEmbeddingAdapter(
+        cpu_threads=settings.TORCH_NUM_THREADS,
+        allow_subprocess_bridge=(not settings.is_production),
+    )
     if hasattr(db, "engine"):
         deps = await check_worker_dependencies(db, ctx.get("redis"))
         if not deps["database"] or not deps["redis"]:
@@ -188,6 +193,7 @@ async def on_shutdown(ctx: dict[str, Any]) -> None:
             maybe_coro = redis_conn.close()
             if asyncio.iscoroutine(maybe_coro):
                 await maybe_coro
+    shutdown_observability()
     logger.info("ARQ embedding worker shut down cleanly.")
 
 
@@ -199,7 +205,10 @@ def _default_worker_functions() -> list[Any]:
     )
     from app.tasks.jobs import (
         aggregate_analytics_metrics,
+        dispatch_outbox_events,
         process_uploaded_resume,
+        purge_automation_logs,
+        refresh_live_opportunities_and_monitors,
         run_olostep_research_job,
         sync_crustdata_company,
     )
@@ -212,6 +221,9 @@ def _default_worker_functions() -> list[Any]:
         run_olostep_research_job,
         sync_crustdata_company,
         aggregate_analytics_metrics,
+        refresh_live_opportunities_and_monitors,
+        dispatch_outbox_events,
+        purge_automation_logs,
     ]
 
 
@@ -220,14 +232,22 @@ def _default_cron_jobs() -> list[Any]:
         from arq.cron import cron
 
         from app.tasks.embeddings import backfill_missing_embeddings, check_opportunity_deadlines
-        from app.tasks.jobs import aggregate_analytics_metrics
+        from app.tasks.jobs import (
+            aggregate_analytics_metrics,
+            dispatch_outbox_events,
+            purge_automation_logs,
+            refresh_live_opportunities_and_monitors,
+        )
     except ImportError:
         return []
 
     return [
         cron(backfill_missing_embeddings, minute={0, 15, 30, 45}),
         cron(check_opportunity_deadlines, minute=5),
+        cron(refresh_live_opportunities_and_monitors, minute=10),
         cron(aggregate_analytics_metrics, minute=35),
+        cron(dispatch_outbox_events, minute={1, 16, 31, 46}),
+        cron(purge_automation_logs, hour=2, minute=20),
     ]
 
 
@@ -263,6 +283,7 @@ def main(argv: list[str] | None = None) -> None:
             "ARQ package ('arq>=0.26.0') is required to run the background worker."
         ) from exc
 
+    configure_observability(settings, service_name="worker", include_arq=True)
     WorkerSettings.redis_settings = parse_redis_settings(settings.REDIS_URL)
     run_worker(cast(Any, WorkerSettings))
 

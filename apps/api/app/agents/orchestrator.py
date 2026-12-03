@@ -4,12 +4,19 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from typing import Any, Literal, TypedDict
 from uuid import UUID
 
 from langchain_core.runnables import RunnableConfig
+from langgraph.checkpoint.base import (
+    BaseCheckpointSaver,
+    ChannelVersions,
+    Checkpoint,
+    CheckpointMetadata,
+    CheckpointTuple,
+)
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
@@ -31,6 +38,11 @@ from app.automation.playwright_runner import (
     prepare_application_automation,
 )
 from app.core.errors import ProblemDetailError
+from app.core.observability import (
+    add_observability_breadcrumb,
+    capture_exception_safe,
+    track_product_event,
+)
 from app.integrations.crustdata import CrustdataClient
 from app.integrations.gemini import GeminiClient
 from app.integrations.olostep import OlostepClient
@@ -38,6 +50,9 @@ from app.models.entities import (
     AgentSession,
     AnalyticsEvent,
     ApprovalRequest,
+    OpportunityEmbedding,
+    OpportunityMonitor,
+    UniversityVerification,
 )
 from app.repositories.applications import ApplicationRepository
 from app.repositories.approvals import ApprovalRepository
@@ -85,7 +100,10 @@ class AutonomousWorkflowState(TypedDict, total=False):
     stage_trace: list[str]
     student_summary: dict[str, Any]
     candidate_shortlist: list[dict[str, Any]]
+    dedup_stats: dict[str, Any]
     enriched_organizations: list[dict[str, Any]]
+    watchtower_alerts: list[str]
+    attestation_status: str
     selected_opportunity_id: str | None
     selected_opportunity_title: str | None
     selected_portal_url: str | None
@@ -106,6 +124,82 @@ class AutonomousWorkflowState(TypedDict, total=False):
     status_message: str
 
 
+class _SyncPostgresAsyncAdapter(BaseCheckpointSaver[Any]):
+    """Async adapter over sync PostgresSaver so Windows ProactorEventLoop (required by Chromium Playwright)
+    also uses real PostgreSQL 17 checkpoint persistence cleanly."""
+
+    def __init__(self, sync_saver: Any) -> None:
+        super().__init__(serde=sync_saver.serde)
+        self._sync = sync_saver
+        self._lock = asyncio.Lock()
+
+    def get_next_version(self, current: str | None, channel: None) -> str:
+        return str(self._sync.get_next_version(current, channel))
+
+    async def aget_tuple(self, config: RunnableConfig) -> CheckpointTuple | None:
+        async with self._lock:
+            result: CheckpointTuple | None = await asyncio.to_thread(self._sync.get_tuple, config)
+            return result
+
+    async def alist(
+        self,
+        config: RunnableConfig | None,
+        *,
+        filter: dict[str, Any] | None = None,  # noqa: A002
+        before: RunnableConfig | None = None,
+        limit: int | None = None,
+    ) -> AsyncIterator[CheckpointTuple]:
+        async with self._lock:
+            items: list[CheckpointTuple] = await asyncio.to_thread(
+                lambda: list(
+                    self._sync.list(
+                        config,
+                        filter=filter,
+                        before=before,
+                        limit=limit,
+                    )
+                )
+            )
+        for item in items:
+            yield item
+
+    async def aput(
+        self,
+        config: RunnableConfig,
+        checkpoint: Checkpoint,
+        metadata: CheckpointMetadata,
+        new_versions: ChannelVersions,
+    ) -> RunnableConfig:
+        async with self._lock:
+            updated: RunnableConfig = await asyncio.to_thread(
+                self._sync.put,
+                config,
+                checkpoint,
+                metadata,
+                new_versions,
+            )
+            return updated
+
+    async def aput_writes(
+        self,
+        config: RunnableConfig,
+        writes: Sequence[tuple[str, Any]],
+        task_id: str,
+        task_path: str = "",
+    ) -> None:
+        async with self._lock:
+            await asyncio.to_thread(self._sync.put_writes, config, writes, task_id, task_path)
+
+
+def _resolve_session_conn_uri(session: AsyncSession) -> str:
+    bind = getattr(session, "bind", None)
+    url_obj = getattr(bind, "url", None)
+    if url_obj is not None and hasattr(url_obj, "render_as_string"):
+        rendered = str(url_obj.render_as_string(hide_password=False))
+        return rendered.replace("postgresql+asyncpg://", "postgresql://")
+    return build_postgres_checkpoint_config().conn_uri
+
+
 @asynccontextmanager
 async def _open_checkpointer(
     session: AsyncSession,
@@ -113,27 +207,58 @@ async def _open_checkpointer(
     session_id: UUID,
     force_memory: bool = False,
 ) -> AsyncIterator[tuple[Any, str]]:
-    """Open real AsyncPostgresSaver when PostgreSQL is reachable; degrade cleanly in unit tests."""
+    """Open real PostgresSaver when PostgreSQL is reachable; degrade cleanly in unit tests."""
     is_real_sa_session = isinstance(session, AsyncSession) and hasattr(session, "bind")
-    cfg = build_postgres_checkpoint_config()
-    if not force_memory and is_real_sa_session and cfg.conn_uri.startswith("postgresql://"):
+    conn_uri = _resolve_session_conn_uri(session) if is_real_sa_session else ""
+    if not force_memory and is_real_sa_session and conn_uri.startswith("postgresql://"):
+        yielded = False
         try:
             from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
-            async with AsyncPostgresSaver.from_conn_string(cfg.conn_uri) as saver:
-                if cfg.conn_uri not in _SETUP_DONE_URIS:
+            async with AsyncPostgresSaver.from_conn_string(conn_uri) as saver:
+                if conn_uri not in _SETUP_DONE_URIS:
                     async with _SETUP_LOCK:
-                        if cfg.conn_uri not in _SETUP_DONE_URIS:
+                        if conn_uri not in _SETUP_DONE_URIS:
                             await saver.setup()
-                            _SETUP_DONE_URIS.add(cfg.conn_uri)
+                            _SETUP_DONE_URIS.add(conn_uri)
+                yielded = True
                 yield saver, "postgres"
                 return
-        except Exception as exc:
-            logger.info(
-                "AsyncPostgresSaver unavailable (%s); falling back to MemorySaver for thread %s.",
-                type(exc).__name__,
-                session_id,
-            )
+        except BaseException as exc:
+            if yielded:
+                raise
+            # Windows ProactorEventLoop is required for Playwright Chromium subprocesses,
+            # so psycopg async rejects it; seamlessly bridge via sync PostgresSaver in a thread.
+            if isinstance(exc, Exception) and "ProactorEventLoop" in str(exc):
+                yielded_sync = False
+                try:
+                    from langgraph.checkpoint.postgres import PostgresSaver
+
+                    with PostgresSaver.from_conn_string(conn_uri) as sync_saver:
+                        if conn_uri not in _SETUP_DONE_URIS:
+                            async with _SETUP_LOCK:
+                                if conn_uri not in _SETUP_DONE_URIS:
+                                    await asyncio.to_thread(sync_saver.setup)
+                                    _SETUP_DONE_URIS.add(conn_uri)
+                        yielded_sync = True
+                        yield _SyncPostgresAsyncAdapter(sync_saver), "postgres"
+                        return
+                except BaseException as sync_exc:
+                    if yielded_sync:
+                        raise
+                    logger.info(
+                        "Sync PostgresSaver fallback unavailable (%s); using MemorySaver for thread %s.",
+                        type(sync_exc).__name__,
+                        session_id,
+                    )
+            elif isinstance(exc, Exception):
+                logger.info(
+                    "AsyncPostgresSaver unavailable (%s); falling back to MemorySaver for thread %s.",
+                    type(exc).__name__,
+                    session_id,
+                )
+            else:
+                raise
 
     mem = _FALLBACK_MEMORY_SAVERS.setdefault(str(session_id), MemorySaver())
     yield mem, "memory"
@@ -178,13 +303,23 @@ def build_autonomous_career_graph(
         summary: dict[str, Any] = {
             "fullName": profile.full_name if profile else "Student",
             "email": profile.email if profile else "",
+            "phone": getattr(student, "phone", None) if student else None,
             "collegeName": student.college_name if student else None,
             "degree": student.degree if student else None,
             "branch": student.branch if student else None,
             "graduationYear": student.graduation_year if student else None,
             "cgpa": float(student.cgpa) if student and student.cgpa is not None else None,
             "skills": list(student.skills or []) if student else [],
-            "passportProjectsCount": len(passport.projects or []) if passport else 0,
+            "careerGoals": getattr(student, "career_goals", None) if student else None,
+            "preferredRoles": list(getattr(student, "preferred_roles", None) or [])
+            if student
+            else [],
+            "preferredLocations": (
+                list(getattr(student, "preferred_locations", None) or []) if student else []
+            ),
+            "passportProjectsCount": len(getattr(passport, "projects", None) or [])
+            if passport
+            else 0,
             "hasResume": len(resumes) > 0,
         }
         await record_agent_event(
@@ -271,21 +406,78 @@ def build_autonomous_career_graph(
             event_type="delegation",
             payload={"agentCode": "M03", "discoveredCount": len(shortlist)},
         )
+        return {
+            "current_stage": "discovered",
+            "candidate_shortlist": shortlist[: max_cands * 2],
+            "stage_trace": [*state.get("stage_trace", []), "M03_DISCOVERY"],
+        }
+
+    async def m04_dedup_vector(state: AutonomousWorkflowState) -> dict[str, Any]:
+        sid = UUID(state["session_id"])
+        max_cands = int(state.get("max_candidates", 6))
+        raw_shortlist = list(state.get("candidate_shortlist", []))
+
+        deduped: list[dict[str, Any]] = []
+        seen_urls: set[str] = set()
+        seen_keys: set[str] = set()
+        for item in raw_shortlist:
+            url_key = str(item.get("sourceUrl") or "").strip().lower().rstrip("/")
+            title_org_key = (
+                f"{str(item.get('title') or '').strip().lower()}|"
+                f"{str(item.get('organization') or '').strip().lower()}"
+            )
+            if (url_key and url_key in seen_urls) or (title_org_key and title_org_key in seen_keys):
+                continue
+            if url_key:
+                seen_urls.add(url_key)
+            if title_org_key:
+                seen_keys.add(title_org_key)
+            deduped.append(item)
+
+        final_shortlist = deduped[:max_cands]
+        opp_uuids = [_optional_uuid(it.get("opportunityId")) for it in final_shortlist]
+        valid_uuids = [u for u in opp_uuids if u is not None]
+        ready_vec_count = 0
+        if valid_uuids:
+            try:
+                emb_rows = list(
+                    (
+                        await db_session.execute(
+                            select(OpportunityEmbedding).where(
+                                OpportunityEmbedding.opportunity_id.in_(valid_uuids),
+                                OpportunityEmbedding.embedding_status == "ready",
+                            )
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                ready_vec_count = len(emb_rows)
+            except Exception:
+                ready_vec_count = 0
+
+        dedup_stats = {
+            "rawCount": len(raw_shortlist),
+            "uniqueCount": len(final_shortlist),
+            "evictedDuplicates": max(0, len(raw_shortlist) - len(deduped)),
+            "vectorReadyCount": ready_vec_count,
+        }
         await record_agent_event(
             db_session,
             session_id=sid,
             node_name="agent-dedup-vector",
             event_type="task_completed",
-            payload={"agentCode": "M04", "vectorIndexedShortlist": len(shortlist)},
+            payload={"agentCode": "M04", **dedup_stats},
         )
         return {
-            "current_stage": "discovered",
-            "candidate_shortlist": shortlist[:max_cands],
-            "stage_trace": [*state.get("stage_trace", []), "M03_DISCOVERY_VECTOR"],
+            "candidate_shortlist": final_shortlist,
+            "dedup_stats": dedup_stats,
+            "stage_trace": [*state.get("stage_trace", []), "M04_DEDUP_VECTOR"],
         }
 
     async def m04_company_watchtower(state: AutonomousWorkflowState) -> dict[str, Any]:
         sid = UUID(state["session_id"])
+        uid = UUID(state["user_id"])
         shortlist = list(state.get("candidate_shortlist", []))
         enriched: list[dict[str, Any]] = []
         intel = IntelligenceService(
@@ -311,16 +503,48 @@ def build_autonomous_career_graph(
             except Exception:
                 enriched.append({"name": org, "isVerified": False})
 
+        alerts: list[str] = []
+        active_monitors_count = 0
+        try:
+            monitors = list(
+                (
+                    await db_session.execute(
+                        select(OpportunityMonitor).where(
+                            OpportunityMonitor.user_id == uid,
+                            OpportunityMonitor.is_active.is_(True),
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            active_monitors_count = len(monitors)
+            monitored_orgs = {
+                m.target_organization.lower() for m in monitors if m.target_organization
+            }
+            for item in shortlist:
+                org_l = str(item.get("organization") or "").lower()
+                if any(mo in org_l or org_l in mo for mo in monitored_orgs):
+                    alerts.append(f"Matched Watchtower monitor target: {item.get('organization')}")
+        except Exception:
+            active_monitors_count = 0
+
         await record_agent_event(
             db_session,
             session_id=sid,
             node_name="agent-monitor",
             event_type="tool_invoked",
-            payload={"agentCode": "M05", "organizationsChecked": len(enriched)},
+            payload={
+                "agentCode": "M05",
+                "organizationsChecked": len(enriched),
+                "monitorsActive": active_monitors_count,
+                "alertsCount": len(alerts),
+            },
         )
         return {
             "enriched_organizations": enriched,
-            "stage_trace": [*state.get("stage_trace", []), "M04_COMPANY_WATCHTOWER"],
+            "watchtower_alerts": alerts,
+            "stage_trace": [*state.get("stage_trace", []), "M05_WATCHTOWER_ENRICH"],
         }
 
     async def m05_eligibility_skillgap(state: AutonomousWorkflowState) -> dict[str, Any]:
@@ -387,6 +611,38 @@ def build_autonomous_career_graph(
             "stage_trace": [*state.get("stage_trace", []), "M05_ELIGIBILITY_SKILLGAP"],
         }
 
+    async def m07_credential_attestation(state: AutonomousWorkflowState) -> dict[str, Any]:
+        """M07 University Portal Attestation check (external DigiLocker/NAD bridge deferred)."""
+        sid = UUID(state["session_id"])
+        uid = UUID(state["user_id"])
+        att_status = "student_submitted"
+        try:
+            student = await StudentProfileRepository(db_session).get_by_user_id(uid)
+            if student is not None and getattr(student, "id", None) is not None:
+                ver_row = (
+                    await db_session.execute(
+                        select(UniversityVerification).where(
+                            UniversityVerification.student_profile_id == student.id
+                        )
+                    )
+                ).scalar_one_or_none()
+                if ver_row is not None and ver_row.status == "verified":
+                    att_status = "institutional_verified"
+        except Exception:
+            att_status = "student_submitted"
+
+        await record_agent_event(
+            db_session,
+            session_id=sid,
+            node_name="agent-digilocker",
+            event_type="task_completed",
+            payload={"agentCode": "M07", "attestationStatus": att_status},
+        )
+        return {
+            "attestation_status": att_status,
+            "stage_trace": [*state.get("stage_trace", []), "M07_ATTESTATION"],
+        }
+
     def _route_after_eligibility(state: AutonomousWorkflowState) -> str:
         if state.get("workflow_type") == "discovery" or not state.get("selected_opportunity_id"):
             return "m09_post_approval_monitor"
@@ -400,29 +656,39 @@ def build_autonomous_career_graph(
 
         if opp_id_str:
             res_repo = ResumeRepository(db_session)
+            res_svc = ResumeService(db_session)
             existing = await res_repo.list_for_user(uid, limit=1)
             if existing:
                 master = existing[0]
             else:
-                stu = state.get("student_summary") or {}
-                master = await res_repo.create_for_user(
-                    uid,
-                    title="Career Passport Auto-Grounded Resume",
-                    master_content={
-                        "profile": {
-                            "full_name": stu.get("fullName") or "NexteRaS Student",
-                            "degree": stu.get("degree"),
-                            "branch_or_specialization": stu.get("branch"),
-                            "graduation_year": stu.get("graduationYear"),
-                            "cgpa": stu.get("cgpa"),
+                try:
+                    gen_resp = await res_svc.generate_from_passport(
+                        uid,
+                        opportunity_id=UUID(opp_id_str),
+                    )
+                    master_row = await res_repo.get_for_user(gen_resp.id, uid)
+                    assert master_row is not None
+                    master = master_row
+                except Exception:
+                    stu = state.get("student_summary") or {}
+                    master = await res_repo.create_for_user(
+                        uid,
+                        title="Career Passport Auto-Grounded Resume",
+                        master_content={
+                            "profile": {
+                                "full_name": stu.get("fullName") or "NexteRaS Student",
+                                "degree": stu.get("degree"),
+                                "branch_or_specialization": stu.get("branch"),
+                                "graduation_year": stu.get("graduationYear"),
+                                "cgpa": stu.get("cgpa"),
+                            },
+                            "skills": list(stu.get("skills") or []),
+                            "summary": "Verified portfolio from Canonical Career Passport.",
                         },
-                        "skills": list(stu.get("skills") or []),
-                        "summary": "Verified academic and project portfolio from Career Passport.",
-                    },
-                    extraction_status="completed",
-                )
+                        extraction_status="completed",
+                    )
             try:
-                custom = await ResumeService(db_session).tailor_resume(
+                custom = await res_svc.tailor_resume(
                     master.id,
                     uid,
                     ResumeTailorRequest(opportunity_id=UUID(opp_id_str)),
@@ -431,7 +697,7 @@ def build_autonomous_career_graph(
                 verified_cnt = len(custom.verified_claims)
                 rejected_cnt = len(custom.rejected_claims)
             except Exception as exc:
-                logger.info("M06 resume tailor degraded (%s).", type(exc).__name__)
+                logger.info("M08 resume tailor degraded (%s).", type(exc).__name__)
                 tailored_id = str(master.id)
                 verified_cnt = 0
                 rejected_cnt = 0
@@ -477,14 +743,23 @@ def build_autonomous_career_graph(
             }
 
         opp_id = UUID(opp_id_str)
+        opp_obj = await OpportunityRepository(db_session).get_by_id(opp_id)
+        is_sandbox_opp = bool(
+            opp_obj is not None
+            and getattr(opp_obj, "opportunity_environment", "real") == "simulation"
+            and bool(getattr(opp_obj, "is_simulated", False))
+            and getattr(opp_obj, "application_execution_mode", "external_manual")
+            == "sandbox_autonomous"
+        )
+
+        app_row = await ApplicationRepository(db_session).get_by_user_and_opportunity(uid, opp_id)
         app_repo = ApplicationRepository(db_session)
-        app_row = await app_repo.get_by_user_and_opportunity(uid, opp_id)
         if app_row is None:
             app_row = await app_repo.create_draft(uid, opp_id, status="drafting")
             await db_session.flush()
 
         target_url = (state.get("portal_url") or state.get("selected_portal_url") or "").strip()
-        if state.get("run_playwright") and target_url:
+        if state.get("run_playwright") and target_url and is_sandbox_opp:
             prep = await prepare_application_automation(
                 db_session,
                 user_id=uid,
@@ -569,6 +844,11 @@ def build_autonomous_career_graph(
             event_type="approval_requested",
             payload={"agentCode": "M11", "approvalRequestId": str(approval.id)},
         )
+        track_product_event(
+            uid,
+            "human_approval_requested",
+            {"agentCode": "M11", "workflowType": state.get("workflow_type", "full_pipeline")},
+        )
         agent_row = await db_session.get(AgentSession, sid)
         if agent_row is not None:
             agent_row.state = {
@@ -587,7 +867,11 @@ def build_autonomous_career_graph(
             "filled_fields": filled,
             "manual_completion_required": False,
             "current_stage": "awaiting_human_approval",
-            "status_message": "Application prepared cleanly. Paused at M11 waiting for human approval.",
+            "status_message": (
+                "Tailored resume & real-world application packet prepared. External auto-submission is intentionally disabled; use your verified source link to apply manually."
+                if opp_obj is not None and not is_sandbox_opp
+                else "Application prepared cleanly. Paused at M11 waiting for human approval."
+            ),
             "stage_trace": [*state.get("stage_trace", []), "M07_FORM_PREPARED"],
         }
 
@@ -700,6 +984,13 @@ def build_autonomous_career_graph(
                     approval_id=UUID(apr_id_str),
                 )
                 submission_status = sub_res.status
+                await record_agent_event(
+                    db_session,
+                    session_id=sid,
+                    node_name="agent-playwright",
+                    event_type="task_completed",
+                    payload={"agentCode": "M12", "status": submission_status},
+                )
             else:
                 submission_status = "approved_ready_for_dispatch"
 
@@ -714,7 +1005,7 @@ def build_autonomous_career_graph(
                 await record_agent_event(
                     db_session,
                     session_id=sid,
-                    node_name="agent-mock-interview",
+                    node_name="agent-interview-ai",
                     event_type="task_completed",
                     payload={"agentCode": "M14", "interviewSessionId": interview_sid},
                 )
@@ -772,8 +1063,10 @@ def build_autonomous_career_graph(
     graph.add_node("m01_supervisor_router", m01_supervisor_router)
     graph.add_node("m02_passport_intake", m02_passport_intake)
     graph.add_node("m03_opportunity_research", m03_opportunity_research)
+    graph.add_node("m04_dedup_vector", m04_dedup_vector)
     graph.add_node("m04_company_watchtower", m04_company_watchtower)
     graph.add_node("m05_eligibility_skillgap", m05_eligibility_skillgap)
+    graph.add_node("m07_credential_attestation", m07_credential_attestation)
     graph.add_node("m06_resume_tailor_nli", m06_resume_tailor_nli)
     graph.add_node("m07_playwright_prepare", m07_playwright_prepare)
     graph.add_node("m08_human_approval_gate", m08_human_approval_gate)
@@ -782,10 +1075,12 @@ def build_autonomous_career_graph(
     graph.add_edge(START, "m01_supervisor_router")
     graph.add_edge("m01_supervisor_router", "m02_passport_intake")
     graph.add_edge("m02_passport_intake", "m03_opportunity_research")
-    graph.add_edge("m03_opportunity_research", "m04_company_watchtower")
+    graph.add_edge("m03_opportunity_research", "m04_dedup_vector")
+    graph.add_edge("m04_dedup_vector", "m04_company_watchtower")
     graph.add_edge("m04_company_watchtower", "m05_eligibility_skillgap")
+    graph.add_edge("m05_eligibility_skillgap", "m07_credential_attestation")
     graph.add_conditional_edges(
-        "m05_eligibility_skillgap",
+        "m07_credential_attestation",
         _route_after_eligibility,
         {
             "m06_resume_tailor_nli": "m06_resume_tailor_nli",
@@ -831,6 +1126,13 @@ class AgentOrchestratorService:
 
     async def launch_workflow(self, user_id: UUID, req: AgentRunRequest) -> AgentRunResponse:
         """Create a persisted AgentSession and execute LangGraph until M11 interrupt or END."""
+        if req.run_playwright and req.target_opportunity_id is not None:
+            opp = await OpportunityRepository(self._session).get_by_id(req.target_opportunity_id)
+            if opp is not None:
+                from app.automation.playwright_runner import assert_sandbox_opportunity_allowed
+
+                assert_sandbox_opportunity_allowed(opp, req.portal_url)
+
         agent_session = AgentSession(
             user_id=user_id,
             agent_type=f"langgraph_{req.workflow_type}",
@@ -850,6 +1152,19 @@ class AgentOrchestratorService:
             self._session,
             olostep_client=self._olostep,
             crustdata_client=self._crustdata,
+        )
+        add_observability_breadcrumb(
+            "langgraph",
+            f"Launching LangGraph workflow ({req.workflow_type})",
+            data={"sessionId": str(agent_session.id), "workflowType": req.workflow_type},
+        )
+        track_product_event(
+            user_id,
+            "agent_workflow_started",
+            {
+                "workflowType": req.workflow_type,
+                "language": req.language,
+            },
         )
         async with _open_checkpointer(
             self._session, session_id=agent_session.id, force_memory=self._force_memory
@@ -885,6 +1200,12 @@ class AgentOrchestratorService:
         stage = str(final_state.get("current_stage") or "initialized")
         interrupted = "__interrupt__" in final_state
         status_label = "awaiting_human_approval" if interrupted else stage
+        if not interrupted:
+            track_product_event(
+                user_id,
+                "agent_workflow_completed",
+                {"workflowType": req.workflow_type, "status": status_label},
+            )
         return AgentRunResponse(
             session_id=agent_session.id,
             thread_id=str(agent_session.id),
@@ -961,13 +1282,23 @@ class AgentOrchestratorService:
                     }
                 )
                 resumed_state = await compiled.ainvoke(resume_cmd, config=config)
+            resumed_stage = str(resumed_state.get("current_stage") or "")
+            track_product_event(
+                user_id,
+                "agent_workflow_completed",
+                {"workflowType": str(session_row.agent_type), "status": resumed_stage or "resumed"},
+            )
             return {
                 "workflow_resumed": True,
-                "resumed_stage": str(resumed_state.get("current_stage") or ""),
+                "resumed_stage": resumed_stage,
                 "submission_status": resumed_state.get("submission_status"),
             }
         except Exception as exc:
-            logger.warning("LangGraph checkpoint resume failed (%s).", type(exc).__name__)
+            logger.warning("LangGraph checkpoint resume failed (%s): %s", type(exc).__name__, exc)
+            capture_exception_safe(
+                exc,
+                tags={"component": "langgraph", "stage": "resume_after_approval"},
+            )
             return {"workflow_resumed": False, "resumed_stage": None, "submission_status": None}
 
     async def execute_operator_command(

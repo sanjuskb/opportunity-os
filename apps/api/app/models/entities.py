@@ -20,6 +20,7 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     Numeric,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -45,6 +46,18 @@ class Profile(Base):
     )
     user_role: Mapped[str | None] = mapped_column(
         String(30), nullable=True, server_default="student"
+    )
+    role_verification_status: Mapped[str] = mapped_column(
+        String(30), nullable=False, server_default="verified"
+    )
+    verified_organization_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.organizations.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    verified_university_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    welcome_sent_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -90,6 +103,19 @@ class StudentProfile(Base):
     open_to_relocate: Mapped[bool | None] = mapped_column(
         Boolean, nullable=True, server_default="true"
     )
+    phone: Mapped[str | None] = mapped_column(Text, nullable=True)
+    linkedin_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    github_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    portfolio_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    interests: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=True, server_default="{}")
+    career_goals: Mapped[str | None] = mapped_column(Text, nullable=True)
+    preferred_roles: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=True, server_default="{}"
+    )
+    preferred_industries: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=True, server_default="{}"
+    )
+    languages: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=True, server_default="{}")
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -150,6 +176,7 @@ class CareerPassport(Base):
     coursework: Mapped[list[Any]] = mapped_column(JSONB, nullable=True, server_default="[]")
     certifications: Mapped[list[Any]] = mapped_column(JSONB, nullable=True, server_default="[]")
     projects: Mapped[list[Any]] = mapped_column(JSONB, nullable=True, server_default="[]")
+    work_experience: Mapped[list[Any]] = mapped_column(JSONB, nullable=True, server_default="[]")
     last_updated: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -190,6 +217,39 @@ class Opportunity(Base):
     last_verified_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    opportunity_environment: Mapped[str] = mapped_column(
+        String(20), nullable=False, server_default="real"
+    )
+    is_simulated: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    source_type: Mapped[str] = mapped_column(
+        String(40), nullable=False, server_default="external_web"
+    )
+    simulation_company_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.simulation_companies.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    application_execution_mode: Mapped[str] = mapped_column(
+        String(30), nullable=False, server_default="external_manual"
+    )
+    verification_status: Mapped[str] = mapped_column(
+        String(40), nullable=False, server_default="newly_discovered"
+    )
+    verification_checked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    verification_http_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    verification_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_domain: Mapped[str | None] = mapped_column(Text, nullable=True)
+    country: Mapped[str | None] = mapped_column(Text, nullable=True, server_default="India")
+    state: Mapped[str | None] = mapped_column(Text, nullable=True)
+    city: Mapped[str | None] = mapped_column(Text, nullable=True)
+    work_mode: Mapped[str | None] = mapped_column(
+        String(20), nullable=True, server_default="onsite"
+    )
+    experience_level: Mapped[str | None] = mapped_column(
+        String(30), nullable=True, server_default="internship"
+    )
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -199,6 +259,9 @@ class Opportunity(Base):
     )
     embedding_record: Mapped[OpportunityEmbedding | None] = relationship(
         back_populates="opportunity", uselist=False, passive_deletes=True
+    )
+    simulation_company: Mapped[SimulationCompany | None] = relationship(
+        back_populates="opportunities"
     )
 
 
@@ -328,6 +391,16 @@ class Application(Base):
     submission_method: Mapped[str | None] = mapped_column(
         String(50), nullable=True, server_default="manual"
     )
+    resume_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.resumes.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    applicant_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    questionnaire_answers: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=True, server_default="{}"
+    )
+    confirmation_code: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -789,4 +862,208 @@ class UniversityVerification(Base):
     )
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class SimulationCompany(Base):
+    __tablename__ = "simulation_companies"
+    __table_args__ = {"schema": "public"}
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, server_default=func.uuid_generate_v4()
+    )
+    slug: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    tagline: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    industry: Mapped[str] = mapped_column(Text, nullable=False)
+    headquarters: Mapped[str] = mapped_column(Text, nullable=False)
+    logo_svg_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    banner_color: Mapped[str | None] = mapped_column(Text, nullable=True, server_default="#0EA5E9")
+    hiring_announcements: Mapped[list[Any]] = mapped_column(
+        JSONB, nullable=False, server_default="[]"
+    )
+    simulation_badge: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default="CONTROLLED SANDBOX SIMULATION"
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    opportunities: Mapped[list[Opportunity]] = relationship(back_populates="simulation_company")
+
+
+class OlostepUsageLog(Base):
+    __tablename__ = "olostep_usage_logs"
+    __table_args__ = {"schema": "public"}
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, server_default=func.uuid_generate_v4()
+    )
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.profiles.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    operation_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    query_or_url: Mapped[str] = mapped_column(Text, nullable=False)
+    country_code: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    location_filter: Mapped[str | None] = mapped_column(Text, nullable=True)
+    http_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    results_found: Mapped[int | None] = mapped_column(Integer, server_default="0")
+    results_accepted: Mapped[int | None] = mapped_column(Integer, server_default="0")
+    results_filtered_noise: Mapped[int | None] = mapped_column(Integer, server_default="0")
+    latency_ms: Mapped[int | None] = mapped_column(Integer, server_default="0")
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class RoleUpgradeRequest(Base):
+    __tablename__ = "role_upgrade_requests"
+    __table_args__ = {"schema": "public"}
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, server_default=func.uuid_generate_v4()
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.profiles.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    requested_role: Mapped[str] = mapped_column(String(30), nullable=False)
+    organization_name: Mapped[str] = mapped_column(Text, nullable=False)
+    work_email: Mapped[str] = mapped_column(Text, nullable=False)
+    verification_evidence: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(30), nullable=False, server_default="pending")
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.profiles.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class UserPreferences(Base):
+    __tablename__ = "user_preferences"
+    __table_args__ = {"schema": "public"}
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, server_default=func.uuid_generate_v4()
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.profiles.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+    preferred_roles: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=True, server_default="{}"
+    )
+    preferred_locations: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), nullable=True, server_default="{}"
+    )
+    remote_only: Mapped[bool | None] = mapped_column(
+        Boolean, nullable=True, server_default="false"
+    )
+    min_stipend: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 2), nullable=True, server_default="0"
+    )
+    notification_frequency: Mapped[str | None] = mapped_column(
+        String(20), nullable=True, server_default="daily"
+    )
+    email_digest: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    email_urgent: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    whatsapp_urgent: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    whatsapp_phone: Mapped[str | None] = mapped_column(Text, nullable=True)
+    whatsapp_verified: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false"
+    )
+    calendar_invites: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    timezone: Mapped[str] = mapped_column(Text, nullable=False, server_default="Asia/Kolkata")
+    quiet_hours_start: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="22")
+    quiet_hours_end: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="7")
+    unsubscribed_all: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false"
+    )
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class AutomationOutboxEvent(Base):
+    __tablename__ = "automation_outbox_events"
+    __table_args__ = {"schema": "public"}
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, server_default=func.uuid_generate_v4()
+    )
+    event_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    event_version: Mapped[str] = mapped_column(String(16), nullable=False, server_default="v1")
+    aggregate_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    aggregate_id: Mapped[uuid.UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.profiles.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    idempotency_key: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    payload: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default="{}"
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="pending")
+    retry_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    max_retries: Mapped[int] = mapped_column(Integer, nullable=False, server_default="5")
+    next_attempt_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_error_classification: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    dispatched_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class AutomationDeliveryLog(Base):
+    __tablename__ = "automation_delivery_logs"
+    __table_args__ = {"schema": "public"}
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, server_default=func.uuid_generate_v4()
+    )
+    outbox_event_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.automation_outbox_events.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    workflow_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    channel: Mapped[str] = mapped_column(String(30), nullable=False)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.profiles.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    idempotency_key: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    provider_message_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(30), nullable=False)
+    error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    delivered_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
     )

@@ -233,4 +233,10 @@ async def test_gemini_live_rest_smoke_when_configured() -> None:
         )
     except (httpx.ConnectError, httpx.TimeoutException) as exc:
         pytest.skip(f"External Gemini endpoint unreachable in offline run: {type(exc).__name__}")
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 429:
+            pytest.skip(
+                "External Gemini API key currently rate-limited / quota exceeded (HTTP 429)"
+            )
+        raise
     assert "READY" in text_reply.upper()

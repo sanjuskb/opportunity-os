@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Compass,
   FileText,
@@ -25,6 +25,7 @@ import {
   Network,
   Building2,
   School,
+  FlaskConical,
 } from 'lucide-react';
 import { APP_CONFIG } from '@opportunity-os/shared-config';
 import { useMockStore, UserRole } from '../../lib/mock-data/mockStore';
@@ -32,9 +33,9 @@ import { VoiceDrawer } from './VoiceDrawer';
 import { cn } from '../../lib/utils';
 import { useAuth } from '@/components/auth/AuthProvider';
 import {
+  useCanonicalCareerPassport,
   useMarkNotificationRead,
   useNotifications,
-  useStudentProfile,
   useUpdateUserProfile,
   useUserProfile,
 } from '@/lib/queries/useOpportunityOs';
@@ -45,11 +46,13 @@ interface DashboardLayoutProps {
 
 export function DashboardLayout({ children }: DashboardLayoutProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const { user, signOut } = useAuth();
   const { userRole, setUserRole, setIsVoiceAssistantOpen, activeLanguage, setActiveLanguage } =
     useMockStore();
   const { data: userProfile } = useUserProfile();
-  const { data: studentProfile } = useStudentProfile();
+  const { data: canonicalPassport } = useCanonicalCareerPassport();
+  const studentProfile = canonicalPassport?.studentProfile;
   const { data: liveNotifications } = useNotifications();
   const markRead = useMarkNotificationRead();
   const updateProfile = useUpdateUserProfile();
@@ -73,10 +76,30 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   const displayCollege = studentProfile?.collegeName || user?.email || 'NexteRaS Workspace';
 
   const handleRoleChange = (role: UserRole) => {
-    setUserRole(role);
-    if (user) {
-      void updateProfile.mutateAsync({ userRole: role }).catch(() => undefined);
+    if (role === 'student') {
+      setUserRole('student');
+      if (user) {
+        void updateProfile.mutateAsync({ userRole: 'student' }).catch(() => undefined);
+      }
+      return;
     }
+    const isVerifiedCompany =
+      role === 'company' &&
+      userProfile?.roleVerificationStatus === 'verified' &&
+      Boolean(userProfile?.verifiedOrganizationId);
+    const isVerifiedUniversity =
+      role === 'university' &&
+      userProfile?.roleVerificationStatus === 'verified' &&
+      Boolean(userProfile?.verifiedUniversityName);
+
+    if (isVerifiedCompany || isVerifiedUniversity) {
+      setUserRole(role);
+      if (user) {
+        void updateProfile.mutateAsync({ userRole: role }).catch(() => undefined);
+      }
+      return;
+    }
+    router.push('/role-selection');
   };
 
   const handleLangChange = (code: string) => {
@@ -97,7 +120,8 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
   const studentNavItems = [
     { label: 'Overview', href: '/overview', icon: Compass },
-    { label: 'Opportunities', href: '/opportunities', icon: Search, badge: 'Live' },
+    { label: 'Opportunities', href: '/opportunities', icon: Search, badge: 'Env A' },
+    { label: 'Sandbox Partners', href: '/sandbox/companies', icon: FlaskConical, badge: 'Env B' },
     { label: 'Career Passport', href: '/career-passport', icon: Award, badge: 'Verified' },
     { label: 'ATS Resume Studio', href: '/resume', icon: FileText },
     { label: 'Applications', href: '/applications', icon: Briefcase },
@@ -242,7 +266,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
         </div>
       </aside>
 
-      <div className="flex-1 lg:pl-64 flex flex-col min-h-screen bg-[#080B10]">
+      <div className="flex-1 min-w-0 w-full lg:pl-64 flex flex-col min-h-screen overflow-x-clip bg-[#080B10]">
         <header className="sticky top-0 z-20 h-16 w-full border-b border-white/[0.06] bg-[#080B10]/85 backdrop-blur-xl flex items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-3 lg:hidden">
             <button
@@ -375,7 +399,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
           </div>
         </header>
 
-        <main className="flex-1 pb-24 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">{children}</main>
+        <main className="flex-1 min-w-0 pb-24 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">{children}</main>
 
         <div className="fixed bottom-6 right-6 z-40">
           <button

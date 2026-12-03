@@ -101,6 +101,9 @@ export default function CreateOpportunityPage() {
               <Input label="Official Application URL" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} required />
               <Input label="Required Skills (Comma separated)" value={skillsStr} onChange={(e) => setSkillsStr(e.target.value)} required />
               <textarea
+                id="job-description"
+                name="description"
+                aria-label="Job description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={4}

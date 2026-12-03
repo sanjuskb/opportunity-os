@@ -201,3 +201,170 @@ def test_ai_chat_and_websocket_text_turn_offline_fallback(
             tx = ws.receive_json()
             assert tx["event"] == "ai_transcript"
             assert ws.receive_json()["event"] == "turn_complete"
+
+
+def test_websocket_voice_persists_completed_and_interrupted_status(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.models.entities import Profile, VoiceSession
+
+    reset_local_rate_limits()
+    monkeypatch.setattr(
+        "app.api.v1.voice.settings",
+        Settings(ENVIRONMENT="development", REDIS_URL="", GEMINI_API_KEY=""),
+    )
+    monkeypatch.setattr(
+        "app.integrations.gemini.settings",
+        Settings(ENVIRONMENT="development", REDIS_URL="", GEMINI_API_KEY=""),
+    )
+    cfg = Settings(
+        ENVIRONMENT="development",
+        REDIS_URL="",
+        SUPABASE_JWT_SECRET=JWT_SECRET,
+        SUPABASE_JWT_ISSUER="https://example.supabase.co/auth/v1",
+        GEMINI_API_KEY="",
+    )
+    app = create_application(cfg)
+    user_id = uuid4()
+    saved_sessions: dict[UUID, VoiceSession] = {}
+
+    class _ScalarList:
+        def all(self):
+            return []
+
+    class _Res:
+        def __init__(self, obj=None):
+            self._obj = obj
+
+        def scalar_one_or_none(self):
+            return self._obj
+
+        def scalars(self):
+            return _ScalarList()
+
+    class _FakeDb:
+        def add(self, obj):
+            if getattr(obj, "id", None) is None:
+                obj.id = uuid4()
+            if hasattr(obj, "created_at") and getattr(obj, "created_at", None) is None:
+                obj.created_at = datetime.now(UTC)
+            if isinstance(obj, VoiceSession):
+                saved_sessions[obj.id] = obj
+
+        async def get(self, model, key):
+            if model is VoiceSession and isinstance(key, UUID):
+                return saved_sessions.get(key)
+            return None
+
+        async def flush(self):
+            return None
+
+        async def refresh(self, obj):
+            if getattr(obj, "id", None) is None:
+                obj.id = uuid4()
+            if hasattr(obj, "created_at") and getattr(obj, "created_at", None) is None:
+                obj.created_at = datetime.now(UTC)
+
+        async def commit(self):
+            return None
+
+        async def execute(self, stmt):
+            if "profiles" in str(stmt):
+                return _Res(Profile(id=user_id, email="voice@student.iitb.ac.in"))
+            return _Res(None)
+
+    async def _override_db():
+        yield _FakeDb()
+
+    app.dependency_overrides[get_db_session] = _override_db
+    verifier = SupabaseJWTVerifier(cfg)
+    app.dependency_overrides[get_jwt_verifier] = lambda: verifier
+
+    token = _make_token(user_id)
+    with TestClient(app) as client:
+        ticket_a = client.post(
+            "/api/v1/voice/tickets",
+            headers={"Authorization": f"Bearer {token}"},
+        ).json()["ticket"]
+        with client.websocket_connect(f"/api/v1/voice/stream?ticket={ticket_a}") as ws:
+            assert ws.receive_json()["event"] == "session_ready"
+            ws.send_text('{"event": "session_init", "language": "mr"}')
+            assert ws.receive_json()["event"] == "session_acknowledged"
+            ws.send_text('{"event": "text_turn", "text": "Show FastAPI internships", "language": "mr"}')
+            assert ws.receive_json()["event"] == "ai_transcript"
+            assert ws.receive_json()["event"] == "turn_complete"
+            ws.send_text('{"event": "end_session"}')
+            persisted = ws.receive_json()
+            assert persisted["event"] == "session_persisted"
+            assert persisted["status"] == "completed"
+            sid_a = UUID(persisted["sessionId"])
+            assert saved_sessions[sid_a].status == "completed"
+            assert saved_sessions[sid_a].detected_language == "mr"
+            assert "User: Show FastAPI internships" in (saved_sessions[sid_a].transcript or "")
+
+        ticket_b = client.post(
+            "/api/v1/voice/tickets",
+            headers={"Authorization": f"Bearer {token}"},
+        ).json()["ticket"]
+        with client.websocket_connect(f"/api/v1/voice/stream?ticket={ticket_b}") as ws:
+            assert ws.receive_json()["event"] == "session_ready"
+            ws.send_text('{"event": "session_init", "language": "hi"}')
+            assert ws.receive_json()["event"] == "session_acknowledged"
+            ws.send_text('{"event": "text_turn", "text": "BTech roles", "language": "hi"}')
+            assert ws.receive_json()["event"] == "ai_transcript"
+            assert ws.receive_json()["event"] == "turn_complete"
+            ws.send_text('{"event": "interrupted"}')
+            assert ws.receive_json()["event"] == "playback_cancelled"
+            ws.send_text('{"event": "end_session"}')
+            persisted_b = ws.receive_json()
+            assert persisted_b["event"] == "session_persisted"
+            assert persisted_b["status"] == "interrupted"
+            sid_b = UUID(persisted_b["sessionId"])
+            assert saved_sessions[sid_b].status == "interrupted"
+            assert saved_sessions[sid_b].detected_language == "hi"
+
+
+@pytest.mark.asyncio
+async def test_gemini_client_failover_immediately_on_upstream_503(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen_calls: list[tuple[str, str]] = []
+
+    class _FakeAsyncClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url: str, headers: dict, json: dict) -> httpx.Response:
+            model_part = url.split("/models/")[1].split(":")[0]
+            seen_calls.append((model_part, headers["x-goog-api-key"]))
+            req = httpx.Request("POST", url)
+            if model_part == "gemini-3-flash-preview":
+                return httpx.Response(503, json={"error": {"code": 503}}, request=req)
+            return httpx.Response(
+                200,
+                json={"candidates": [{"content": {"parts": [{"text": "READY"}]}}]},
+                request=req,
+            )
+
+    monkeypatch.setattr("app.integrations.gemini.httpx.AsyncClient", _FakeAsyncClient)
+    monkeypatch.setattr(
+        "app.integrations.gemini.settings",
+        Settings(
+            GEMINI_API_KEY="key-1",
+            GEMINI_FALLBACK_API_KEYS="key-2,key-3",
+            GEMINI_MODEL="gemini-3-flash-preview",
+        ),
+    )
+    client = GeminiClient(model="gemini-3-flash-preview")
+    reply = await client.generate_text("Say READY", temperature=0.0)
+    assert reply == "READY"
+    assert len(seen_calls) == 2
+    assert seen_calls[0][0] == "gemini-3-flash-preview"
+    assert seen_calls[1][0] != "gemini-3-flash-preview"
+

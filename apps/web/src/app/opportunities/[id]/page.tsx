@@ -1,6 +1,6 @@
 'use client';
 
-import React, { use, useEffect, useState } from 'react';
+import React, { use, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -19,6 +19,7 @@ import { Card, CardHeader, CardTitle, CardContent } from '../../../components/ui
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { useAuth } from '@/components/auth/AuthProvider';
+import { trackEvent } from '@/lib/observability/posthog';
 import {
   useApplications,
   useCreateApplication,
@@ -31,7 +32,7 @@ import {
 
 export default function OpportunityDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { user } = useAuth();
+  const { user, apiClient } = useAuth();
   const { data: opportunity, isLoading } = useOpportunityDetail(id);
   const { data: savedRows } = useSavedOpportunities();
   const { data: applications } = useApplications();
@@ -40,6 +41,20 @@ export default function OpportunityDetailPage({ params }: { params: Promise<{ id
   const runAgent = useRunAgentWorkflow();
   const evalElig = useEvaluateEligibility();
   const [agentBanner, setAgentBanner] = useState<string | null>(null);
+  const viewedOppIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (opportunity?.id && viewedOppIdRef.current !== opportunity.id) {
+      viewedOppIdRef.current = opportunity.id;
+      const isSim =
+        opportunity.opportunityEnvironment === 'simulation' || Boolean(opportunity.isSimulated);
+      trackEvent('opportunity_viewed', {
+        opportunityId: opportunity.id,
+        environment: isSim ? 'simulation' : 'real',
+        opportunityType: opportunity.type,
+      });
+    }
+  }, [opportunity?.id, opportunity?.opportunityEnvironment, opportunity?.isSimulated, opportunity?.type]);
 
   useEffect(() => {
     if (user && opportunity?.id && !evalElig.data && !evalElig.isPending) {
@@ -60,10 +75,11 @@ export default function OpportunityDetailPage({ params }: { params: Promise<{ id
       <DashboardLayout>
         <div className="text-center py-20 space-y-4">
           <h2 className="text-xl font-bold text-white">Opportunity Not Found</h2>
-          <Link href="/opportunities">
-            <Button variant="outline" size="sm">
-              Return to Discovery
-            </Button>
+          <Link
+            href="/opportunities"
+            className="inline-flex items-center justify-center font-medium rounded-lg transition border border-slate-700 hover:border-slate-500 text-slate-300 hover:text-white bg-transparent px-3 py-1.5 text-xs"
+          >
+            Return to Discovery
           </Link>
         </div>
       </DashboardLayout>
@@ -73,6 +89,8 @@ export default function OpportunityDetailPage({ params }: { params: Promise<{ id
   const isSaved = (savedRows ?? []).some((s) => s.id === opportunity.id);
   const isApplied = (applications ?? []).some((a) => a.opportunityId === opportunity.id);
   const eligibility = evalElig.data;
+  const isSandbox =
+    opportunity.opportunityEnvironment === 'simulation' || Boolean(opportunity.isSimulated);
 
   return (
     <DashboardLayout>
@@ -82,6 +100,41 @@ export default function OpportunityDetailPage({ params }: { params: Promise<{ id
           <span>Back to Opportunities</span>
         </Link>
 
+        <div className={`rounded-2xl border p-4 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+          isSandbox
+            ? 'border-violet-500/40 bg-violet-950/25 text-violet-200'
+            : 'border-cyan-500/35 bg-cyan-950/20 text-cyan-200'
+        }`}>
+          <div>
+            <span className="font-bold uppercase tracking-wider">
+              {isSandbox ? 'Environment B — Controlled Application Sandbox' : 'Environment A — Real-World Verified Intelligence'}
+            </span>
+            <p className="text-slate-300 mt-0.5">
+              {isSandbox
+                ? 'Fictional partner inside NexteRaS Sandbox. Safe for full Playwright Chromium automation & M11 human approval.'
+                : `External real-world opportunity${opportunity.sourceDomain ? ` (${opportunity.sourceDomain})` : ''}. Autonomous browser submission is strictly disabled; generate your tailored ATS resume and apply directly on the official portal.`}
+            </p>
+          </div>
+          {isSandbox ? (
+            <Link
+              href={opportunity.sourceUrl}
+              className="px-3 py-1.5 rounded-lg bg-violet-600 text-white font-semibold shrink-0 hover:bg-violet-500"
+            >
+              Open Sandbox Form
+            </Link>
+          ) : (
+            <a
+              href={opportunity.sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-600 text-white font-semibold shrink-0 hover:bg-cyan-500"
+            >
+              <span>Apply on Official Portal</span>
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          )}
+        </div>
+
         <div className="rounded-2xl border border-slate-800 bg-[#0D1322] p-6 sm:p-8 shadow-2xl">
           <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
             <div className="space-y-3 flex-1">
@@ -90,6 +143,14 @@ export default function OpportunityDetailPage({ params }: { params: Promise<{ id
                   <Badge variant={eligibility.score >= 85 ? 'cyan' : 'emerald'}>
                     <Sparkles className="h-3.5 w-3.5 mr-1" />
                     {Math.round(eligibility.score)}% Eligibility Score
+                  </Badge>
+                )}
+                <Badge variant={isSandbox ? 'amber' : 'cyan'}>
+                  {isSandbox ? 'SANDBOX SIMULATION' : 'REAL EXTERNAL'}
+                </Badge>
+                {opportunity.verificationStatus && (
+                  <Badge variant={opportunity.verificationStatus === 'accessible_verified' ? 'emerald' : 'slate'}>
+                    {opportunity.verificationStatus.replace(/_/g, ' ')}
                   </Badge>
                 )}
                 <Badge variant="slate">{opportunity.type.replace(/_/g, ' ')}</Badge>
@@ -113,9 +174,18 @@ export default function OpportunityDetailPage({ params }: { params: Promise<{ id
                   <span className="text-emerald-400 font-bold">{opportunity.stipendOrSalary}</span>
                 )}
                 {opportunity.deadline && (
-                  <span className="flex items-center gap-1 text-amber-400">
-                    <Calendar className="h-4 w-4" />
-                    Deadline: {new Date(opportunity.deadline).toLocaleDateString()}
+                  <span className="flex flex-wrap items-center gap-2 text-amber-400">
+                    <span className="flex items-center gap-1">
+                      <Calendar className="h-4 w-4" />
+                      Deadline: {new Date(opportunity.deadline).toLocaleDateString()}
+                    </span>
+                    <a
+                      href={apiClient.getOpportunityCalendarUrl(opportunity.id)}
+                      download={`nexteras-deadline-${opportunity.id}.ics`}
+                      className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/20 transition"
+                    >
+                      Add to Calendar (.ics)
+                    </a>
                   </span>
                 )}
               </div>
@@ -155,10 +225,14 @@ export default function OpportunityDetailPage({ params }: { params: Promise<{ id
                       targetOpportunityId: opportunity.id,
                       query: opportunity.title,
                       workflowType: 'full_pipeline',
+                      runPlaywright: isSandbox,
+                      portalUrl: isSandbox ? opportunity.sourceUrl : undefined,
                     })
                     .then((res) =>
                       setAgentBanner(
-                        `Autonomous pipeline paused cleanly at '${res.status}'. Review pending approval in Applications or Agent Control Center.`
+                        isSandbox
+                          ? `Sandbox Playwright pipeline paused cleanly at '${res.status}'. Review pending approval in Applications or Agent Control Center.`
+                          : `Prep package & tailored ATS resume generated (${res.status}). Use the official portal link above to submit manually.`
                       )
                     )
                     .catch((e) =>
@@ -167,7 +241,7 @@ export default function OpportunityDetailPage({ params }: { params: Promise<{ id
                 }}
               >
                 <Bot className="h-4 w-4 mr-2" />
-                <span>Run Autonomous Agent</span>
+                <span>{isSandbox ? 'Run Sandbox Automation Agent' : 'Prepare Resume & Eligibility'}</span>
               </Button>
             </div>
           </div>

@@ -16,7 +16,7 @@ export function UnifiedPlatformSection() {
       color: 'text-cyan-400',
       border: 'border-cyan-500/30',
       bg: 'bg-cyan-950/20',
-      desc: 'Autonomous profile curation, DigiLocker marks verification, and real-time ATS resume tailoring.',
+      desc: 'Autonomous profile curation, university credential attestation, and real-time ATS resume tailoring.',
     },
     {
       title: 'Company Hub',

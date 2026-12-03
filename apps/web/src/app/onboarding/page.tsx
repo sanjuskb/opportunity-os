@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, ArrowRight, ArrowLeft, Globe, GraduationCap, Wrench, Compass, Sparkles, Award } from 'lucide-react';
 import { APP_CONFIG } from '@opportunity-os/shared-config';
 import { useMockStore } from '../../lib/mock-data/mockStore';
 import { useAuth } from '@/components/auth/AuthProvider';
-import { useUpdateUserProfile, useUpsertStudentProfile } from '@/lib/queries/useOpportunityOs';
+import { trackEvent } from '@/lib/observability/posthog';
+import { useCanonicalCareerPassport, usePatchCanonicalCareerPassport } from '@/lib/queries/useOpportunityOs';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
@@ -15,26 +16,71 @@ import { Badge } from '../../components/ui/Badge';
 export default function OnboardingPage() {
   const router = useRouter();
   const { user } = useAuth();
-  const { studentProfile, updateStudentProfile, setActiveLanguage, activeLanguage, userRole } = useMockStore();
-  const updateProfile = useUpdateUserProfile();
-  const upsertStudent = useUpsertStudentProfile();
+  const { setActiveLanguage, activeLanguage } = useMockStore();
+  const { data: canonical } = useCanonicalCareerPassport();
+  const patchCanonical = usePatchCanonicalCareerPassport();
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+
+  const authMetaName =
+    typeof user?.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : '';
 
   const [step, setStep] = useState(1);
+  const onboardingStartedRef = useRef(false);
+
+  useEffect(() => {
+    if (onboardingStartedRef.current) return;
+    onboardingStartedRef.current = true;
+    trackEvent('onboarding_started', { stepCount: 5 });
+  }, []);
   const [formData, setFormData] = useState({
     preferredLanguage: activeLanguage,
-    fullName: studentProfile.fullName,
-    collegeName: studentProfile.collegeName,
-    degree: studentProfile.degree,
-    branch: studentProfile.branch,
-    graduationYear: studentProfile.graduationYear,
-    cgpa: studentProfile.cgpa || 8.5,
-    skills: studentProfile.skills,
+    fullName: authMetaName,
+    phone: '',
+    linkedinUrl: '',
+    githubUrl: '',
+    collegeName: '',
+    degree: 'B.Tech',
+    branch: 'Computer Science & Engineering',
+    graduationYear: 2027,
+    cgpa: 8.5,
+    skills: ['Python', 'TypeScript', 'React'],
+    interests: ['Applied AI', 'Backend Systems'],
     desiredRole: 'AI & Full Stack Engineer',
-    desiredLocation: 'Bangalore / Remote',
-    minStipend: '₹35,000 / month',
+    desiredLocation: 'Bengaluru, Hyderabad, Remote',
+    careerGoals: 'Build production AI & backend systems at a high-growth engineering team.',
   });
+
+  useEffect(() => {
+    if (!canonical || hydrated) return;
+    const sp = canonical.studentProfile;
+    setFormData((prev) => ({
+      ...prev,
+      preferredLanguage: (canonical.preferredLanguage || prev.preferredLanguage) as typeof activeLanguage,
+      fullName: canonical.fullName || prev.fullName || authMetaName || '',
+      phone: sp?.phone || prev.phone,
+      linkedinUrl: sp?.linkedinUrl || prev.linkedinUrl,
+      githubUrl: sp?.githubUrl || prev.githubUrl,
+      collegeName: sp?.collegeName && sp.collegeName !== 'Pending College Details' ? sp.collegeName : prev.collegeName,
+      degree: sp?.degree || prev.degree,
+      branch: sp?.branch || prev.branch,
+      graduationYear: sp?.graduationYear || prev.graduationYear,
+      cgpa: sp?.cgpa ?? prev.cgpa,
+      skills: sp?.skills && sp.skills.length > 0 ? sp.skills : prev.skills,
+      interests: sp?.interests && sp.interests.length > 0 ? sp.interests : prev.interests,
+      desiredRole:
+        sp?.preferredRoles && sp.preferredRoles.length > 0
+          ? sp.preferredRoles.join(', ')
+          : prev.desiredRole,
+      desiredLocation:
+        sp?.preferredLocations && sp.preferredLocations.length > 0
+          ? sp.preferredLocations.join(', ')
+          : prev.desiredLocation,
+      careerGoals: sp?.careerGoals || prev.careerGoals,
+    }));
+    setHydrated(true);
+  }, [canonical, hydrated, authMetaName]);
 
   const [skillInput, setSkillInput] = useState('');
 
@@ -51,33 +97,30 @@ export default function OnboardingPage() {
 
   const handleFinish = async () => {
     setErrorMsg(null);
-    updateStudentProfile({
-      fullName: formData.fullName,
-      collegeName: formData.collegeName,
-      degree: formData.degree,
-      branch: formData.branch,
-      graduationYear: formData.graduationYear,
-      cgpa: formData.cgpa,
-      skills: formData.skills,
-      preferredLanguage: formData.preferredLanguage as typeof activeLanguage,
-    });
     if (user) {
       setSaving(true);
       try {
-        await updateProfile.mutateAsync({
-          fullName: formData.fullName,
-          preferredLanguage: formData.preferredLanguage,
-          userRole,
-        });
-        await upsertStudent.mutateAsync({
-          collegeName: formData.collegeName,
+        await patchCanonical.mutateAsync({
+          fullName: formData.fullName.trim() || authMetaName || undefined,
+          preferredLanguage: formData.preferredLanguage as typeof activeLanguage,
+          phone: formData.phone.trim() || null,
+          linkedinUrl: formData.linkedinUrl.trim() || null,
+          githubUrl: formData.githubUrl.trim() || null,
+          collegeName: formData.collegeName.trim() || 'University Student',
           degree: formData.degree,
           branch: formData.branch,
           graduationYear: formData.graduationYear,
           cgpa: formData.cgpa,
           skills: formData.skills,
+          interests: formData.interests,
+          preferredRoles: formData.desiredRole.split(',').map((s) => s.trim()).filter(Boolean),
           preferredLocations: formData.desiredLocation.split(',').map((s) => s.trim()).filter(Boolean),
-          bio: `${formData.desiredRole} candidate (${formData.minStipend})`,
+          careerGoals: formData.careerGoals.trim() || null,
+          bio: `${formData.desiredRole} • ${formData.degree} in ${formData.branch}`,
+        });
+        trackEvent('onboarding_completed', {
+          preferredLanguage: formData.preferredLanguage,
+          skillsCount: formData.skills.length,
         });
       } catch (err) {
         setErrorMsg(err instanceof Error ? err.message : 'Could not save onboarding profile.');
@@ -169,6 +212,7 @@ export default function OnboardingPage() {
                 label="Full Name"
                 value={formData.fullName}
                 onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
+                placeholder="Enter your full name"
                 required
               />
 
@@ -176,6 +220,7 @@ export default function OnboardingPage() {
                 label="College or University Name"
                 value={formData.collegeName}
                 onChange={(e) => setFormData({ ...formData, collegeName: e.target.value })}
+                placeholder="e.g. BVRIT Hyderabad or NIT Tiruchirappalli"
                 required
               />
 
@@ -283,25 +328,40 @@ export default function OnboardingPage() {
               </div>
 
               <Input
-                label="Target Engineering Role"
+                label="Target Roles (comma separated)"
                 value={formData.desiredRole}
                 onChange={(e) => setFormData({ ...formData, desiredRole: e.target.value })}
-                placeholder="e.g. AI Research Intern or Full Stack Engineer"
+                placeholder="e.g. AI Research Intern, Backend Software Engineer"
               />
 
               <Input
-                label="Preferred Location"
+                label="Preferred Locations (comma separated)"
                 value={formData.desiredLocation}
                 onChange={(e) => setFormData({ ...formData, desiredLocation: e.target.value })}
-                placeholder="e.g. Bangalore, Hyderabad, Remote"
+                placeholder="e.g. Bengaluru, Hyderabad, Remote"
               />
 
               <Input
-                label="Minimum Stipend Expectation"
-                value={formData.minStipend}
-                onChange={(e) => setFormData({ ...formData, minStipend: e.target.value })}
-                placeholder="e.g. ₹35,000 / month"
+                label="Career Goals"
+                value={formData.careerGoals}
+                onChange={(e) => setFormData({ ...formData, careerGoals: e.target.value })}
+                placeholder="Describe your target internship / career objectives"
               />
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Input
+                  label="Phone Number (Optional)"
+                  value={formData.phone}
+                  onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                  placeholder="+91 9876543210"
+                />
+                <Input
+                  label="GitHub / Portfolio Link (Optional)"
+                  value={formData.githubUrl}
+                  onChange={(e) => setFormData({ ...formData, githubUrl: e.target.value })}
+                  placeholder="https://github.com/username"
+                />
+              </div>
             </div>
           )}
 
@@ -359,7 +419,15 @@ export default function OnboardingPage() {
             )}
 
             {step < 5 ? (
-              <Button type="button" variant="primary" size="md" onClick={() => setStep(step + 1)}>
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                onClick={() => {
+                  trackEvent('onboarding_step_completed', { stepNumber: step });
+                  setStep(step + 1);
+                }}
+              >
                 <span>Next Step</span>
                 <ArrowRight className="h-4 w-4 ml-1" />
               </Button>

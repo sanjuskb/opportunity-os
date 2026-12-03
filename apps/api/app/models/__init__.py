@@ -7,6 +7,8 @@ from app.models.entities import (
     AnalyticsEvent,
     Application,
     ApprovalRequest,
+    AutomationDeliveryLog,
+    AutomationOutboxEvent,
     BrowserExecutionLog,
     CareerPassport,
     Conversation,
@@ -28,6 +30,7 @@ from app.models.entities import (
     StudentEmbedding,
     StudentProfile,
     UniversityVerification,
+    UserPreferences,
     VoiceSession,
 )
 
@@ -37,6 +40,8 @@ __all__ = [
     "AnalyticsEvent",
     "Application",
     "ApprovalRequest",
+    "AutomationDeliveryLog",
+    "AutomationOutboxEvent",
     "Base",
     "BrowserExecutionLog",
     "CareerPassport",
@@ -59,5 +64,6 @@ __all__ = [
     "StudentEmbedding",
     "StudentProfile",
     "UniversityVerification",
+    "UserPreferences",
     "VoiceSession",
 ]

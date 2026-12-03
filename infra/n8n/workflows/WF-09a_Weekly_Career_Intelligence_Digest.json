@@ -1,0 +1,218 @@
+{
+  "id": "WF-09a",
+  "name": "NexteRaS WF-09a — Weekly Personalized Career Intelligence Digest",
+  "active": false,
+  "nodes": [
+    {
+      "id": "sched-09a",
+      "name": "Monday Morning Digest (09:00 UTC)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        180,
+        300
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fetch-digest-09a",
+      "name": "Fetch Consented Student Digest Candidates",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/automation/weekly-career-digest?limit=100",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 12000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "dispatch-09a",
+      "name": "Dispatch Weekly Career Summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/automation/notifications/dispatch",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({userId: $json.userId, workflowName: 'WF-09a', idempotencyKey: $json.idempotencyKey, title: 'Your Weekly NexteRaS Career Digest (' + ($json.applicationsCount || 0) + ' active apps)', message: 'Hi ' + ($json.firstName || 'Learner') + ', review top eligible matches and skill priorities in /analytics.', notificationType: 'career_digest'}) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "rcpt-09a",
+      "name": "Post Delivery Receipt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        980,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{$vars.NEXTERAS_API_BASE_URL}}/api/v1/internal/webhooks/delivery-receipt",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$vars.N8N_SERVICE_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({outboxEventId: $json.eventId || $json.outboxEventId || null, idempotencyKey: $json.idempotencyKey || ('n8n:wf-09a:' + ($json.eventId || $execution.id)), userId: $json.userId || null, workflowName: 'WF-09a', channel: 'email', deliveryStatus: $json.deliveryStatus || 'sent', providerMessageId: $json.providerMessageId || null, markWelcomeSent: Boolean($json.markWelcomeSent)}) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "unpack-09a",
+      "name": "Unpack Weekly Digest Candidates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2.0,
+      "position": [
+        540,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const dateTag = new Date().toISOString().slice(0, 10);\nreturn ($input.first().json.items || []).map((x) => ({\n  json: { ...x, idempotencyKey: `wf09a:weekly:${x.userId}:${dateTag}` },\n}));"
+      }
+    }
+  ],
+  "connections": {
+    "Monday Morning Digest (09:00 UTC)": {
+      "main": [
+        [
+          {
+            "node": "Fetch Consented Student Digest Candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Consented Student Digest Candidates": {
+      "main": [
+        [
+          {
+            "node": "Unpack Weekly Digest Candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch Weekly Career Summary": {
+      "main": [
+        [
+          {
+            "node": "Post Delivery Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpack Weekly Digest Candidates": {
+      "main": [
+        [
+          {
+            "node": "Dispatch Weekly Career Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "WF-10_Platform_Ops_And_Recovery",
+    "timezone": "Asia/Kolkata"
+  },
+  "tags": [
+    {
+      "name": "nexteras"
+    },
+    {
+      "name": "cat-k"
+    },
+    {
+      "name": "wf-09a"
+    }
+  ],
+  "meta": {
+    "workflowCode": "WF-09a",
+    "categoryCoverage": "K",
+    "description": "Sends one consolidated weekly career intelligence digest per consented student with RFC 8058 unsubscribe headers.",
+    "templateCredsSetupCompleted": false,
+    "sanitizedExport": true
+  }
+}

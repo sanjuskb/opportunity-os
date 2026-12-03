@@ -66,6 +66,11 @@ class OpportunityRepository:
         cursor: str | None = None,
         limit: int = 20,
         opp_type: str | None = None,
+        environment: Literal["all", "real", "simulation"] | None = None,
+        country: str | None = None,
+        state: str | None = None,
+        city: str | None = None,
+        work_mode: str | None = None,
         search_query: str | None = None,
         active_only: bool = True,
         sort_order: Literal["asc", "desc"] = "desc",
@@ -75,8 +80,39 @@ class OpportunityRepository:
 
         if active_only:
             stmt = stmt.where(Opportunity.is_active.is_(True))
+        if environment in ("real", "simulation"):
+            stmt = stmt.where(Opportunity.opportunity_environment == environment)
         if opp_type:
             stmt = stmt.where(Opportunity.type == opp_type)
+        if country:
+            stmt = stmt.where(Opportunity.country.ilike(f"%{country.strip()}%"))
+        if state:
+            stmt = stmt.where(
+                or_(
+                    Opportunity.state.ilike(f"%{state.strip()}%"),
+                    Opportunity.location.ilike(f"%{state.strip()}%"),
+                )
+            )
+        if city:
+            city_tok = city.strip().lower()
+            if city_tok in ("bengaluru", "bangalore"):
+                stmt = stmt.where(
+                    or_(
+                        Opportunity.city.ilike("%bengaluru%"),
+                        Opportunity.city.ilike("%bangalore%"),
+                        Opportunity.location.ilike("%bengaluru%"),
+                        Opportunity.location.ilike("%bangalore%"),
+                    )
+                )
+            else:
+                stmt = stmt.where(
+                    or_(
+                        Opportunity.city.ilike(f"%{city.strip()}%"),
+                        Opportunity.location.ilike(f"%{city.strip()}%"),
+                    )
+                )
+        if work_mode:
+            stmt = stmt.where(Opportunity.work_mode == work_mode)
         if search_query:
             pattern = f"%{search_query.strip()}%"
             stmt = stmt.where(
@@ -84,6 +120,7 @@ class OpportunityRepository:
                     Opportunity.title.ilike(pattern),
                     Opportunity.organization.ilike(pattern),
                     Opportunity.description.ilike(pattern),
+                    Opportunity.location.ilike(pattern),
                 )
             )
 

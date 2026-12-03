@@ -16,6 +16,8 @@ import type {
   AutomationPrepareResult,
   BackgroundJobStatus,
   BrowserExecutionLogRecord,
+  CanonicalCareerPassport,
+  CanonicalCareerPassportPatchPayload,
   CareerPassport,
   CompanyApplicantItem,
   ConversationDetail,
@@ -31,8 +33,15 @@ import type {
   ResumeAnalyzeResult,
   ResumeCustomizationResult,
   ResumeRecord,
+  ResumeVersionRecord,
+  RoleUpgradeRequestRecord,
+  SandboxSubmissionResult,
+  SimulationCompanyRecord,
   StudentProfileUpsertPayload,
+  OlostepMetricsRecord,
   UniversityOverview,
+  UserPreferences,
+  UserPreferencesUpdatePayload,
   UserProfile,
   VoiceSessionRecord,
   VoiceTicket,
@@ -45,6 +54,11 @@ export interface ListOpportunitiesParams {
   cursor?: string;
   limit?: number;
   type?: string;
+  environment?: 'all' | 'real' | 'simulation';
+  country?: string;
+  state?: string;
+  city?: string;
+  workMode?: 'onsite' | 'hybrid' | 'remote';
   q?: string;
   activeOnly?: boolean;
   sortOrder?: 'asc' | 'desc';
@@ -53,6 +67,11 @@ export interface ListOpportunitiesParams {
 export interface DiscoverOpportunitiesParams {
   query: string;
   type?: string;
+  environment?: 'all' | 'real' | 'simulation';
+  country?: string;
+  state?: string;
+  city?: string;
+  workMode?: 'onsite' | 'hybrid' | 'remote';
   limit?: number;
 }
 
@@ -223,7 +242,12 @@ export class OpportunityApiClient {
   }
 
   async addCareerPassportItem(
-    category: 'verified_achievements' | 'coursework' | 'certifications' | 'projects',
+    category:
+      | 'verified_achievements'
+      | 'coursework'
+      | 'certifications'
+      | 'projects'
+      | 'work_experience',
     data: Record<string, unknown>
   ): Promise<CareerPassport> {
     return this.request<CareerPassport>('/career-passport/items', {
@@ -247,6 +271,11 @@ export class OpportunityApiClient {
     if (params.cursor) search.set('cursor', params.cursor);
     if (params.limit !== undefined) search.set('limit', String(params.limit));
     if (params.type) search.set('type', params.type);
+    if (params.environment) search.set('environment', params.environment);
+    if (params.country) search.set('country', params.country);
+    if (params.state) search.set('state', params.state);
+    if (params.city) search.set('city', params.city);
+    if (params.workMode) search.set('work_mode', params.workMode);
     if (params.q) search.set('q', params.q);
     if (params.activeOnly !== undefined) search.set('active_only', String(params.activeOnly));
     if (params.sortOrder) search.set('sort_order', params.sortOrder);
@@ -264,13 +293,32 @@ export class OpportunityApiClient {
     const query = typeof input === 'string' ? input.trim() : input?.query?.trim() ?? '';
     if (query.length < 2) {
       return this.listOpportunities(
-        typeof input === 'object' && input ? { type: input.type, limit: input.limit } : {}
+        typeof input === 'object' && input
+          ? {
+              type: input.type,
+              environment: input.environment,
+              country: input.country,
+              state: input.state,
+              city: input.city,
+              workMode: input.workMode,
+              limit: input.limit,
+            }
+          : {}
       );
     }
     const payload =
       typeof input === 'string'
         ? { query }
-        : { query, ...(input?.type ? { type: input.type } : {}), ...(input?.limit ? { limit: input.limit } : {}) };
+        : {
+            query,
+            ...(input?.type ? { type: input.type } : {}),
+            ...(input?.environment ? { environment: input.environment } : {}),
+            ...(input?.country ? { country: input.country } : {}),
+            ...(input?.state ? { state: input.state } : {}),
+            ...(input?.city ? { city: input.city } : {}),
+            ...(input?.workMode ? { workMode: input.workMode } : {}),
+            ...(input?.limit ? { limit: input.limit } : {}),
+          };
     return this.request<PaginatedOpportunities>('/opportunities/discover', {
       method: 'POST',
       body: JSON.stringify(payload),
@@ -466,9 +514,52 @@ export class OpportunityApiClient {
     );
   }
 
+  async generateResumeFromPassport(payload?: {
+    title?: string;
+    opportunityId?: string;
+    customFocus?: string;
+  }): Promise<ResumeRecord> {
+    return this.request<ResumeRecord>('/resumes/generate', {
+      method: 'POST',
+      body: JSON.stringify(payload ?? {}),
+    });
+  }
+
+  async updateResume(
+    resumeId: string,
+    payload: { title?: string; masterContent?: Record<string, unknown> }
+  ): Promise<ResumeRecord> {
+    return this.request<ResumeRecord>(`/resumes/${encodeURIComponent(resumeId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async listResumeVersions(resumeId: string): Promise<ResumeVersionRecord[]> {
+    return this.request<ResumeVersionRecord[]>(
+      `/resumes/${encodeURIComponent(resumeId)}/versions`
+    );
+  }
+
   getResumePdfUrl(resumeId: string, version?: number): string {
     const qs = version ? `?version=${version}` : '';
     return `${this.baseUrl}/resumes/${encodeURIComponent(resumeId)}/pdf${qs}`;
+  }
+
+  getResumeDocxUrl(resumeId: string, version?: number): string {
+    const qs = version ? `?version=${version}` : '';
+    return `${this.baseUrl}/resumes/${encodeURIComponent(resumeId)}/docx${qs}`;
+  }
+
+  async fetchResumeFile(resumeId: string, format: 'pdf' | 'docx', version?: number): Promise<Blob> {
+    const qs = version ? `?version=${version}` : '';
+    const res = await this.requestResponse(
+      `/resumes/${encodeURIComponent(resumeId)}/${format}${qs}`,
+      {},
+      false,
+      false
+    );
+    return res.blob();
   }
 
   // -------------------------------------------------------------------------
@@ -478,19 +569,91 @@ export class OpportunityApiClient {
   async researchOpportunities(payload: {
     query: string;
     targetUrl?: string;
+    country?: string;
+    state?: string;
+    city?: string;
+    category?: string;
+    workMode?: 'onsite' | 'hybrid' | 'remote';
+    experienceLevel?: string;
+    skills?: string[];
+    interests?: string[];
+    deepCrawl?: boolean;
     limit?: number;
     enrichCompanies?: boolean;
   }): Promise<{
     query: string;
     discoveredCount: number;
     deduplicatedCount: number;
+    filteredNoiseCount?: number;
     opportunities: ApiOpportunity[];
     sourcesRecorded: string[];
+    locationTargeted?: string | null;
   }> {
     return this.request('/research/discover', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  }
+
+  async getOlostepMetrics(): Promise<OlostepMetricsRecord> {
+    return this.request<OlostepMetricsRecord>('/research/olostep/metrics');
+  }
+
+  async verifyRealOpportunitiesFreshness(
+    limit: number = 15
+  ): Promise<{ checked: number; accessible_verified: number; expired_or_removed: number }> {
+    return this.request(`/research/verify-freshness?limit=${limit}`, {
+      method: 'POST',
+    });
+  }
+
+  async listSandboxCompanies(): Promise<SimulationCompanyRecord[]> {
+    return this.request<SimulationCompanyRecord[]>('/sandbox/companies');
+  }
+
+  async getSandboxCompany(slug: string): Promise<SimulationCompanyRecord> {
+    return this.request<SimulationCompanyRecord>(`/sandbox/companies/${encodeURIComponent(slug)}`);
+  }
+
+  async submitSandboxApplication(payload: {
+    opportunityId: string;
+    fullName: string;
+    email: string;
+    college: string;
+    degree: string;
+    cgpa?: string | null;
+    summary?: string | null;
+    resumeId?: string | null;
+    resumeFilename?: string | null;
+    availability?: string | null;
+    relocationOk?: boolean | null;
+    portfolioOrGithub?: string | null;
+    whyInterested?: string | null;
+    automationToken?: string | null;
+  }): Promise<SandboxSubmissionResult> {
+    const { automationToken, ...bodyPayload } = payload;
+    return this.request<SandboxSubmissionResult>('/sandbox/submissions', {
+      method: 'POST',
+      headers: automationToken ? { 'X-Sandbox-Approval-Token': automationToken } : undefined,
+      body: JSON.stringify(bodyPayload),
+    });
+  }
+
+  async requestRoleUpgrade(payload: {
+    requestedRole: 'company' | 'university';
+    organizationName: string;
+    workEmail: string;
+    verificationEvidence?: string;
+    inviteCode?: string;
+  }): Promise<RoleUpgradeRequestRecord> {
+    return this.request<RoleUpgradeRequestRecord>('/users/me/role-request', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async listRoleUpgradeRequests(): Promise<RoleUpgradeRequestRecord[]> {
+    return this.request<RoleUpgradeRequestRecord[]>('/users/me/role-requests');
   }
 
   async enrichCompany(payload: {
@@ -520,6 +683,21 @@ export class OpportunityApiClient {
   }): Promise<WatchtowerMonitor> {
     return this.request<WatchtowerMonitor>('/watchtower/monitors', {
       method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async updateWatchtowerMonitor(
+    monitorId: string,
+    payload: {
+      targetOrganization?: string;
+      targetUrl?: string;
+      frequency?: 'hourly' | 'daily' | 'weekly';
+      isActive?: boolean;
+    }
+  ): Promise<WatchtowerMonitor> {
+    return this.request<WatchtowerMonitor>(`/watchtower/monitors/${encodeURIComponent(monitorId)}`, {
+      method: 'PATCH',
       body: JSON.stringify(payload),
     });
   }
@@ -850,5 +1028,33 @@ export class OpportunityApiClient {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+  }
+
+  async getCanonicalCareerPassport(): Promise<CanonicalCareerPassport> {
+    return this.request<CanonicalCareerPassport>('/career-passport/canonical');
+  }
+
+  async patchCanonicalCareerPassport(
+    payload: CanonicalCareerPassportPatchPayload
+  ): Promise<CanonicalCareerPassport> {
+    return this.request<CanonicalCareerPassport>('/career-passport/canonical', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async getMyPreferences(): Promise<UserPreferences> {
+    return this.request<UserPreferences>('/users/me/preferences');
+  }
+
+  async updateMyPreferences(payload: UserPreferencesUpdatePayload): Promise<UserPreferences> {
+    return this.request<UserPreferences>('/users/me/preferences', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getOpportunityCalendarUrl(opportunityId: string): string {
+    return `${this.baseUrl}/opportunities/${encodeURIComponent(opportunityId)}/calendar.ics`;
   }
 }

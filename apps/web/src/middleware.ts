@@ -1,8 +1,21 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { sanitizeNextPath } from '@/lib/auth/redirect';
-import { isProtectedPath, shouldFailClosedWithoutConfig } from '@/lib/auth/route-guard';
+import {
+  buildSameOriginRedirectUrl,
+  isProtectedPath,
+  shouldFailClosedWithoutConfig,
+} from '@/lib/auth/route-guard';
 import { getSupabasePublicConfig } from '@/lib/supabase/env';
+
+function buildSameOriginUrl(request: NextRequest, pathnameAndSearch: string): URL {
+  return buildSameOriginRedirectUrl(
+    request.headers,
+    request.nextUrl.protocol,
+    request.nextUrl.host,
+    pathnameAndSearch
+  );
+}
 
 export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
@@ -11,12 +24,10 @@ export async function middleware(request: NextRequest) {
 
   if (!config) {
     if (protectedRoute && shouldFailClosedWithoutConfig()) {
-      const loginUrl = request.nextUrl.clone();
-      loginUrl.pathname = '/login';
-      loginUrl.search = '';
-      loginUrl.searchParams.set('error', 'auth_unconfigured');
-      loginUrl.searchParams.set('next', `${pathname}${search}`);
-      return NextResponse.redirect(loginUrl);
+      const nextTarget = encodeURIComponent(`${pathname}${search}`);
+      return NextResponse.redirect(
+        buildSameOriginUrl(request, `/login?error=auth_unconfigured&next=${nextTarget}`)
+      );
     }
     return NextResponse.next({ request });
   }
@@ -43,17 +54,13 @@ export async function middleware(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   if (!user && protectedRoute) {
-    const loginUrl = request.nextUrl.clone();
-    loginUrl.pathname = '/login';
-    loginUrl.search = '';
-    loginUrl.searchParams.set('next', `${pathname}${search}`);
-    return NextResponse.redirect(loginUrl);
+    const nextTarget = encodeURIComponent(`${pathname}${search}`);
+    return NextResponse.redirect(buildSameOriginUrl(request, `/login?next=${nextTarget}`));
   }
 
-  if (user && pathname === '/login') {
-    const safeNext = sanitizeNextPath(request.nextUrl.searchParams.get('next'), '/opportunities');
-    const targetUrl = new URL(safeNext, request.nextUrl.origin);
-    return NextResponse.redirect(targetUrl);
+  if (user && (pathname === '/login' || pathname === '/register')) {
+    const safeNext = sanitizeNextPath(request.nextUrl.searchParams.get('next'), '/overview');
+    return NextResponse.redirect(buildSameOriginUrl(request, safeNext));
   }
 
   return response;

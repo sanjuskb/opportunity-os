@@ -21,32 +21,36 @@ import { Button } from '../../components/ui/Button';
 import { useMockStore } from '../../lib/mock-data/mockStore';
 import { useAuth } from '@/components/auth/AuthProvider';
 import {
+  useAnalyticsOverview,
   useApplications,
-  useCareerPassport,
+  useCanonicalCareerPassport,
   useCreateApplication,
   useOpportunities,
-  useStudentProfile,
-  useUserProfile,
 } from '@/lib/queries/useOpportunityOs';
 
 export default function OverviewPage() {
   const { user } = useAuth();
   const { setIsVoiceAssistantOpen } = useMockStore();
-  const { data: userProfile } = useUserProfile();
-  const { data: studentProfile } = useStudentProfile();
-  const { data: passport } = useCareerPassport();
-  const { data: oppPage, isLoading: loadingOpps } = useOpportunities({ limit: 10 });
+  const { data: canonical } = useCanonicalCareerPassport();
+  const { data: analytics } = useAnalyticsOverview();
+  const { data: oppPage, isLoading: loadingOpps } = useOpportunities({ limit: 100 });
   const { data: applications } = useApplications();
   const createApp = useCreateApplication();
 
+  const userProfile = canonical;
+  const studentProfile = canonical?.studentProfile;
+  const passport = canonical?.careerPassport;
+
   const opps = oppPage?.items ?? [];
+  const totalCatalogOpportunities = analytics?.totalOpportunities ?? opps.length;
   const topOpportunities = opps.slice(0, 3);
   const apps = applications ?? [];
-  const displayName = userProfile?.fullName?.split(' ')[0] || user?.email?.split('@')[0] || 'Student';
+  const displayName = canonical?.fullName?.split(' ')[0] || user?.email?.split('@')[0] || 'Student';
   const verifiedBadgeCount =
     (passport?.verifiedAchievements?.length ?? 0) +
     (passport?.certifications?.length ?? 0) +
-    (passport?.projects?.length ?? 0);
+    (passport?.projects?.length ?? 0) +
+    (passport?.workExperience?.length ?? 0);
 
   return (
     <DashboardLayout>
@@ -76,11 +80,12 @@ export default function OverviewPage() {
               <Mic className="h-4 w-4 mr-1.5 text-violet-400" />
               <span>Voice Assistant</span>
             </Button>
-            <Link href="/opportunities">
-              <Button variant="glow" size="sm">
-                <span>Discover Opportunities</span>
-                <ArrowRight className="h-4 w-4 ml-1" />
-              </Button>
+            <Link
+              href="/opportunities"
+              className="inline-flex items-center justify-center font-medium rounded-lg transition bg-gradient-to-r from-indigo-600 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 text-white shadow-lg shadow-cyan-500/20 px-3 py-1.5 text-xs gap-1.5"
+            >
+              <span>Discover Opportunities</span>
+              <ArrowRight className="h-4 w-4 ml-1" />
             </Link>
           </div>
         </div>
@@ -95,7 +100,7 @@ export default function OverviewPage() {
           />
           <MetricCard
             title="Active Opportunities"
-            value={opps.length}
+            value={totalCatalogOpportunities}
             subtitle="Live pgvector & SQL catalog"
             icon={Compass}
             color="amber"
@@ -130,7 +135,7 @@ export default function OverviewPage() {
                   </p>
                 </div>
                 <Link href="/opportunities" className="text-xs text-cyan-400 hover:underline">
-                  View All ({opps.length})
+                  View All ({totalCatalogOpportunities})
                 </Link>
               </CardHeader>
 
@@ -173,10 +178,11 @@ export default function OverviewPage() {
                         </div>
 
                         <div className="flex items-center gap-2 w-full sm:w-auto">
-                          <Link href={`/opportunities/${opp.id}`}>
-                            <Button variant="outline" size="sm">
-                              Inspect
-                            </Button>
+                          <Link
+                            href={`/opportunities/${opp.id}`}
+                            className="inline-flex items-center justify-center font-medium rounded-lg transition border border-slate-700 hover:border-slate-500 text-slate-300 hover:text-white bg-transparent px-3 py-1.5 text-xs"
+                          >
+                            Inspect
                           </Link>
                           {isApplied ? (
                             <Button variant="secondary" size="sm" disabled>
@@ -220,7 +226,9 @@ export default function OverviewPage() {
                         className="p-3 rounded-lg border border-slate-800 bg-slate-900/40 flex items-center justify-between text-xs"
                       >
                         <div className="space-y-1">
-                          <div className="font-bold text-white">{opp?.title || app.opportunityId}</div>
+                          <div className="font-bold text-white">
+                            {opp?.title || `Opportunity ${app.opportunityId.slice(0, 8)}`}
+                          </div>
                           <div className="text-slate-400">
                             Method: {app.submissionMethod} • Updated{' '}
                             {app.createdAt ? new Date(app.createdAt).toLocaleDateString() : 'Recent'}
@@ -251,6 +259,10 @@ export default function OverviewPage() {
               <CardContent className="space-y-4">
                 <div className="rounded-lg border border-slate-800 bg-[#0B0F19] p-3 text-xs space-y-2">
                   <div className="flex items-center justify-between">
+                    <span className="text-slate-400">Completeness:</span>
+                    <span className="font-bold text-cyan-300">{canonical?.completenessScore ?? 0}%</span>
+                  </div>
+                  <div className="flex items-center justify-between">
                     <span className="text-slate-400">CGPA:</span>
                     <span className="font-bold text-emerald-400">{studentProfile?.cgpa ?? '—'}</span>
                   </div>
@@ -262,13 +274,28 @@ export default function OverviewPage() {
                   </div>
                 </div>
 
-                <div className="pt-2 border-t border-slate-800">
-                  <Link href="/career-passport">
-                    <Button variant="outline" size="sm" className="w-full">
-                      <span>View Full Career Passport</span>
-                      <ArrowRight className="h-3.5 w-3.5 ml-1" />
-                    </Button>
+                <div className="pt-2 border-t border-slate-800 space-y-2">
+                  <Link
+                    href="/career-passport"
+                    className="inline-flex items-center justify-center font-medium rounded-lg transition border border-slate-700 hover:border-slate-500 text-slate-300 hover:text-white bg-transparent px-3 py-1.5 text-xs gap-1.5 w-full"
+                  >
+                    <span>View Full Career Passport</span>
+                    <ArrowRight className="h-3.5 w-3.5 ml-1" />
                   </Link>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Link
+                      href="/resume"
+                      className="inline-flex items-center justify-center font-medium rounded-lg border border-emerald-500/30 bg-emerald-950/20 text-emerald-300 hover:bg-emerald-950/40 px-2.5 py-1.5 text-[11px]"
+                    >
+                      ATS Resume Studio
+                    </Link>
+                    <Link
+                      href="/agent-control-center"
+                      className="inline-flex items-center justify-center font-medium rounded-lg border border-cyan-500/30 bg-cyan-950/20 text-cyan-300 hover:bg-cyan-950/40 px-2.5 py-1.5 text-[11px]"
+                    >
+                      Agent Control
+                    </Link>
+                  </div>
                 </div>
               </CardContent>
             </Card>

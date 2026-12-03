@@ -1,24 +1,82 @@
 import { NextResponse } from 'next/server';
+import type { EmailOtpType } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
-import { sanitizeNextPath } from '@/lib/auth/redirect';
+import { sanitizeNextPath, getDefaultWorkspaceRoute } from '@/lib/auth/redirect';
+import { buildSameOriginRedirectUrl } from '@/lib/auth/route-guard';
+
+const VALID_OTP_TYPES = new Set<EmailOtpType>([
+  'signup',
+  'invite',
+  'magiclink',
+  'recovery',
+  'email_change',
+  'email',
+]);
+
+async function resolveCallbackDestination(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  rawNext: string | null,
+  fallbackPath: string
+): Promise<string> {
+  if (rawNext) {
+    return sanitizeNextPath(rawNext, fallbackPath);
+  }
+  try {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (user?.id) {
+      const { data } = await supabase
+        .from('profiles')
+        .select('user_role')
+        .eq('id', user.id)
+        .maybeSingle();
+      return getDefaultWorkspaceRoute((data?.user_role as string | undefined) ?? null);
+    }
+  } catch {
+    // Fall back safely to default workspace route
+  }
+  return fallbackPath;
+}
 
 export async function GET(request: Request) {
-  const { searchParams, origin } = new URL(request.url);
+  const reqUrl = new URL(request.url);
+  const { searchParams } = reqUrl;
   const code = searchParams.get('code');
-  const nextPath = sanitizeNextPath(searchParams.get('next'), '/opportunities');
-
-  if (!code) {
-    return NextResponse.redirect(`${origin}/login?error=missing_oauth_code`);
-  }
+  const tokenHash = searchParams.get('token_hash');
+  const otpTypeRaw = searchParams.get('type');
+  const rawNext = searchParams.get('next');
+  const redirectTo = (pathAndQuery: string) =>
+    NextResponse.redirect(
+      buildSameOriginRedirectUrl(request.headers, reqUrl.protocol, reqUrl.host, pathAndQuery)
+    );
 
   try {
     const supabase = await createClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (error) {
-      return NextResponse.redirect(`${origin}/login?error=oauth_exchange_failed`);
+
+    if (code) {
+      const { error } = await supabase.auth.exchangeCodeForSession(code);
+      if (error) {
+        return redirectTo('/login?error=oauth_exchange_failed');
+      }
+      const dest = await resolveCallbackDestination(supabase, rawNext, '/overview');
+      return redirectTo(dest);
     }
-    return NextResponse.redirect(`${origin}${nextPath}`);
+
+    if (tokenHash && otpTypeRaw && VALID_OTP_TYPES.has(otpTypeRaw as EmailOtpType)) {
+      const { error } = await supabase.auth.verifyOtp({
+        token_hash: tokenHash,
+        type: otpTypeRaw as EmailOtpType,
+      });
+      if (error) {
+        return redirectTo('/login?error=email_verification_failed');
+      }
+      const dest = await resolveCallbackDestination(supabase, rawNext, '/overview');
+      return redirectTo(dest);
+    }
+
+    return redirectTo('/login?error=missing_oauth_code');
   } catch {
-    return NextResponse.redirect(`${origin}/login?error=auth_unavailable`);
+    return redirectTo('/login?error=auth_unavailable');
   }
 }

@@ -20,12 +20,22 @@ export function AgentEventStream() {
     events,
     workflows,
     metrics,
+    liveSessions,
     pendingApprovals,
     activeWorkflowId,
     setActiveWorkflowId,
     selectAgent,
     setCommandLog,
   } = useAgentControlStore();
+
+  const liveSuccessRate =
+    liveSessions.length > 0
+      ? Math.round(
+          (liveSessions.filter((s) => !String(s.state?.currentStage || '').includes('fail')).length /
+            liveSessions.length) *
+            1000
+        ) / 10
+      : 100.0;
 
   const handleRealDecision = async (approved: boolean) => {
     const first = pendingApprovals[0];
@@ -404,11 +414,15 @@ export function AgentEventStream() {
 
             <div className="space-y-2 text-[11px] font-mono">
               <div className="flex items-center justify-between">
-                <span className="text-slate-400">Execution Success Rate</span>
-                <span className="text-emerald-400 font-bold">99.8%</span>
+                <span className="text-slate-400">
+                  {liveSessions.length > 0
+                    ? `Live Session Success (${liveSessions.length} runs)`
+                    : 'Execution Readiness'}
+                </span>
+                <span className="text-emerald-400 font-bold">{liveSuccessRate.toFixed(1)}%</span>
               </div>
               <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
-                <div className="h-full bg-emerald-400 rounded-full" style={{ width: '99.8%' }} />
+                <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${liveSuccessRate}%` }} />
               </div>
 
               <div className="flex items-center justify-between pt-1">

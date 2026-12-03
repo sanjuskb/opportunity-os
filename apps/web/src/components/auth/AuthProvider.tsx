@@ -6,6 +6,8 @@ import type { Session, User } from '@supabase/supabase-js';
 import { OpportunityApiClient } from '@opportunity-os/api-client';
 import { createClient } from '@/lib/supabase/client';
 import { getSupabasePublicConfig } from '@/lib/supabase/env';
+import { extractOAuthProfileFields } from '@/lib/auth/oauth';
+import { resetPostHogUser, trackEvent } from '@/lib/observability/posthog';
 
 interface AuthContextValue {
   user: User | null;
@@ -64,6 +66,65 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [apiClient, isConfigured]);
 
+  // Recover Supabase email verification links that landed on `/` (Site URL fallback)
+  // and route authenticated sessions straight into the workspace instead of leaving users on landing.
+  useEffect(() => {
+    if (typeof window === 'undefined' || !isConfigured) return;
+    const { pathname, search, hash } = window.location;
+    if (pathname !== '/') return;
+
+    const params = new URLSearchParams(search);
+    const code = params.get('code');
+    const tokenHash = params.get('token_hash');
+    const typeParam = params.get('type');
+    if (code || tokenHash) {
+      const nextParam = params.get('next') || (typeParam === 'signup' ? '/onboarding' : '/overview');
+      const callbackParams = new URLSearchParams();
+      if (code) callbackParams.set('code', code);
+      if (tokenHash) callbackParams.set('token_hash', tokenHash);
+      if (typeParam) callbackParams.set('type', typeParam);
+      callbackParams.set('next', nextParam);
+      window.location.replace(`/auth/callback?${callbackParams.toString()}`);
+      return;
+    }
+
+    if (hash && (hash.includes('access_token=') || hash.includes('type=signup') || hash.includes('type=magiclink'))) {
+      const supabase = createClient();
+      void supabase.auth.getSession().then(({ data }) => {
+        if (data.session) {
+          const dest = hash.includes('type=signup') ? '/onboarding' : '/overview';
+          router.replace(dest);
+        }
+      });
+    }
+  }, [isConfigured, router]);
+
+  // Auto-provision user profile in backend Postgres on first authenticated sign-in
+  // (bridges hosted Supabase Auth users cleanly into local PG17 development DB).
+  useEffect(() => {
+    if (!session?.access_token || !user?.id) return;
+    let cancelled = false;
+    apiClient.setToken(session.access_token);
+    void apiClient.getMyProfile().catch(async () => {
+      if (cancelled) return;
+      const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
+      const rawLang = typeof meta.preferred_language === 'string' ? meta.preferred_language : undefined;
+      const { fullName: rawName, avatarUrl: rawAvatar } = extractOAuthProfileFields(meta);
+      try {
+        await apiClient.updateMyProfile({
+          ...(rawName ? { fullName: rawName } : {}),
+          ...(rawAvatar ? { avatarUrl: rawAvatar } : {}),
+          ...(rawLang ? { preferredLanguage: rawLang } : {}),
+        });
+      } catch {
+        // Ignore transient network errors while backend boots
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [apiClient, session?.access_token, user?.id, user?.user_metadata]);
+
   const refreshSession = useCallback(async (): Promise<Session | null> => {
     if (!isConfigured) return null;
     const supabase = createClient();
@@ -92,6 +153,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [apiClient, refreshSession]);
 
   const signOut = useCallback(async () => {
+    trackEvent('user_logged_out');
+    resetPostHogUser();
     if (isConfigured) {
       const supabase = createClient();
       await supabase.auth.signOut();

@@ -11,6 +11,7 @@ from app.core.errors import register_exception_handlers
 from app.core.observability import configure_observability, shutdown_observability
 from app.core.security_middleware import SecurityHeadersMiddleware
 from app.db.session import DatabaseManager
+from app.ml.embeddings import CanonicalEmbeddingAdapter
 from app.voice.tickets import VoiceTicketStore
 
 
@@ -32,6 +33,11 @@ def create_application(app_settings: Settings | None = None) -> FastAPI:
             )
         app.state.db = db_manager
         app.state.redis_client = redis_client
+        if getattr(app.state, "embedding_adapter", None) is None:
+            app.state.embedding_adapter = CanonicalEmbeddingAdapter(
+                cpu_threads=cfg.TORCH_NUM_THREADS,
+                allow_subprocess_bridge=(not cfg.is_production),
+            )
         app.state.voice_ticket_store = VoiceTicketStore(
             ttl_seconds=cfg.VOICE_TICKET_TTL_SECONDS,
             redis_client=redis_client,

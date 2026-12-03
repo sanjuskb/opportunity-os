@@ -161,26 +161,74 @@ class CrustdataClient:
                 if isinstance(val, list):
                     records = [r for r in val if isinstance(r, dict)]
                     break
-            if not records and (raw.get("company_name") or raw.get("name")):
+            if not records and (
+                raw.get("company_name") or raw.get("name") or raw.get("basic_info")
+            ):
                 records = [raw]
 
         if not records:
             return None
 
         top = records[0]
-        resolved_name = str(top.get("company_name") or top.get("name") or company_name or domain)
+        # Crustdata 2025-11-01 /company/enrich returns:
+        #   [{"matched_on": ..., "matches": [{"confidence_score": 1.0, "company_data": {"basic_info": {...}}}]}]
+        # While /company/search returns {"companies": [{"crustdata_company_id": ..., "basic_info": {...}}]}
+        if isinstance(top.get("matches"), list) and top["matches"]:
+            first_match = top["matches"][0]
+            if isinstance(first_match, dict):
+                maybe_cd = first_match.get("company_data")
+                top = maybe_cd if isinstance(maybe_cd, dict) else first_match
+        else:
+            maybe_cd2 = top.get("company_data")
+            if isinstance(maybe_cd2, dict):
+                top = maybe_cd2
+
+        maybe_basic = top.get("basic_info")
+        basic: dict[str, Any] = maybe_basic if isinstance(maybe_basic, dict) else {}
+        merged: dict[str, Any] = {**top, **basic}
+
+        resolved_name = str(
+            merged.get("company_name")
+            or merged.get("name")
+            or merged.get("profile_name")
+            or company_name
+            or domain
+        )
         resolved_domain = (
-            str(top.get("company_website_domain") or top.get("domain") or domain or "").strip()
+            str(
+                merged.get("company_website_domain")
+                or merged.get("primary_domain")
+                or merged.get("domain")
+                or domain
+                or ""
+            ).strip()
             or None
         )
-        headcount = top.get("headcount_range") or (
-            str(top.get("employee_count")) if top.get("employee_count") is not None else None
+        headcount = (
+            merged.get("headcount_range")
+            or merged.get("employee_count_range")
+            or (
+                str(merged.get("employee_count"))
+                if merged.get("employee_count") is not None
+                else None
+            )
         )
-        funding = top.get("funding_stage") or top.get("last_funding_round_type")
-        industry = top.get("industry") or (
-            ", ".join(top["industries"][:2]) if isinstance(top.get("industries"), list) else None
+        funding = (
+            merged.get("funding_stage")
+            or merged.get("last_funding_round_type")
+            or merged.get("company_type")
         )
-        vel = top.get("hiring_velocity_score") or top.get("headcount_growth_6m_percent")
+        industry = merged.get("industry") or (
+            ", ".join(merged["industries"][:2])
+            if isinstance(merged.get("industries"), list) and merged["industries"]
+            else (
+                ", ".join(merged["markets"][:2])
+                if isinstance(merged.get("markets"), list) and merged["markets"]
+                else None
+            )
+        )
+        vel = merged.get("hiring_velocity_score") or merged.get("headcount_growth_6m_percent")
+        desc = merged.get("description") or merged.get("linkedin_company_description") or ""
 
         return NormalizedCompanyIntelligence(
             name=resolved_name[:255],
@@ -188,28 +236,78 @@ class CrustdataClient:
             industry=str(industry)[:200] if industry else None,
             headcount_range=str(headcount)[:100] if headcount else None,
             funding_stage=str(funding)[:120] if funding else None,
-            description=str(top.get("description") or "")[:2000] or None,
+            description=str(desc)[:2000] or None,
             hiring_velocity_score=float(vel) if isinstance(vel, int | float) else None,
             is_verified=True,
             raw_payload=top,
         )
 
-    async def search_jobs(self, keyword: str, *, limit: int = 10) -> list[dict[str, Any]]:
+    async def search_jobs(
+        self,
+        keyword: str,
+        *,
+        location: str | None = None,
+        limit: int = 10,
+    ) -> list[dict[str, Any]]:
+        conditions: list[dict[str, Any]] = [
+            {"field": "job_details.title", "type": "[.]", "value": keyword}
+        ]
+        if location and location.strip():
+            conditions.append(
+                {
+                    "field": "company.locations.country",
+                    "type": "[.]",
+                    "value": "India" if "india" in location.lower() else location.strip(),
+                }
+            )
         raw = await self._post(
             "/job/search",
             {
-                "filters": {
-                    "op": "and",
-                    "conditions": [{"field": "job_details.title", "type": "[.]", "value": keyword}],
-                },
+                "filters": {"op": "and", "conditions": conditions},
                 "limit": max(1, min(limit, 50)),
             },
         )
+        rows: list[dict[str, Any]] = []
         if isinstance(raw, list):
-            return [r for r in raw if isinstance(r, dict)]
-        if isinstance(raw, dict):
-            for k in ("jobs", "data", "results"):
+            rows = [r for r in raw if isinstance(r, dict)]
+        elif isinstance(raw, dict):
+            for k in ("job_listings", "jobs", "data", "results"):
                 val = raw.get(k)
                 if isinstance(val, list):
-                    return [r for r in val if isinstance(r, dict)]
-        return []
+                    rows = [r for r in val if isinstance(r, dict)]
+                    break
+
+        normalized: list[dict[str, Any]] = []
+        for item in rows:
+            raw_details = item.get("job_details")
+            details: dict[str, Any] = raw_details if isinstance(raw_details, dict) else {}
+            raw_comp = item.get("company")
+            comp: dict[str, Any] = raw_comp if isinstance(raw_comp, dict) else {}
+            raw_basic = comp.get("basic_info")
+            basic: dict[str, Any] = raw_basic if isinstance(raw_basic, dict) else {}
+            raw_locs = comp.get("locations")
+            locs: dict[str, Any] = raw_locs if isinstance(raw_locs, dict) else {}
+            city = locs.get("city")
+            state = locs.get("state")
+            country = locs.get("country")
+            loc_str = ", ".join(str(p) for p in (city, state, country) if p) or str(
+                item.get("location") or "India / Global"
+            )
+            normalized.append(
+                {
+                    **item,
+                    "title": details.get("title") or item.get("title") or "",
+                    "url": details.get("url") or item.get("url") or "",
+                    "employment_type": details.get("employment_type")
+                    or item.get("employment_type")
+                    or "internship",
+                    "company": basic.get("name") or item.get("company") or "",
+                    "domain": basic.get("primary_domain") or item.get("domain") or "",
+                    "location": loc_str,
+                    "country": country,
+                    "state": state,
+                    "city": city,
+                    "source": details.get("source") or "crustdata",
+                }
+            )
+        return normalized

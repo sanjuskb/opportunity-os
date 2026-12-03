@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
+import time
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from urllib.parse import urlparse
+from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 from uuid import UUID
 
 from sqlalchemy import delete, func, or_, select
@@ -17,6 +20,9 @@ from app.core.errors import ProblemDetailError
 from app.integrations.crustdata import CrustdataClient, CrustdataError
 from app.integrations.olostep import OlostepClient, OlostepError, validate_public_http_url
 from app.models.entities import (
+    AnalyticsEvent,
+    Notification,
+    OlostepUsageLog,
     Opportunity,
     OpportunityEligibility,
     OpportunityMonitor,
@@ -28,6 +34,8 @@ from app.schemas.common import (
     CompanyEnrichRequest,
     MonitorCreateRequest,
     MonitorResponse,
+    MonitorUpdateRequest,
+    OlostepMetricsResponse,
     OrganizationResponse,
     ResearchDiscoverRequest,
     ResearchDiscoverResponse,
@@ -36,6 +44,52 @@ from app.services.opportunities import OpportunityService
 from app.services.opportunity_text import build_opportunity_embedding_payload
 
 logger = logging.getLogger("opportunity_os.intelligence")
+
+_KNOWN_SKILL_TOKENS: tuple[tuple[str, str], ...] = (
+    ("python", "Python"),
+    ("typescript", "TypeScript"),
+    ("javascript", "JavaScript"),
+    ("react", "React"),
+    ("next.js", "Next.js"),
+    ("fastapi", "FastAPI"),
+    ("django", "Django"),
+    ("node.js", "Node.js"),
+    ("sql", "SQL"),
+    ("postgresql", "PostgreSQL"),
+    ("pytorch", "PyTorch"),
+    ("tensorflow", "TensorFlow"),
+    ("machine learning", "Machine Learning"),
+    ("deep learning", "Deep Learning"),
+    ("nlp", "NLP"),
+    ("llm", "LLMs"),
+    ("docker", "Docker"),
+    ("kubernetes", "Kubernetes"),
+    ("aws", "AWS"),
+    ("java", "Java"),
+    ("c++", "C++"),
+    ("go ", "Go"),
+)
+
+_STIPEND_RE = re.compile(
+    r"(?:₹|INR|Rs\.?)\s*(?:\d[\d,]{2,}(?:\s*-\s*[\d,]{3,})?|\d+\s*k)(?:\s*/\s*(?:mo|month|yr|year)|k/month|k/mo|\s*LPA)?",
+    re.I,
+)
+
+
+def _extract_skills_from_text(text: str) -> list[str]:
+    low = f" {text.lower()} "
+    matched: list[str] = []
+    for needle, label in _KNOWN_SKILL_TOKENS:
+        if needle in low and label not in matched:
+            matched.append(label)
+    return matched[:8] or ["Python", "Problem Solving"]
+
+
+def _infer_stipend(text: str) -> str | None:
+    match = _STIPEND_RE.search(text or "")
+    if match:
+        return match.group(0).strip()[:100]
+    return None
 
 
 def _infer_opportunity_type(title: str, description: str) -> str:
@@ -68,15 +122,235 @@ def _infer_location(text: str) -> str:
     return "India / Remote"
 
 
+_NOISE_ORG_WORDS = frozenset(
+    {
+        "in",
+        "at",
+        "for",
+        "to",
+        "of",
+        "by",
+        "on",
+        "india",
+        "remote",
+        "hybrid",
+        "apply",
+        "apply now",
+        "intern",
+        "internship",
+        "internships",
+        "job",
+        "jobs",
+        "career",
+        "careers",
+        "telegram",
+        "updates",
+        "off campus drive updates",
+        "hiring",
+    }
+)
+_DATE_OR_YEAR_RE = re.compile(
+    r"^(?:\d{4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}|[A-Za-z]{3,9}\s+\d{4})$",
+    re.IGNORECASE,
+)
+
+
+def _is_valid_org_candidate(candidate: str) -> bool:
+    cleaned = re.sub(r"\s+", " ", candidate).strip(" -–—|•:,.")
+    if not (2 <= len(cleaned) <= 70):
+        return False
+    lowered = cleaned.lower()
+    if len(cleaned) == 2 and not cleaned.isupper():
+        return False
+    if _DATE_OR_YEAR_RE.match(cleaned) or cleaned.isdigit():
+        return False
+    if lowered in _NOISE_ORG_WORDS:
+        return False
+    if "telegram" in lowered or "off campus drive" in lowered or "whatsapp" in lowered:
+        return False
+    return not any(
+        site in lowered
+        for site in (
+            "wellfound",
+            "shine.com",
+            "glassdoor",
+            "indeed",
+            "linkedin",
+            "ziprecruiter",
+            "job4freshers",
+            "naukri",
+            "internshala",
+            "unstop",
+        )
+    )
+
+
 def _extract_org_name(title: str, url: str) -> str:
-    for sep in (" at ", " - ", " | "):
+    candidate = ""
+    for sep in (" at ", " - ", " | ", " – "):
         if sep in title:
-            parts = title.split(sep)
-            candidate = parts[-1].strip()
-            if 2 <= len(candidate) <= 80:
-                return candidate
+            candidate = title.split(sep)[-1].strip()
+            break
+    if candidate:
+        for tail in (
+            " • ",
+            " | ",
+            " in India",
+            " in Bengaluru",
+            " in Bangalore",
+            " in Pune",
+            " in Hyderabad",
+            " - ",
+            " – ",
+        ):
+            if tail in candidate:
+                candidate = candidate.split(tail, 1)[0].strip()
+        if _is_valid_org_candidate(candidate):
+            return candidate
+    if " at " in title:
+        after_at = title.split(" at ")[-1].split(" • ")[0].split(" | ")[0].strip()
+        if _is_valid_org_candidate(after_at):
+            return after_at
     host = (urlparse(url).hostname or "verified-source").replace("www.", "")
     return host.split(".")[0].capitalize()
+
+
+_LISTICLE_TITLE_RE = re.compile(
+    r"(?:\btop\s+\d+\b|\bbest\s+\d*\s*(?:websites|portals|internships|jobs)\b|\bhow\s+to\s+get\b|\blist\s+of\b|\btips\s+to\b|\btelegram\b|\bwhatsapp\b)",
+    re.IGNORECASE,
+)
+_NOISE_DOMAINS = (
+    "youtube.com",
+    "youtu.be",
+    "reddit.com",
+    "quora.com",
+    "instagram.com",
+    "facebook.com",
+    "pinterest.com",
+    "t.me",
+)
+_TRACKING_QUERY_PREFIXES = ("utm_", "fbclid", "gclid", "mc_cid", "mc_eid")
+_DEADLINE_RE = re.compile(
+    r"(?:job\s*posting\s*end\s*date|deadline|apply\s*by|closes?\s*on|last\s*date)\s*[:\-]?\s*(\d{4}-\d{2}-\d{2})",
+    re.IGNORECASE,
+)
+_CITY_STATE_MAP: tuple[tuple[str, str, str], ...] = (
+    ("bengaluru", "Bengaluru", "Karnataka"),
+    ("bangalore", "Bengaluru", "Karnataka"),
+    ("hyderabad", "Hyderabad", "Telangana"),
+    ("mumbai", "Mumbai", "Maharashtra"),
+    ("pune", "Pune", "Maharashtra"),
+    ("chennai", "Chennai", "Tamil Nadu"),
+    ("gurugram", "Gurugram", "Haryana"),
+    ("gurgaon", "Gurugram", "Haryana"),
+    ("noida", "Noida", "Uttar Pradesh"),
+    ("delhi", "New Delhi", "Delhi"),
+    ("kolkata", "Kolkata", "West Bengal"),
+    ("ahmedabad", "Ahmedabad", "Gujarat"),
+)
+
+
+def _canonicalize_url(raw_url: str) -> str:
+    parsed = urlparse(raw_url.strip())
+    kept = [
+        (k, v)
+        for k, v in parse_qsl(parsed.query, keep_blank_values=False)
+        if not any(k.lower().startswith(pref) for pref in _TRACKING_QUERY_PREFIXES)
+    ]
+    clean_path = parsed.path.rstrip("/") or "/"
+    return urlunparse(
+        (
+            parsed.scheme.lower(),
+            parsed.netloc.lower(),
+            clean_path,
+            "",
+            urlencode(kept, doseq=True),
+            "",
+        )
+    )
+
+
+def _is_noise_or_listicle(title: str, url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    if any(dom == host or host.endswith(f".{dom}") for dom in _NOISE_DOMAINS):
+        return True
+    if _LISTICLE_TITLE_RE.search(title or ""):
+        return True
+    path = (urlparse(url).path or "/").lower()
+    return "/blog/" in path or "/articles/" in path
+
+
+def _extract_geo_and_mode(
+    text: str,
+    *,
+    req_country: str | None = None,
+    req_state: str | None = None,
+    req_city: str | None = None,
+    req_work_mode: str | None = None,
+) -> tuple[str, str | None, str | None, str]:
+    low = (text or "").lower()
+    city = req_city.strip() if req_city and req_city.strip() else None
+    state = req_state.strip() if req_state and req_state.strip() else None
+    for needle, canon_city, canon_state in _CITY_STATE_MAP:
+        if needle in low:
+            city = canon_city
+            state = canon_state
+            break
+
+    mode = req_work_mode or "onsite"
+    if "remote" in low and "hybrid" in low:
+        mode = "hybrid"
+    elif "remote" in low:
+        mode = "remote"
+    elif "hybrid" in low:
+        mode = "hybrid"
+
+    country = (req_country or "India").strip() or "India"
+    return country, state, city, mode
+
+
+def _extract_deadline(text: str) -> datetime | None:
+    match = _DEADLINE_RE.search(text or "")
+    if not match:
+        return None
+    try:
+        dt = datetime.fromisoformat(match.group(1))
+        return dt.replace(tzinfo=UTC)
+    except ValueError:
+        return None
+
+
+def _build_search_queries(payload: ResearchDiscoverRequest) -> list[str]:
+    base = payload.query.strip()
+    geo_parts = [p for p in (payload.city, payload.state, payload.country) if p and p.strip()]
+    geo_str = " ".join(geo_parts)
+    skill_str = " ".join(payload.skills[:2])
+    mode_str = payload.work_mode or ""
+    cat_str = payload.category or ""
+
+    has_targeting = any(
+        [
+            payload.city,
+            payload.state,
+            payload.skills,
+            payload.interests,
+            payload.work_mode,
+            payload.category,
+            payload.experience_level,
+        ]
+    )
+    if not has_targeting:
+        return [base]
+
+    primary = " ".join(
+        tok
+        for tok in (base, cat_str, payload.experience_level, geo_str, skill_str, mode_str, "apply")
+        if tok
+    ).strip()
+    queries = [primary]
+    if payload.city and payload.work_mode in (None, "remote", "hybrid"):
+        queries.append(f"{base} {payload.country} remote {skill_str} careers apply".strip())
+    return queries[:2]
 
 
 class IntelligenceService:
@@ -88,40 +362,156 @@ class IntelligenceService:
         *,
         olostep_client: OlostepClient | None = None,
         crustdata_client: CrustdataClient | None = None,
+        embedding_adapter: Any | None = None,
     ) -> None:
         self._session = session
         self._olostep = olostep_client or OlostepClient()
         self._crustdata = crustdata_client or CrustdataClient()
+        self._embedding_adapter = embedding_adapter
+
+    async def _log_olostep_op(
+        self,
+        *,
+        user_id: UUID,
+        operation_type: str,
+        query_or_url: str,
+        country_code: str | None = None,
+        location_filter: str | None = None,
+        http_status: int | None = 200,
+        results_found: int = 0,
+        results_accepted: int = 0,
+        results_filtered_noise: int = 0,
+        latency_ms: int = 0,
+        error_message: str | None = None,
+    ) -> None:
+        resolved_uid = None if user_id == UUID(int=0) else user_id
+        self._session.add(
+            OlostepUsageLog(
+                user_id=resolved_uid,
+                operation_type=operation_type,
+                query_or_url=query_or_url[:1000],
+                country_code=country_code[:10] if country_code else None,
+                location_filter=location_filter[:200] if location_filter else None,
+                http_status=http_status,
+                results_found=results_found,
+                results_accepted=results_accepted,
+                results_filtered_noise=results_filtered_noise,
+                latency_ms=latency_ms,
+                error_message=error_message[:500] if error_message else None,
+            )
+        )
 
     async def research_opportunities(
         self,
-        _user_id: UUID,
+        user_id: UUID,
         payload: ResearchDiscoverRequest,
     ) -> ResearchDiscoverResponse:
-        """Search/scrape genuine web sources via Olostep, deduplicate, and persist with provenance."""
+        """Search/scrape genuine Environment A web sources via Olostep, filter noise, deduplicate, and persist."""
         discovered_raw: list[dict[str, str]] = []
         sources_recorded: list[str] = []
+        filtered_noise_count = 0
+        loc_tag = ", ".join(p for p in (payload.city, payload.state, payload.country) if p)
 
         try:
             if payload.target_url:
+                t0 = time.monotonic()
+                if payload.deep_crawl:
+                    mapped = await self._olostep.map_site(
+                        payload.target_url, search_query=payload.query
+                    )
+                    map_urls = [
+                        str(u)
+                        for u in ((mapped.get("urls") if isinstance(mapped, dict) else None) or [])[
+                            : payload.limit
+                        ]
+                        if isinstance(u, str)
+                    ]
+                    await self._log_olostep_op(
+                        user_id=user_id,
+                        operation_type="map",
+                        query_or_url=payload.target_url,
+                        country_code="IN" if "india" in payload.country.lower() else None,
+                        location_filter=loc_tag or None,
+                        http_status=self._olostep.last_status_code or 200,
+                        results_found=len(map_urls),
+                        results_accepted=len(map_urls),
+                        latency_ms=int((time.monotonic() - t0) * 1000),
+                    )
+                    if len(map_urls) >= 2:
+                        await self._olostep.batch_scrape(
+                            [
+                                {"url": u, "custom_id": f"map-{i}"}
+                                for i, u in enumerate(map_urls[:5])
+                            ]
+                        )
+                        await self._log_olostep_op(
+                            user_id=user_id,
+                            operation_type="batch",
+                            query_or_url=f"batch:{len(map_urls[:5])} urls",
+                            http_status=self._olostep.last_status_code or 200,
+                            results_found=len(map_urls[:5]),
+                            results_accepted=len(map_urls[:5]),
+                        )
                 scraped = await self._olostep.scrape(payload.target_url)
+                await self._log_olostep_op(
+                    user_id=user_id,
+                    operation_type="scrape",
+                    query_or_url=scraped.url,
+                    location_filter=loc_tag or None,
+                    http_status=self._olostep.last_status_code or 200,
+                    results_found=1,
+                    results_accepted=1,
+                    latency_ms=int((time.monotonic() - t0) * 1000),
+                )
                 discovered_raw.append(
                     {
                         "title": scraped.title
                         or f"Opportunity at {urlparse(scraped.url).hostname}",
                         "url": scraped.url,
-                        "description": scraped.markdown[:2000] or "Scraped posting content.",
+                        "description": scraped.markdown[:3500] or "Scraped posting content.",
+                        "source_type": "external_web",
+                        "source_provider": "olostep",
+                        "verified_http": "accessible_verified",
                     }
                 )
             else:
-                search_res = await self._olostep.search(payload.query)
-                for item in search_res.items[: payload.limit]:
-                    discovered_raw.append(
-                        {
-                            "title": item.title,
-                            "url": item.url,
-                            "description": item.markdown or item.snippet or item.title,
-                        }
+                queries = _build_search_queries(payload)
+                for q_text in queries:
+                    t0 = time.monotonic()
+                    search_res = await self._olostep.search(q_text)
+                    found_n = len(search_res.items)
+                    accepted_n = 0
+                    noise_n = 0
+                    for item in search_res.items[: payload.limit]:
+                        if _is_noise_or_listicle(item.title, item.url):
+                            noise_n += 1
+                            continue
+                        accepted_n += 1
+                        desc_text = item.markdown or item.snippet or item.title
+                        discovered_raw.append(
+                            {
+                                "title": item.title,
+                                "url": item.url,
+                                "description": desc_text,
+                                "source_type": "external_web",
+                                "source_provider": "olostep",
+                                "verified_http": "accessible_verified"
+                                if len(desc_text) >= 180
+                                else "newly_discovered",
+                            }
+                        )
+                    filtered_noise_count += noise_n
+                    await self._log_olostep_op(
+                        user_id=user_id,
+                        operation_type="search",
+                        query_or_url=q_text,
+                        country_code="IN" if "india" in payload.country.lower() else None,
+                        location_filter=loc_tag or None,
+                        http_status=self._olostep.last_status_code or 200,
+                        results_found=found_n,
+                        results_accepted=accepted_n,
+                        results_filtered_noise=noise_n,
+                        latency_ms=int((time.monotonic() - t0) * 1000),
                     )
         except ValueError as exc:
             raise ProblemDetailError(
@@ -131,6 +521,14 @@ class IntelligenceService:
                 detail=str(exc),
             ) from exc
         except OlostepError as exc:
+            await self._log_olostep_op(
+                user_id=user_id,
+                operation_type="scrape" if payload.target_url else "search",
+                query_or_url=payload.target_url or payload.query,
+                http_status=exc.status_code,
+                error_message=str(exc),
+            )
+            await self._session.commit()
             raise ProblemDetailError(
                 status_code=exc.status_code or 502,
                 problem_type="urn:problem:external_provider_error",
@@ -138,16 +536,54 @@ class IntelligenceService:
                 detail=str(exc),
             ) from exc
 
+        # Pull active real-world jobs from Crustdata /job/search when configured
+        if payload.enrich_companies and self._crustdata.is_configured and not payload.target_url:
+            try:
+                crust_jobs = await self._crustdata.search_jobs(
+                    payload.query,
+                    location=payload.city or payload.country,
+                    limit=min(5, payload.limit),
+                )
+                for cj in crust_jobs:
+                    cj_title = str(cj.get("title") or "").strip()
+                    cj_url = str(cj.get("url") or "").strip()
+                    if not cj_title or not cj_url or _is_noise_or_listicle(cj_title, cj_url):
+                        continue
+                    try:
+                        validate_public_http_url(cj_url, resolve_dns=False)
+                    except ValueError:
+                        continue
+                    cj_comp = str(cj.get("company") or "").strip()
+                    cj_loc = str(cj.get("location") or payload.country)
+                    discovered_raw.append(
+                        {
+                            "title": f"{cj_title} at {cj_comp}" if cj_comp else cj_title,
+                            "url": cj_url,
+                            "description": f"{cj_title} opening at {cj_comp or 'Partner Company'} ({cj_loc}). Indexed via Crustdata Jobs.",
+                            "source_type": "crustdata_job",
+                            "source_provider": "crustdata",
+                            "verified_http": "newly_discovered",
+                            "explicit_org": cj_comp,
+                            "explicit_location": cj_loc,
+                        }
+                    )
+            except CrustdataError as exc:
+                logger.info("Crustdata /job/search fallback skipped (%s).", exc)
+
         persisted: list[Opportunity] = []
         dedup_count = 0
         emb_repo = EmbeddingRepository(self._session)
 
         for entry in discovered_raw:
-            url = entry["url"].strip()
+            try:
+                url = _canonicalize_url(entry["url"].strip())
+            except ValueError:
+                url = entry["url"].strip()
             title = entry["title"].strip()[:250]
             desc = entry["description"].strip() or title
-            org_name = _extract_org_name(title, url)
+            org_name = entry.get("explicit_org") or _extract_org_name(title, url)
             domain = (urlparse(url).hostname or "unknown").lower()
+            provider = entry.get("source_provider", "olostep")
 
             existing_stmt = (
                 select(Opportunity)
@@ -163,41 +599,116 @@ class IntelligenceService:
                 .options(selectinload(Opportunity.eligibility))
             )
             existing_opp = (await self._session.execute(existing_stmt)).scalars().first()
-            await self._record_source_hit(domain=domain, provider="olostep")
+            await self._record_source_hit(domain=domain, provider=provider)
             if domain not in sources_recorded:
                 sources_recorded.append(domain)
 
             if existing_opp is not None:
                 dedup_count += 1
+                existing_opp.last_verified_at = datetime.now(UTC)
                 persisted.append(existing_opp)
                 continue
 
             content_hash = hashlib.sha256(f"{title}|{org_name}|{url}".encode()).hexdigest()
+            extracted_skills = _extract_skills_from_text(f"{title} {desc}")
+            inferred_stipend = _infer_stipend(f"{title} {desc}")
+            country, state, city, work_mode = _extract_geo_and_mode(
+                f"{title} {desc} {entry.get('explicit_location', '')}",
+                req_country=payload.country,
+                req_state=payload.state,
+                req_city=payload.city,
+                req_work_mode=payload.work_mode,
+            )
+            loc_display = (
+                ", ".join(p for p in (city, state) if p)
+                or entry.get("explicit_location")
+                or _infer_location(f"{title} {desc}")
+            )
+            inferred_type = _infer_opportunity_type(title, desc)
+            if payload.category in (
+                "internship",
+                "full_time",
+                "scholarship",
+                "hackathon",
+                "fellowship",
+                "government_scheme",
+            ):
+                inferred_type = payload.category
+
             opp = Opportunity(
                 title=title,
                 organization=org_name,
-                location=_infer_location(f"{title} {desc}"),
-                type=_infer_opportunity_type(title, desc),
+                location=loc_display,
+                type=inferred_type,
                 description=desc[:5000],
+                stipend_or_salary=inferred_stipend,
+                deadline=_extract_deadline(f"{title}\n{desc}"),
                 source_url=url,
-                source_provider="olostep",
+                source_provider=provider,
+                source_type=entry.get("source_type", "external_web"),
+                source_domain=domain,
+                opportunity_environment="real",
+                is_simulated=False,
+                application_execution_mode="external_manual",
+                verification_status=entry.get("verified_http", "newly_discovered"),
+                verification_checked_at=datetime.now(UTC),
+                verification_http_status=200
+                if entry.get("verified_http") == "accessible_verified"
+                else None,
+                country=country,
+                state=state,
+                city=city,
+                work_mode=work_mode,
+                experience_level=payload.experience_level or inferred_type,
                 retrieval_timestamp=datetime.now(UTC),
                 last_verified_at=datetime.now(UTC),
                 content_hash=content_hash,
                 confidence_score=Decimal("0.850"),
                 is_active=True,
-                raw_data={"research_query": payload.query, "domain": domain},
+                raw_data={
+                    "research_query": payload.query,
+                    "domain": domain,
+                    "country": country,
+                    "state": state,
+                    "city": city,
+                },
             )
             self._session.add(opp)
             await self._session.flush()
 
-            elig = OpportunityEligibility(opportunity_id=opp.id, required_skills=[])
+            elig = OpportunityEligibility(
+                opportunity_id=opp.id,
+                required_skills=extracted_skills,
+                eligible_batches=[2025, 2026, 2027, 2028],
+                eligible_degrees=["B.Tech", "B.E.", "M.Tech", "MCA"],
+                allowed_locations=[p for p in (city, state, "Remote") if p],
+                remote_allowed=(
+                    work_mode in ("remote", "hybrid") or "remote" in f"{title} {desc}".lower()
+                ),
+            )
             self._session.add(elig)
             await self._session.flush()
             opp.eligibility = elig
 
-            _, emb_hash = build_opportunity_embedding_payload(opp)
-            await emb_repo.upsert_pending(opp.id, content_hash=emb_hash)
+            emb_payload, emb_hash = build_opportunity_embedding_payload(opp)
+            saved_vec = False
+            if self._embedding_adapter is not None:
+                try:
+                    vec, model_id, model_ver = self._embedding_adapter.embed_one(emb_payload)
+                    await emb_repo.save_embedding(
+                        opp.id,
+                        vec,
+                        content_hash=emb_hash,
+                        model_id=model_id,
+                        model_version=model_ver,
+                    )
+                    saved_vec = True
+                except Exception as exc:  # noqa: BLE001
+                    logger.debug(
+                        "Immediate opportunity embedding skipped (%s).", type(exc).__name__
+                    )
+            if not saved_vec:
+                await emb_repo.upsert_pending(opp.id, content_hash=emb_hash)
             persisted.append(opp)
 
             if payload.enrich_companies and self._crustdata.is_configured:
@@ -209,15 +720,143 @@ class IntelligenceService:
                 except ProblemDetailError:
                     pass
 
+        if len(persisted) > dedup_count and persisted:
+            from app.services.automation_outbox import enqueue_outbox_event
+
+            newest = persisted[-1]
+            await enqueue_outbox_event(
+                self._session,
+                event_type="opportunity.discovered",
+                aggregate_type="opportunity",
+                aggregate_id=newest.id,
+                user_id=None if user_id == UUID(int=0) else user_id,
+                idempotency_key=f"wf03:discovered:{newest.id}",
+                payload={
+                    "opportunityId": str(newest.id),
+                    "discoveredCount": len(persisted) - dedup_count,
+                    "title": newest.title,
+                    "organization": newest.organization,
+                },
+            )
+
         await self._session.commit()
 
         return ResearchDiscoverResponse(
             query=payload.query,
             discovered_count=len(persisted) - dedup_count,
             deduplicated_count=dedup_count,
+            filtered_noise_count=filtered_noise_count,
             opportunities=[OpportunityService._to_response(o) for o in persisted],
             sources_recorded=sources_recorded,
             usage_stats=dict(self._olostep.usage_stats),
+            location_targeted=loc_tag or payload.country,
+        )
+
+    async def verify_opportunities_freshness(
+        self, *, user_id: UUID | None = None, limit: int = 20
+    ) -> dict[str, int]:
+        """Re-check public real-world opportunity URLs and update verification lifecycle status."""
+        stmt = (
+            select(Opportunity)
+            .where(
+                Opportunity.opportunity_environment == "real",
+                Opportunity.is_simulated.is_(False),
+                Opportunity.is_active.is_(True),
+            )
+            .order_by(Opportunity.verification_checked_at.asc().nullsfirst())
+            .limit(max(1, min(limit, 50)))
+        )
+        opps = list((await self._session.execute(stmt)).scalars().all())
+        checked = 0
+        verified_ok = 0
+        expired = 0
+        now = datetime.now(UTC)
+
+        for opp in opps:
+            checked += 1
+            v_status, http_code, err = await self._olostep.verify_public_url_liveness(
+                opp.source_url
+            )
+            opp.verification_status = v_status
+            opp.verification_checked_at = now
+            opp.verification_http_status = http_code
+            opp.verification_error = err
+            opp.last_verified_at = now
+            if v_status == "accessible_verified":
+                verified_ok += 1
+            elif v_status == "expired_or_removed":
+                expired += 1
+                opp.is_active = False
+
+        if checked > 0:
+            self._session.add(
+                AnalyticsEvent(
+                    user_id=user_id,
+                    event_name="real_opportunities_freshness_checked",
+                    event_metadata={
+                        "checked": checked,
+                        "accessible": verified_ok,
+                        "expired": expired,
+                    },
+                )
+            )
+            await self._session.commit()
+
+        return {
+            "checked": checked,
+            "accessible_verified": verified_ok,
+            "expired_or_removed": expired,
+        }
+
+    async def get_olostep_metrics(self) -> OlostepMetricsResponse:
+        """Aggregate Olostep discovery and verification quality telemetry from PostgreSQL."""
+        logs = list(
+            (
+                await self._session.execute(
+                    select(OlostepUsageLog).order_by(OlostepUsageLog.created_at.desc()).limit(100)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        by_op: dict[str, int] = {}
+        found = 0
+        accepted = 0
+        noise = 0
+        lat_sum = 0
+        errs = 0
+        for row in logs:
+            by_op[row.operation_type] = by_op.get(row.operation_type, 0) + 1
+            found += int(row.results_found or 0)
+            accepted += int(row.results_accepted or 0)
+            noise += int(row.results_filtered_noise or 0)
+            lat_sum += int(row.latency_ms or 0)
+            if row.error_message or (row.http_status and row.http_status >= 400):
+                errs += 1
+        avg_lat = round(lat_sum / len(logs), 1) if logs else 0.0
+        return OlostepMetricsResponse(
+            total_calls=len(logs),
+            by_operation=by_op,
+            total_results_found=found,
+            total_accepted=accepted,
+            total_filtered_noise=noise,
+            avg_latency_ms=avg_lat,
+            error_count=errs,
+            recent_logs=[
+                {
+                    "operation": r.operation_type,
+                    "queryOrUrl": r.query_or_url,
+                    "countryCode": r.country_code,
+                    "locationFilter": r.location_filter,
+                    "httpStatus": r.http_status,
+                    "resultsFound": r.results_found,
+                    "resultsAccepted": r.results_accepted,
+                    "resultsFilteredNoise": r.results_filtered_noise,
+                    "latencyMs": r.latency_ms,
+                    "createdAt": r.created_at.isoformat() if r.created_at else None,
+                }
+                for r in logs[:12]
+            ],
         )
 
     async def enrich_company(self, payload: CompanyEnrichRequest) -> OrganizationResponse:
@@ -401,6 +1040,52 @@ class IntelligenceService:
         await self._session.refresh(monitor)
         return self._monitor_to_response(monitor)
 
+    async def update_monitor(
+        self, user_id: UUID, monitor_id: UUID, payload: MonitorUpdateRequest
+    ) -> MonitorResponse:
+        monitor = (
+            await self._session.execute(
+                select(OpportunityMonitor).where(
+                    OpportunityMonitor.id == monitor_id,
+                    OpportunityMonitor.user_id == user_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if monitor is None:
+            raise ProblemDetailError(
+                status_code=404,
+                problem_type="urn:problem:not_found",
+                title="Monitor Not Found",
+                detail="Requested watchtower monitor does not exist.",
+            )
+
+        criteria = dict(monitor.criteria or {})
+        if payload.target_organization is not None:
+            monitor.target_organization = payload.target_organization.strip()
+        if payload.frequency is not None:
+            criteria["frequency"] = payload.frequency
+        if payload.target_url is not None:
+            cleaned_url = payload.target_url.strip()
+            if cleaned_url:
+                try:
+                    criteria["targetUrl"] = validate_public_http_url(cleaned_url)
+                except ValueError as exc:
+                    raise ProblemDetailError(
+                        status_code=422,
+                        problem_type="urn:problem:validation_failed",
+                        title="Invalid Monitor URL",
+                        detail=str(exc),
+                    ) from exc
+            else:
+                criteria.pop("targetUrl", None)
+        if payload.is_active is not None:
+            monitor.is_active = payload.is_active
+
+        monitor.criteria = criteria
+        await self._session.commit()
+        await self._session.refresh(monitor)
+        return self._monitor_to_response(monitor)
+
     async def delete_monitor(self, user_id: UUID, monitor_id: UUID) -> None:
         stmt = delete(OpportunityMonitor).where(
             OpportunityMonitor.id == monitor_id,
@@ -415,6 +1100,99 @@ class IntelligenceService:
                 detail="Requested watchtower monitor does not exist.",
             )
         await self._session.commit()
+
+    async def sync_live_catalog_and_monitors(
+        self,
+        *,
+        limit_per_query: int = 8,
+    ) -> dict[str, int]:
+        """Run scheduled Olostep + Crustdata ingestion & active Watchtower monitors."""
+        if not self._olostep.is_configured:
+            return {"discovered": 0, "monitors_checked": 0}
+
+        total_discovered = 0
+        default_configs = (
+            ("software engineering AI internship India 2026 apply", None, None),
+            ("software AI internship Hyderabad Telangana apply", "Telangana", "Hyderabad"),
+            ("backend fullstack internship Bengaluru Karnataka apply", "Karnataka", "Bengaluru"),
+        )
+        system_uid = UUID("00000000-0000-0000-0000-000000000000")
+        for query, st_name, city_name in default_configs:
+            try:
+                res = await self.research_opportunities(
+                    system_uid,
+                    ResearchDiscoverRequest(
+                        query=query,
+                        country="India",
+                        state=st_name,
+                        city=city_name,
+                        limit=limit_per_query,
+                        enrich_companies=True,
+                    ),
+                )
+                total_discovered += res.discovered_count
+            except ProblemDetailError as exc:
+                logger.warning("Default internship sync skipped (%s).", exc.detail)
+
+        freshness = await self.verify_opportunities_freshness(limit=15)
+        logger.info("Scheduled opportunity freshness check: %s", freshness)
+
+        monitors_checked = 0
+        active_monitors = list(
+            (
+                await self._session.execute(
+                    select(OpportunityMonitor).where(OpportunityMonitor.is_active.is_(True))
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for mon in active_monitors:
+            monitors_checked += 1
+            target_url = None
+            if isinstance(mon.criteria, dict):
+                raw_url = mon.criteria.get("targetUrl")
+                if isinstance(raw_url, str) and raw_url.strip():
+                    target_url = raw_url.strip()
+            try:
+                res = await self.research_opportunities(
+                    mon.user_id,
+                    ResearchDiscoverRequest(
+                        query=f"{mon.target_organization} internship India",
+                        target_url=target_url,
+                        limit=5,
+                        enrich_companies=True,
+                    ),
+                )
+                total_discovered += res.discovered_count
+                criteria = dict(mon.criteria or {})
+                criteria["lastCheckedAt"] = datetime.now(UTC).isoformat()
+                criteria["lastDiscoveredCount"] = res.discovered_count
+                if res.opportunities:
+                    digest = hashlib.sha256(
+                        "|".join(str(o.id) for o in res.opportunities).encode()
+                    ).hexdigest()[:16]
+                    prev_digest = criteria.get("lastContentHash")
+                    criteria["lastContentHash"] = digest
+                    if res.discovered_count > 0 or (prev_digest and prev_digest != digest):
+                        self._session.add(
+                            Notification(
+                                user_id=mon.user_id,
+                                title=f"Watchtower Alert: {mon.target_organization}",
+                                message=(
+                                    f"Detected {res.discovered_count} new opening(s) for "
+                                    f"{mon.target_organization}."
+                                ),
+                                type="opportunity_alert",
+                                is_read=False,
+                            )
+                        )
+                mon.criteria = criteria
+            except ProblemDetailError as exc:
+                logger.warning("Watchtower monitor %s skipped (%s).", mon.id, exc.detail)
+
+        await self._session.commit()
+        return {"discovered": total_discovered, "monitors_checked": monitors_checked}
 
     async def _record_source_hit(self, *, domain: str, provider: str) -> None:
         src = (

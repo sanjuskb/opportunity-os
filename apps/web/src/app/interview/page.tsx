@@ -142,6 +142,9 @@ export default function InterviewPage() {
 
                   <form onSubmit={handleSubmitAnswer} className="space-y-3">
                     <textarea
+                      id="interview-answer"
+                      name="interviewAnswer"
+                      aria-label="Interview answer"
                       rows={5}
                       value={answerText}
                       onChange={(e) => setAnswerText(e.target.value)}

@@ -46,6 +46,9 @@ class ProfileResponse(CamelModel):
     avatar_url: str | None = None
     preferred_language: str = "en"
     user_role: str = "student"
+    role_verification_status: str = "verified"
+    verified_organization_id: UUID | None = None
+    verified_university_name: str | None = None
     supabase_role: str
 
 
@@ -54,6 +57,26 @@ class ProfileUpdateRequest(StrictCamelModel):
     avatar_url: str | None = Field(default=None, max_length=500)
     preferred_language: Literal["en", "hi", "te", "ta", "kn", "ml", "bn", "mr", "gu"] | None = None
     user_role: Literal["student", "company", "university"] | None = None
+
+
+class RoleUpgradeRequestCreate(StrictCamelModel):
+    requested_role: Literal["company", "university"]
+    organization_name: str = Field(min_length=2, max_length=200)
+    work_email: str = Field(min_length=5, max_length=255)
+    verification_evidence: str | None = Field(default=None, max_length=1000)
+    invite_code: str | None = Field(default=None, max_length=120)
+
+
+class RoleUpgradeRequestResponse(CamelModel):
+    id: UUID
+    user_id: UUID
+    requested_role: str
+    organization_name: str
+    work_email: str
+    verification_evidence: str | None = None
+    status: str
+    reviewed_at: datetime | None = None
+    created_at: datetime | None = None
 
 
 class EducationCreateRequest(StrictCamelModel):
@@ -92,6 +115,15 @@ class StudentProfileResponse(CamelModel):
     skills: list[str] = []
     preferred_locations: list[str] = []
     open_to_relocate: bool = True
+    phone: str | None = None
+    linkedin_url: str | None = None
+    github_url: str | None = None
+    portfolio_url: str | None = None
+    interests: list[str] = []
+    career_goals: str | None = None
+    preferred_roles: list[str] = []
+    preferred_industries: list[str] = []
+    languages: list[str] = []
     education: list[EducationItemResponse] = []
 
 
@@ -110,6 +142,15 @@ class StudentProfileUpsertRequest(StrictCamelModel):
     skills: list[str] | None = Field(default=None, max_length=100)
     preferred_locations: list[str] | None = Field(default=None, max_length=50)
     open_to_relocate: bool | None = None
+    phone: str | None = Field(default=None, max_length=32)
+    linkedin_url: str | None = Field(default=None, max_length=300)
+    github_url: str | None = Field(default=None, max_length=300)
+    portfolio_url: str | None = Field(default=None, max_length=300)
+    interests: list[str] | None = Field(default=None, max_length=50)
+    career_goals: str | None = Field(default=None, max_length=1500)
+    preferred_roles: list[str] | None = Field(default=None, max_length=50)
+    preferred_industries: list[str] | None = Field(default=None, max_length=50)
+    languages: list[str] | None = Field(default=None, max_length=30)
 
 
 class CareerPassportResponse(CamelModel):
@@ -119,12 +160,70 @@ class CareerPassportResponse(CamelModel):
     coursework: list[dict[str, Any]] = []
     certifications: list[dict[str, Any]] = []
     projects: list[dict[str, Any]] = []
+    work_experience: list[dict[str, Any]] = []
     last_updated: datetime | None = None
 
 
 class CareerPassportItemCreateRequest(StrictCamelModel):
-    category: Literal["verified_achievements", "coursework", "certifications", "projects"]
+    category: Literal[
+        "verified_achievements", "coursework", "certifications", "projects", "work_experience"
+    ]
     data: dict[str, Any] = Field(min_length=1)
+
+
+class CanonicalResumeSummary(CamelModel):
+    id: UUID
+    title: str
+    updated_at: datetime | None = None
+
+
+class CanonicalCareerPassportResponse(CamelModel):
+    user_id: UUID
+    email: str
+    full_name: str | None = None
+    avatar_url: str | None = None
+    preferred_language: str = "en"
+    user_role: str = "student"
+    student_profile: StudentProfileResponse | None = None
+    education: list[EducationItemResponse] = []
+    career_passport: CareerPassportResponse | None = None
+    resumes: list[CanonicalResumeSummary] = []
+    completeness_score: int = 0
+    missing_sections: list[str] = []
+
+
+class CanonicalCareerPassportPatchRequest(StrictCamelModel):
+    full_name: str | None = Field(default=None, max_length=200)
+    avatar_url: str | None = Field(default=None, max_length=500)
+    preferred_language: Literal["en", "hi", "te", "ta", "kn", "ml", "bn", "mr", "gu"] | None = None
+    college_name: str | None = Field(default=None, min_length=2, max_length=200)
+    degree: str | None = Field(default=None, min_length=2, max_length=100)
+    branch: str | None = Field(default=None, min_length=2, max_length=120)
+    graduation_year: int | None = Field(default=None, ge=2020, le=2035)
+    cgpa: Decimal | None = Field(default=None, ge=Decimal("0.00"), le=Decimal("10.00"))
+    state: str | None = Field(default=None, max_length=100)
+    bio: str | None = Field(default=None, max_length=1000)
+    current_academic_year: int | None = Field(default=None, ge=1, le=6)
+    active_backlogs: int | None = Field(default=None, ge=0, le=50)
+    experience_months: int | None = Field(default=None, ge=0, le=240)
+    citizenship: str | None = Field(default=None, max_length=80)
+    skills: list[str] | None = Field(default=None, max_length=100)
+    preferred_locations: list[str] | None = Field(default=None, max_length=50)
+    open_to_relocate: bool | None = None
+    phone: str | None = Field(default=None, max_length=32)
+    linkedin_url: str | None = Field(default=None, max_length=300)
+    github_url: str | None = Field(default=None, max_length=300)
+    portfolio_url: str | None = Field(default=None, max_length=300)
+    interests: list[str] | None = Field(default=None, max_length=50)
+    career_goals: str | None = Field(default=None, max_length=1500)
+    preferred_roles: list[str] | None = Field(default=None, max_length=50)
+    preferred_industries: list[str] | None = Field(default=None, max_length=50)
+    languages: list[str] | None = Field(default=None, max_length=30)
+    projects: list[dict[str, Any]] | None = None
+    certifications: list[dict[str, Any]] | None = None
+    coursework: list[dict[str, Any]] | None = None
+    verified_achievements: list[dict[str, Any]] | None = None
+    work_experience: list[dict[str, Any]] | None = None
 
 
 class OpportunityResponse(CamelModel):
@@ -138,6 +237,21 @@ class OpportunityResponse(CamelModel):
     deadline: datetime | None = None
     source_url: str
     source_provider: str
+    source_type: str = "external_web"
+    source_domain: str | None = None
+    opportunity_environment: Literal["real", "simulation"] = "real"
+    is_simulated: bool = False
+    simulation_company_id: UUID | None = None
+    application_execution_mode: Literal[
+        "external_manual", "sandbox_autonomous", "internal_direct"
+    ] = "external_manual"
+    verification_status: str = "newly_discovered"
+    verification_checked_at: datetime | None = None
+    country: str | None = "India"
+    state: str | None = None
+    city: str | None = None
+    work_mode: str | None = None
+    experience_level: str | None = None
     retrieval_timestamp: datetime | None = None
     is_active: bool = True
     required_skills: list[str] = []
@@ -217,6 +331,11 @@ class EligibilityCheckResponse(CamelModel):
 class OpportunityDiscoverRequest(StrictCamelModel):
     query: str = Field(min_length=2, max_length=200)
     type: str | None = Field(default=None, max_length=50)
+    environment: Literal["all", "real", "simulation"] | None = None
+    country: str | None = Field(default=None, max_length=80)
+    state: str | None = Field(default=None, max_length=120)
+    city: str | None = Field(default=None, max_length=120)
+    work_mode: Literal["onsite", "hybrid", "remote"] | None = None
     limit: int = Field(default=20, ge=1, le=50)
 
 
@@ -252,6 +371,7 @@ class ApplicationResponse(CamelModel):
     status: str
     applied_at: datetime | None = None
     submission_method: str
+    confirmation_code: str | None = None
     created_at: datetime | None = None
 
 
@@ -312,6 +432,17 @@ class ResumeCreateRequest(StrictCamelModel):
         if not stripped:
             raise ValueError("title must not be empty or whitespace")
         return stripped
+
+
+class ResumeGenerateFromPassportRequest(StrictCamelModel):
+    title: str | None = Field(default=None, max_length=255)
+    opportunity_id: UUID | None = None
+    custom_focus: str | None = Field(default=None, max_length=500)
+
+
+class ResumeUpdateRequest(StrictCamelModel):
+    title: str | None = Field(default=None, min_length=1, max_length=255)
+    master_content: dict[str, Any] | None = None
 
 
 class ResumeResponse(CamelModel):
@@ -384,17 +515,81 @@ class ResumeCustomizationResponse(CamelModel):
 class ResearchDiscoverRequest(StrictCamelModel):
     query: str = Field(min_length=2, max_length=200)
     target_url: str | None = Field(default=None, max_length=1000)
+    country: str = Field(default="India", max_length=80)
+    state: str | None = Field(default=None, max_length=120)
+    city: str | None = Field(default=None, max_length=120)
+    category: str | None = Field(default=None, max_length=60)
+    work_mode: Literal["onsite", "hybrid", "remote"] | None = None
+    experience_level: str | None = Field(default=None, max_length=60)
+    skills: list[str] = Field(default_factory=list, max_length=15)
+    interests: list[str] = Field(default_factory=list, max_length=15)
+    deep_crawl: bool = False
     limit: int = Field(default=10, ge=1, le=25)
-    enrich_companies: bool = False
+    enrich_companies: bool = True
 
 
 class ResearchDiscoverResponse(CamelModel):
     query: str
     discovered_count: int
     deduplicated_count: int
+    filtered_noise_count: int = 0
     opportunities: list[OpportunityResponse] = []
     sources_recorded: list[str] = []
     usage_stats: dict[str, int] = {}
+    location_targeted: str | None = None
+
+
+class OlostepMetricsResponse(CamelModel):
+    total_calls: int = 0
+    by_operation: dict[str, int] = {}
+    total_results_found: int = 0
+    total_accepted: int = 0
+    total_filtered_noise: int = 0
+    avg_latency_ms: float = 0.0
+    error_count: int = 0
+    recent_logs: list[dict[str, Any]] = []
+
+
+class SimulationCompanyResponse(CamelModel):
+    id: UUID
+    slug: str
+    name: str
+    tagline: str
+    description: str
+    industry: str
+    headquarters: str
+    logo_svg_url: str | None = None
+    banner_color: str | None = "#0EA5E9"
+    hiring_announcements: list[str] = []
+    simulation_badge: str = "CONTROLLED SANDBOX SIMULATION"
+    opportunities: list[OpportunityResponse] = []
+
+
+class SandboxSubmissionRequest(StrictCamelModel):
+    opportunity_id: UUID
+    full_name: str = Field(min_length=2, max_length=200)
+    email: str = Field(min_length=5, max_length=255)
+    college: str = Field(min_length=2, max_length=200)
+    degree: str = Field(min_length=1, max_length=100)
+    cgpa: str | None = Field(default=None, max_length=20)
+    summary: str | None = Field(default=None, max_length=4000)
+    resume_id: UUID | None = None
+    resume_filename: str | None = Field(default=None, max_length=255)
+    availability: str | None = Field(default=None, max_length=120)
+    relocation_ok: bool | None = None
+    portfolio_or_github: str | None = Field(default=None, max_length=300)
+    why_interested: str | None = Field(default=None, max_length=2000)
+
+
+class SandboxSubmissionResponse(CamelModel):
+    application_id: UUID
+    opportunity_id: UUID
+    simulation_company_name: str
+    confirmation_code: str
+    status: str
+    submitted_at: datetime
+    resume_filename: str | None = None
+    questionnaire_summary: dict[str, Any] = {}
 
 
 class CompanyEnrichRequest(StrictCamelModel):
@@ -421,6 +616,13 @@ class MonitorCreateRequest(StrictCamelModel):
     target_url: str | None = Field(default=None, max_length=1000)
     frequency: Literal["hourly", "daily", "weekly"] = "daily"
     criteria: dict[str, Any] = Field(default_factory=dict)
+
+
+class MonitorUpdateRequest(StrictCamelModel):
+    target_organization: str | None = Field(default=None, min_length=2, max_length=255)
+    target_url: str | None = Field(default=None, max_length=1000)
+    frequency: Literal["hourly", "daily", "weekly"] | None = None
+    is_active: bool | None = None
 
 
 class MonitorResponse(CamelModel):

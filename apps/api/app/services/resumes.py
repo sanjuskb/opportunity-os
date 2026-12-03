@@ -34,7 +34,7 @@ from app.services.resume_parser import (
     validate_resume_upload,
     verify_claim_against_premise,
 )
-from app.services.resume_pdf import render_resume_pdf
+from app.services.resume_pdf import render_resume_docx, render_resume_pdf
 
 logger = logging.getLogger("opportunity_os.resumes")
 
@@ -91,6 +91,176 @@ class ResumeService:
             logger.warning("Database error while creating resume.")
             raise self._db_unavailable_error() from exc
         return self._to_response(created)
+
+    async def generate_from_passport(
+        self,
+        user_id: UUID,
+        *,
+        title: str | None = None,
+        opportunity_id: UUID | None = None,
+        custom_focus: str | None = None,
+    ) -> ResumeResponse:
+        """Synthesize a complete ATS-clean master resume directly from Canonical Career Passport."""
+        profile = await self._profile_repo.get_by_user_id(user_id)
+        if profile is None:
+            raise ProblemDetailError(
+                status_code=404,
+                problem_type="urn:problem:not_found",
+                title="Profile Not Found",
+                detail="User profile must exist before generating a resume.",
+            )
+        student = await self._student_repo.get_by_user_id(user_id)
+        if student is None:
+            raise ProblemDetailError(
+                status_code=404,
+                problem_type="urn:problem:not_found",
+                title="Student Profile Not Found",
+                detail="Complete Onboarding or Career Passport academic details before generating a resume.",
+            )
+        passport = await self._passport_repo.get_by_user_id(user_id)
+        edu_rows = await self._student_repo.list_education_for_user(user_id)
+
+        opp = await self._opp_repo.get_by_id(opportunity_id) if opportunity_id else None
+        full_name = profile.full_name or profile.email.split("@")[0]
+        skills = [str(s) for s in (student.skills or []) if str(s).strip()]
+
+        education_entries = [
+            {
+                "institution": ed.institution,
+                "degree": ed.degree,
+                "field_of_study": ed.field_of_study,
+                "start_year": ed.start_year,
+                "end_year": ed.end_year,
+                "score": ed.score,
+            }
+            for ed in edu_rows
+        ]
+        if not education_entries:
+            education_entries = [
+                {
+                    "institution": student.college_name,
+                    "degree": student.degree,
+                    "field_of_study": student.branch,
+                    "start_year": max(2020, student.graduation_year - 4),
+                    "end_year": student.graduation_year,
+                    "score": f"{student.cgpa} CGPA" if student.cgpa is not None else None,
+                }
+            ]
+
+        projects = list(passport.projects or []) if passport else []
+        experience = list(getattr(passport, "work_experience", None) or []) if passport else []
+        certifications = list(passport.certifications or []) if passport else []
+        coursework = list(passport.coursework or []) if passport else []
+        achievements = list(passport.verified_achievements or []) if passport else []
+
+        role_focus = (
+            f"Target: {opp.title} at {opp.organization}."
+            if opp is not None
+            else (custom_focus or (student.career_goals or student.bio or ""))
+        )
+        skill_phrase = ", ".join(skills[:6]) if skills else "software engineering"
+        summary_text = (
+            f"{student.degree} ({student.branch}) candidate at {student.college_name} "
+            f"(Batch of {student.graduation_year}"
+            f"{f', CGPA {student.cgpa}' if student.cgpa is not None else ''}) "
+            f"skilled in {skill_phrase}. {role_focus}"
+        ).strip()
+
+        structured: dict[str, Any] = {
+            "profile": {
+                "full_name": full_name,
+                "email": profile.email,
+                "phone": getattr(student, "phone", None),
+                "linkedin_url": getattr(student, "linkedin_url", None),
+                "github_url": getattr(student, "github_url", None),
+                "portfolio_url": getattr(student, "portfolio_url", None),
+                "college_name": student.college_name,
+                "degree": student.degree,
+                "branch_or_specialization": student.branch,
+                "graduation_year": student.graduation_year,
+                "cgpa": float(student.cgpa) if student.cgpa is not None else None,
+                "languages": list(getattr(student, "languages", None) or []),
+            },
+            "summary": summary_text,
+            "skills": skills,
+            "normalized_skills": skills,
+            "education": education_entries,
+            "experience": experience,
+            "projects": projects,
+            "certifications": certifications,
+            "coursework": coursework,
+            "achievements": achievements,
+            "generated_from": "canonical_career_passport",
+        }
+
+        raw_lines = [full_name, summary_text, "Skills: " + ", ".join(skills)]
+        for bucket in (education_entries, experience, projects, certifications, achievements):
+            for entry in bucket:
+                if isinstance(entry, dict):
+                    raw_lines.append(" ".join(str(v) for v in entry.values() if v))
+        raw_text = "\n".join(raw_lines)[:20000]
+        sha256 = compute_sha256(raw_text.encode("utf-8"))
+        resolved_title = (
+            (title or "").strip()
+            or (
+                f"{full_name} — {opp.title} Resume"
+                if opp is not None
+                else f"{full_name} — Master ATS Resume"
+            )
+        )[:255]
+
+        created = await self._repo.create_for_user(
+            user_id,
+            title=resolved_title,
+            master_content=structured,
+            file_sha256=sha256,
+            raw_text=raw_text,
+            extraction_status="completed",
+            extraction_confidence=Decimal("0.950"),
+        )
+        await self._repo.create_version(
+            created.id,
+            version_number=1,
+            content=structured,
+            pdf_url=f"/api/v1/resumes/{created.id}/pdf?version=1",
+        )
+        from app.services.profiles import try_upsert_student_embedding
+
+        await try_upsert_student_embedding(self._session, user_id, raw_text[:4000])
+        await self._session.commit()
+        return self._to_response(created)
+
+    async def update_resume(
+        self,
+        resume_id: UUID,
+        user_id: UUID,
+        *,
+        title: str | None = None,
+        master_content: dict[str, Any] | None = None,
+    ) -> ResumeResponse:
+        """Update resume title or structured sections and record an immutable ResumeVersion."""
+        record = await self._require_owned_resume(resume_id, user_id)
+        merged_content = (
+            {**dict(record.master_content or {}), **master_content}
+            if master_content is not None
+            else dict(record.master_content or {})
+        )
+        updated = await self._repo.update_for_user(
+            resume_id,
+            user_id,
+            title=title.strip() if title and title.strip() else None,
+            master_content=merged_content if master_content is not None else None,
+        )
+        assert updated is not None
+        next_ver = await self._repo.next_version_number(updated.id)
+        await self._repo.create_version(
+            updated.id,
+            version_number=next_ver,
+            content=merged_content,
+            pdf_url=f"/api/v1/resumes/{updated.id}/pdf?version={next_ver}",
+        )
+        await self._session.commit()
+        return self._to_response(updated)
 
     async def upload_resume(
         self,
@@ -167,6 +337,31 @@ class ResumeService:
             if sync_to_profile:
                 await self._sync_extracted_profile(user_id, structured)
 
+            from app.services.profiles import try_upsert_student_embedding
+
+            await try_upsert_student_embedding(
+                self._session,
+                user_id,
+                raw_text[:4000],
+            )
+            from app.services.automation_outbox import enqueue_outbox_event
+
+            await enqueue_outbox_event(
+                self._session,
+                event_type="resume.uploaded",
+                aggregate_type="resume",
+                aggregate_id=created.id,
+                user_id=user_id,
+                idempotency_key=f"wf05:uploaded:{created.id}",
+                payload={
+                    "resumeId": str(created.id),
+                    "extractionStatus": created.extraction_status or "valid",
+                    "skillsCount": len(structured.get("skills") or [])
+                    if isinstance(structured, dict)
+                    else 0,
+                    "resumeUrl": f"/resume?id={created.id}",
+                },
+            )
             await self._session.commit()
         except ProblemDetailError:
             raise
@@ -291,18 +486,32 @@ class ResumeService:
             )
 
         passport = await self._passport_repo.get_by_user_id(user_id)
+        student = await self._student_repo.get_by_user_id(user_id)
         content = dict(record.master_content or {})
-        resume_skills = self._extract_skills_list(content)
+        resume_skills = list(
+            dict.fromkeys(
+                [
+                    *self._extract_skills_list(content),
+                    *(list(student.skills or []) if student and student.skills else []),
+                ]
+            )
+        )
         req_skills = list(opp.eligibility.required_skills or []) if opp.eligibility else []
 
-        # Build verified evidence premise strictly from Career Passport + stored Resume text
+        # Build verified evidence premise strictly from Career Passport + StudentProfile + Resume text
         evidence_lines: list[str] = []
         passport_bullets: list[str] = []
         if record.raw_text:
             evidence_lines.append(record.raw_text)
+        if student is not None:
+            evidence_lines.append(
+                f"{student.degree} {student.branch} {student.college_name} "
+                f"{student.career_goals or ''} {student.bio or ''}".strip()
+            )
         if passport is not None:
             for bucket in (
                 passport.projects,
+                getattr(passport, "work_experience", None),
                 passport.verified_achievements,
                 passport.coursework,
                 passport.certifications,
@@ -312,7 +521,15 @@ class ResumeService:
                         if isinstance(item, dict):
                             summary = " - ".join(
                                 str(item[k])
-                                for k in ("title", "name", "description", "summary", "issuer")
+                                for k in (
+                                    "title",
+                                    "name",
+                                    "role",
+                                    "company",
+                                    "description",
+                                    "summary",
+                                    "issuer",
+                                )
                                 if item.get(k)
                             )
                             if summary:
@@ -366,10 +583,18 @@ class ResumeService:
 
         owned_lower = {s.lower() for s in resume_skills}
         matched = [s for s in req_skills if s.lower() in owned_lower]
+        missing = [s for s in req_skills if s.lower() not in owned_lower]
         alignment = (
             round((len(matched) / max(1, len(req_skills))) * 100.0, 2)
             if req_skills
             else (85.0 if verified_claims else 65.0)
+        )
+
+        rationale = (
+            f"Highlighted {len(verified_claims)} NLI-verified credential(s) from your Career Passport "
+            f"matching {opp.title} at {opp.organization}."
+            + (f" Matched skills: {', '.join(matched)}." if matched else "")
+            + (f" Missing target skills: {', '.join(missing)}." if missing else "")
         )
 
         tailored_payload: dict[str, Any] = {
@@ -380,12 +605,18 @@ class ResumeService:
                 "organization": opp.organization,
             },
             "tailored_summary": (
-                f"Tailored for {opp.title} at {opp.organization}. Verified alignment across "
-                f"{len(verified_claims)} evidence-backed bullet(s)."
+                f"Tailored for {opp.title} at {opp.organization}. "
+                + (
+                    f"Aligned on {', '.join(matched[:5])}. "
+                    if matched
+                    else "Grounded in Career Passport projects & academic credentials. "
+                )
+                + f"Verified across {len(verified_claims)} evidence-backed highlight(s)."
             ),
             "tailored_bullets": [c["claim"] for c in verified_claims],
             "matched_skills": matched,
-            "missing_skills": [s for s in req_skills if s.lower() not in owned_lower],
+            "missing_skills": missing,
+            "tailoring_rationale": rationale,
             "custom_focus": payload.custom_focus,
             "verification_summary": {
                 "verified_count": len(verified_claims),
@@ -407,6 +638,24 @@ class ResumeService:
                 tailored_content=tailored_payload,
                 alignment_score=Decimal(str(alignment)),
             )
+            from app.services.automation_outbox import enqueue_outbox_event
+
+            await enqueue_outbox_event(
+                self._session,
+                event_type="resume.tailored",
+                aggregate_type="resume",
+                aggregate_id=record.id,
+                user_id=user_id,
+                idempotency_key=f"wf05:tailored:{record.id}:{opp.id}:v{next_ver}",
+                payload={
+                    "resumeId": str(record.id),
+                    "opportunityId": str(opp.id),
+                    "versionNumber": next_ver,
+                    "alignmentScore": alignment,
+                    "matchedSkills": matched[:10],
+                    "missingSkills": missing[:10],
+                },
+            )
             await self._session.commit()
         except (SQLAlchemyError, OSError) as exc:
             await self._session.rollback()
@@ -424,13 +673,13 @@ class ResumeService:
             created_at=custom.created_at,
         )
 
-    async def export_pdf(
+    async def _resolve_version_content(
         self,
         resume_id: UUID,
         user_id: UUID,
         *,
         version_number: int | None = None,
-    ) -> tuple[bytes, str]:
+    ) -> tuple[Resume, dict[str, Any]]:
         record = await self._require_owned_resume(resume_id, user_id)
         content = dict(record.master_content or {})
         try:
@@ -456,10 +705,35 @@ class ResumeService:
 
         if selected_version is not None:
             content = dict(selected_version.content or {})
+        return record, content
 
+    async def export_pdf(
+        self,
+        resume_id: UUID,
+        user_id: UUID,
+        *,
+        version_number: int | None = None,
+    ) -> tuple[bytes, str]:
+        record, content = await self._resolve_version_content(
+            resume_id, user_id, version_number=version_number
+        )
         pdf_bytes = render_resume_pdf(record.title, content)
         filename = f"nexteras-resume-{record.id}.pdf"
         return pdf_bytes, filename
+
+    async def export_docx(
+        self,
+        resume_id: UUID,
+        user_id: UUID,
+        *,
+        version_number: int | None = None,
+    ) -> tuple[bytes, str]:
+        record, content = await self._resolve_version_content(
+            resume_id, user_id, version_number=version_number
+        )
+        docx_bytes = render_resume_docx(record.title, content)
+        filename = f"nexteras-resume-{record.id}.docx"
+        return docx_bytes, filename
 
     async def delete_resume(self, resume_id: UUID, user_id: UUID) -> None:
         record = await self._repo.get_for_user(resume_id, user_id)
