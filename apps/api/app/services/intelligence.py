@@ -1235,6 +1235,8 @@ class IntelligenceService:
                 float(org.hiring_velocity_score) if org.hiring_velocity_score is not None else None
             ),
             is_verified=bool(org.is_verified),
+            verification_status=getattr(org, "verification_status", "NOT_SUBMITTED")
+            or ("VERIFIED" if org.is_verified else "NOT_SUBMITTED"),
             last_enriched_at=org.last_enriched_at,
         )
 

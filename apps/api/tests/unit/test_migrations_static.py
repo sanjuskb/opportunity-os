@@ -177,3 +177,39 @@ def test_n8n_outbox_and_consent_migration() -> None:
     assert "purge_expired_automation_records" in n8n_sql
     assert "welcome_sent_at" in n8n_sql
     assert "unsubscribed_all" in n8n_sql
+
+
+def test_onboarding_company_verification_and_university_governance_migration() -> None:
+    gov_sql = (
+        MIGRATIONS_DIR
+        / "20261204000001_onboarding_company_verification_and_university_governance.sql"
+    ).read_text(encoding="utf-8")
+    assert "ADD COLUMN IF NOT EXISTS onboarding_completed BOOLEAN" in gov_sql
+    assert "ADD COLUMN IF NOT EXISTS verification_status VARCHAR(32)" in gov_sql
+    for status_name in (
+        "NOT_SUBMITTED",
+        "PENDING_REVIEW",
+        "UNDER_REVIEW",
+        "VERIFIED",
+        "REJECTED",
+        "NEEDS_MORE_INFORMATION",
+    ):
+        assert f"'{status_name}'" in gov_sql
+    assert "'admin'" in gov_sql
+    assert "CREATE TABLE IF NOT EXISTS public.company_verification_documents" in gov_sql
+    assert "CREATE TABLE IF NOT EXISTS public.company_verification_audit_logs" in gov_sql
+    assert "CREATE TABLE IF NOT EXISTS public.university_institutions" in gov_sql
+    assert "CREATE TABLE IF NOT EXISTS public.university_admin_memberships" in gov_sql
+    assert "CREATE TABLE IF NOT EXISTS public.student_institution_affiliations" in gov_sql
+    assert "CREATE TABLE IF NOT EXISTS public.university_access_audit_logs" in gov_sql
+    assert "bvrit.ac.in" in gov_sql
+    assert "company-documents" in gov_sql
+    for table in (
+        "company_verification_documents",
+        "company_verification_audit_logs",
+        "university_institutions",
+        "university_admin_memberships",
+        "student_institution_affiliations",
+        "university_access_audit_logs",
+    ):
+        assert f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY;" in gov_sql

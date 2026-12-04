@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { EmailOtpType } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
-import { sanitizeNextPath, getDefaultWorkspaceRoute } from '@/lib/auth/redirect';
+import { resolvePostAuthRoute, sanitizeNextPath } from '@/lib/auth/redirect';
 import { isRecoveryRedirectTarget } from '@/lib/auth/oauth';
 import { buildSameOriginRedirectUrl } from '@/lib/auth/route-guard';
 
@@ -19,25 +19,43 @@ async function resolveCallbackDestination(
   rawNext: string | null,
   fallbackPath: string
 ): Promise<string> {
-  if (rawNext) {
-    return sanitizeNextPath(rawNext, fallbackPath);
+  if (isRecoveryRedirectTarget(rawNext)) {
+    return sanitizeNextPath(rawNext, '/reset-password');
   }
   try {
     const {
       data: { user },
     } = await supabase.auth.getUser();
     if (user?.id) {
-      const { data } = await supabase
+      const requestedRole =
+        typeof user.user_metadata?.requested_role === 'string'
+          ? user.user_metadata.requested_role
+          : null;
+      const { data, error } = await supabase
         .from('profiles')
-        .select('user_role')
+        .select('user_role, onboarding_completed')
         .eq('id', user.id)
         .maybeSingle();
-      return getDefaultWorkspaceRoute((data?.user_role as string | undefined) ?? null);
+      if (!error && data) {
+        return resolvePostAuthRoute({
+          userRole: (data.user_role as string | undefined) ?? 'student',
+          onboardingCompleted:
+            typeof data.onboarding_completed === 'boolean' ? data.onboarding_completed : false,
+          requestedNext: rawNext,
+          requestedRole,
+        });
+      }
+      return resolvePostAuthRoute({
+        userRole: 'student',
+        onboardingCompleted: false,
+        requestedNext: rawNext,
+        requestedRole,
+      });
     }
   } catch {
-    // Fall back safely to default workspace route
+    // Fall back safely to sanitized target or onboarding
   }
-  return fallbackPath;
+  return rawNext ? sanitizeNextPath(rawNext, fallbackPath) : fallbackPath;
 }
 
 export async function GET(request: Request) {
@@ -63,7 +81,7 @@ export async function GET(request: Request) {
         }
         return redirectTo('/login?error=oauth_exchange_failed');
       }
-      const dest = await resolveCallbackDestination(supabase, rawNext, '/overview');
+      const dest = await resolveCallbackDestination(supabase, rawNext, '/onboarding');
       return redirectTo(dest);
     }
 
@@ -80,7 +98,7 @@ export async function GET(request: Request) {
       if (error) {
         return redirectTo('/login?error=email_verification_failed');
       }
-      const dest = await resolveCallbackDestination(supabase, rawNext, '/overview');
+      const dest = await resolveCallbackDestination(supabase, rawNext, '/onboarding');
       return redirectTo(dest);
     }
 

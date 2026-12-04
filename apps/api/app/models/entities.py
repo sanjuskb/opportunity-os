@@ -56,6 +56,12 @@ class Profile(Base):
         nullable=True,
     )
     verified_university_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    onboarding_completed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false"
+    )
+    onboarding_completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     welcome_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -623,6 +629,43 @@ class Organization(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     hiring_velocity_score: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
     is_verified: Mapped[bool | None] = mapped_column(Boolean, nullable=True, server_default="false")
+    verification_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, server_default="NOT_SUBMITTED"
+    )
+    company_type: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    cin: Mapped[str | None] = mapped_column(String(21), nullable=True)
+    gstin: Mapped[str | None] = mapped_column(String(15), nullable=True)
+    udyam_number: Mapped[str | None] = mapped_column(String(25), nullable=True)
+    mca21_record_status: Mapped[str] = mapped_column(
+        String(40), nullable=False, server_default="PLANNED_MANUAL_REVIEW"
+    )
+    website_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    official_domain: Mapped[str | None] = mapped_column(Text, nullable=True)
+    domain_verified: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    registered_address: Mapped[str | None] = mapped_column(Text, nullable=True)
+    authorized_rep_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    authorized_rep_designation: Mapped[str | None] = mapped_column(Text, nullable=True)
+    authorized_rep_email: Mapped[str | None] = mapped_column(Text, nullable=True)
+    authorized_rep_phone: Mapped[str | None] = mapped_column(Text, nullable=True)
+    verification_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    verification_review_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    verification_submitted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    verification_reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.profiles.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    verification_reviewed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    owner_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.profiles.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     crustdata_payload: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=True, server_default="{}"
     )
@@ -1054,6 +1097,194 @@ class AutomationDeliveryLog(Base):
     delivered_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class CompanyVerificationDocument(Base):
+    __tablename__ = "company_verification_documents"
+    __table_args__ = {"schema": "public"}
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, server_default=func.uuid_generate_v4()
+    )
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.organizations.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    uploaded_by_user_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.profiles.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    document_type: Mapped[str] = mapped_column(String(60), nullable=False)
+    original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(150), nullable=False)
+    file_size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    file_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    storage_bucket: Mapped[str] = mapped_column(Text, nullable=False)
+    storage_path: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class CompanyVerificationAuditLog(Base):
+    __tablename__ = "company_verification_audit_logs"
+    __table_args__ = {"schema": "public"}
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, server_default=func.uuid_generate_v4()
+    )
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.organizations.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.profiles.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    previous_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    new_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    action: Mapped[str] = mapped_column(String(60), nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    metadata_: Mapped[dict[str, Any]] = mapped_column(
+        "metadata", JSONB, nullable=False, server_default="{}"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class UniversityInstitution(Base):
+    __tablename__ = "university_institutions"
+    __table_args__ = {"schema": "public"}
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, server_default=func.uuid_generate_v4()
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    short_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    domain: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    aliases: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False, server_default="{}")
+    city: Mapped[str | None] = mapped_column(Text, nullable=True)
+    state: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_demo_mode: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    verification_status: Mapped[str] = mapped_column(
+        String(40), nullable=False, server_default="DEMO_ACTIVE"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class UniversityAdminMembership(Base):
+    __tablename__ = "university_admin_memberships"
+    __table_args__ = {"schema": "public"}
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, server_default=func.uuid_generate_v4()
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.profiles.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+    institution_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.university_institutions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    admin_role: Mapped[str] = mapped_column(
+        String(40), nullable=False, server_default="UNIVERSITY_ADMIN"
+    )
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    authorized_email: Mapped[str | None] = mapped_column(Text, nullable=True)
+    granted_by: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.profiles.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class StudentInstitutionAffiliation(Base):
+    __tablename__ = "student_institution_affiliations"
+    __table_args__ = {"schema": "public"}
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, server_default=func.uuid_generate_v4()
+    )
+    student_profile_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.student_profiles.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.profiles.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+    institution_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.university_institutions.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    declared_college_name: Mapped[str] = mapped_column(Text, nullable=False)
+    institutional_email_domain: Mapped[str | None] = mapped_column(Text, nullable=True)
+    affiliation_status: Mapped[str] = mapped_column(
+        String(40), nullable=False, server_default="self_declared"
+    )
+    consent_granted: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    consent_scope: Mapped[str] = mapped_column(String(60), nullable=False, server_default="none")
+    consent_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class UniversityAccessAuditLog(Base):
+    __tablename__ = "university_access_audit_logs"
+    __table_args__ = {"schema": "public"}
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, server_default=func.uuid_generate_v4()
+    )
+    institution_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.university_institutions.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    actor_user_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.profiles.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    action: Mapped[str] = mapped_column(String(80), nullable=False)
+    target_student_profile_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.student_profiles.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    filters_used: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, server_default="{}")
+    record_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

@@ -14,6 +14,7 @@ export const PROTECTED_PREFIXES = [
   '/voice-ai',
   '/company',
   '/university',
+  '/admin',
 ] as const;
 
 export function isProtectedPath(pathname: string): boolean {

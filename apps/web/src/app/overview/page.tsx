@@ -1,7 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   Compass,
   Briefcase,
@@ -26,18 +27,33 @@ import {
   useCanonicalCareerPassport,
   useCreateApplication,
   useOpportunities,
+  useUserProfile,
 } from '@/lib/queries/useOpportunityOs';
 
 export default function OverviewPage() {
+  const router = useRouter();
   const { user } = useAuth();
   const { setIsVoiceAssistantOpen } = useMockStore();
+  const { data: userProfile, isLoading: loadingProfile } = useUserProfile();
   const { data: canonical } = useCanonicalCareerPassport();
   const { data: analytics } = useAnalyticsOverview();
   const { data: oppPage, isLoading: loadingOpps } = useOpportunities({ limit: 100 });
   const { data: applications } = useApplications();
   const createApp = useCreateApplication();
 
-  const userProfile = canonical;
+  const needsOnboarding = Boolean(
+    !loadingProfile &&
+      userProfile &&
+      (userProfile.userRole ?? 'student') === 'student' &&
+      userProfile.onboardingCompleted === false
+  );
+
+  useEffect(() => {
+    if (needsOnboarding) {
+      router.replace('/onboarding');
+    }
+  }, [needsOnboarding, router]);
+
   const studentProfile = canonical?.studentProfile;
   const passport = canonical?.careerPassport;
 
@@ -54,6 +70,16 @@ export default function OverviewPage() {
 
   return (
     <DashboardLayout>
+      {needsOnboarding ? (
+        <div className="min-h-[50vh] flex items-center justify-center">
+          <div className="rounded-xl border border-slate-800 bg-[#0D1322] px-6 py-5 text-center space-y-2 max-w-md">
+            <div className="text-sm font-bold text-white">Completing Initial Student Setup</div>
+            <p className="text-xs text-slate-400">
+              Redirecting you to Career Passport onboarding so your workspace matches your academic profile...
+            </p>
+          </div>
+        </div>
+      ) : (
       <div className="space-y-8">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-2 border-b border-slate-800/60">
           <div>
@@ -325,6 +351,7 @@ export default function OverviewPage() {
           </div>
         </div>
       </div>
+      )}
     </DashboardLayout>
   );
 }

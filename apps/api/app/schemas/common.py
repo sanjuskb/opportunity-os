@@ -48,7 +48,11 @@ class ProfileResponse(CamelModel):
     user_role: str = "student"
     role_verification_status: str = "verified"
     verified_organization_id: UUID | None = None
+    verified_organization_name: str | None = None
+    company_verification_status: str | None = None
     verified_university_name: str | None = None
+    onboarding_completed: bool = False
+    onboarding_completed_at: datetime | None = None
     supabase_role: str
 
 
@@ -184,6 +188,8 @@ class CanonicalCareerPassportResponse(CamelModel):
     avatar_url: str | None = None
     preferred_language: str = "en"
     user_role: str = "student"
+    onboarding_completed: bool = False
+    onboarding_completed_at: datetime | None = None
     student_profile: StudentProfileResponse | None = None
     education: list[EducationItemResponse] = []
     career_passport: CareerPassportResponse | None = None
@@ -196,6 +202,11 @@ class CanonicalCareerPassportPatchRequest(StrictCamelModel):
     full_name: str | None = Field(default=None, max_length=200)
     avatar_url: str | None = Field(default=None, max_length=500)
     preferred_language: Literal["en", "hi", "te", "ta", "kn", "ml", "bn", "mr", "gu"] | None = None
+    complete_onboarding: bool | None = None
+    university_consent_granted: bool | None = None
+    university_consent_scope: (
+        Literal["none", "academic_only", "academic_and_applications"] | None
+    ) = None
     college_name: str | None = Field(default=None, min_length=2, max_length=200)
     degree: str | None = Field(default=None, min_length=2, max_length=100)
     branch: str | None = Field(default=None, min_length=2, max_length=120)
@@ -615,6 +626,7 @@ class OrganizationResponse(CamelModel):
     description: str | None = None
     hiring_velocity_score: float | None = None
     is_verified: bool = False
+    verification_status: str = "NOT_SUBMITTED"
     last_enriched_at: datetime | None = None
 
 

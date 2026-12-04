@@ -8,6 +8,8 @@ import { APP_CONFIG } from '@opportunity-os/shared-config';
 import { createClient } from '@/lib/supabase/client';
 import { getSupabasePublicConfig } from '@/lib/supabase/env';
 import { formatAuthDeliveryError, validatePasswordUpdate } from '@/lib/auth/oauth';
+import { resolvePostAuthRoute } from '@/lib/auth/redirect';
+import { useAuth } from '@/components/auth/AuthProvider';
 import { OAuthButtons } from '@/components/auth/OAuthButtons';
 import { trackEvent } from '@/lib/observability/posthog';
 import { useMockStore } from '../../lib/mock-data/mockStore';
@@ -19,8 +21,35 @@ const RESEND_COOLDOWN_SECONDS = 60;
 
 export default function RegisterPage() {
   const router = useRouter();
+  const { apiClient } = useAuth();
   const isConfigured = Boolean(getSupabasePublicConfig());
   const { userRole, setUserRole, setActiveLanguage } = useMockStore();
+  const navigatingRef = useRef(false);
+
+  const navigateAfterRegister = React.useCallback(
+    async (accessToken?: string, metaRequestedRole?: string) => {
+      if (navigatingRef.current) return;
+      navigatingRef.current = true;
+      if (accessToken) {
+        apiClient.setToken(accessToken);
+      }
+      const roleHint = metaRequestedRole || userRole;
+      try {
+        const profile = await apiClient.getMyProfile();
+        const dest = resolvePostAuthRoute({
+          userRole: profile.userRole,
+          onboardingCompleted: profile.onboardingCompleted,
+          requestedRole: roleHint,
+        });
+        router.push(dest);
+        router.refresh();
+      } catch {
+        router.push(roleHint === 'company' ? '/company/verification' : '/onboarding');
+        router.refresh();
+      }
+    },
+    [apiClient, router, userRole]
+  );
 
   const [authMethod, setAuthMethod] = useState<'password' | 'otp'>('password');
   const [step, setStep] = useState<'form' | 'otp'>('form');
@@ -60,12 +89,15 @@ export default function RegisterPage() {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
       if ((event === 'SIGNED_IN' || event === 'USER_UPDATED') && session) {
-        router.push('/onboarding');
-        router.refresh();
+        const reqRole =
+          typeof session.user?.user_metadata?.requested_role === 'string'
+            ? session.user.user_metadata.requested_role
+            : undefined;
+        void navigateAfterRegister(session.access_token, reqRole);
       }
     });
     return () => subscription.unsubscribe();
-  }, [isConfigured, router]);
+  }, [isConfigured, navigateAfterRegister]);
 
   const handleRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -87,7 +119,10 @@ export default function RegisterPage() {
     setIsLoading(true);
     try {
       const supabase = createClient();
-      const emailRedirectTo = `${window.location.origin}/auth/callback?next=/onboarding`;
+      const emailRedirectTo =
+        userRole === 'company'
+          ? `${window.location.origin}/auth/callback?next=/company/verification`
+          : `${window.location.origin}/auth/callback`;
       const userData = {
         full_name: fullName.trim(),
         preferred_language: language,
@@ -111,8 +146,7 @@ export default function RegisterPage() {
         }
         if (data.session) {
           trackSignupOnce();
-          router.push('/onboarding');
-          router.refresh();
+          await navigateAfterRegister(data.session.access_token, userRole);
           return;
         }
         if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
@@ -164,7 +198,7 @@ export default function RegisterPage() {
     try {
       const supabase = createClient();
       const verifyType = (authMethod === 'password' ? 'signup' : 'email') as 'signup' | 'email';
-      const { error } = await supabase.auth.verifyOtp({
+      const { data, error } = await supabase.auth.verifyOtp({
         email: email.trim(),
         token: cleanedOtp,
         type: verifyType,
@@ -173,8 +207,7 @@ export default function RegisterPage() {
         setErrorMsg(formatAuthDeliveryError(error.message));
         return;
       }
-      router.push('/onboarding');
-      router.refresh();
+      await navigateAfterRegister(data.session?.access_token, userRole);
     } catch (err) {
       setErrorMsg(err instanceof Error ? formatAuthDeliveryError(err.message) : 'OTP verification failed.');
     } finally {
@@ -189,7 +222,10 @@ export default function RegisterPage() {
     const cleanEmail = email.trim();
     try {
       const supabase = createClient();
-      const emailRedirectTo = `${window.location.origin}/auth/callback?next=/onboarding`;
+      const emailRedirectTo =
+        userRole === 'company'
+          ? `${window.location.origin}/auth/callback?next=/company/verification`
+          : `${window.location.origin}/auth/callback`;
       if (authMethod === 'password') {
         const { error } = await supabase.auth.resend({
           type: 'signup',
@@ -293,7 +329,7 @@ export default function RegisterPage() {
           {step === 'form' && (
             <>
               <OAuthButtons
-                nextPath="/onboarding"
+                nextPath={userRole === 'company' ? '/company/verification' : ''}
                 mode="signup"
                 disabled={isLoading}
                 isConfigured={isConfigured}

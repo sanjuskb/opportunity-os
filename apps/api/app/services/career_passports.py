@@ -375,6 +375,43 @@ class CareerPassportService:
         refreshed_profile = await self._profile_repo.get_by_user_id(user_id)
         assert refreshed_profile is not None
         refreshed_student = await self._student_repo.get_by_user_id(user_id)
+        if payload.complete_onboarding is True:
+            if (
+                refreshed_student is None
+                or not (refreshed_student.college_name or "").strip()
+                or refreshed_student.college_name.strip() == "Pending College Details"
+                or not (refreshed_student.degree or "").strip()
+                or not (refreshed_student.branch or "").strip()
+            ):
+                raise ProblemDetailError(
+                    status_code=422,
+                    problem_type="urn:problem:validation_failed",
+                    title="Incomplete Onboarding Details",
+                    detail="Valid college name, degree, branch, and graduation year are required to complete onboarding.",
+                )
+            refreshed_profile.onboarding_completed = True
+            if getattr(refreshed_profile, "onboarding_completed_at", None) is None:
+                refreshed_profile.onboarding_completed_at = datetime.now(UTC)
+
+        if refreshed_student is not None:
+            from app.services.institution_matching import sync_student_institution_affiliation
+
+            await sync_student_institution_affiliation(
+                self._session,
+                user_id=user_id,
+                student=refreshed_student,
+                email=getattr(refreshed_profile, "email", email),
+                consent_granted=(
+                    payload.university_consent_granted
+                    if "university_consent_granted" in fields
+                    else None
+                ),
+                consent_scope=(
+                    payload.university_consent_scope
+                    if "university_consent_scope" in fields
+                    else None
+                ),
+            )
         refreshed_edu = (
             await self._student_repo.list_education_for_user(user_id) if refreshed_student else []
         )
@@ -495,6 +532,8 @@ class CareerPassportService:
             avatar_url=profile.avatar_url,
             preferred_language=profile.preferred_language or "en",
             user_role=profile.user_role or "student",
+            onboarding_completed=bool(getattr(profile, "onboarding_completed", False)),
+            onboarding_completed_at=getattr(profile, "onboarding_completed_at", None),
             student_profile=StudentProfileService._to_response(student) if student else None,
             education=[
                 EducationItemResponse(

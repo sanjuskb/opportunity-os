@@ -24,6 +24,8 @@ from app.models.entities import (
     RoleUpgradeRequest,
     StudentEmbedding,
     StudentProfile,
+    UniversityAdminMembership,
+    UniversityInstitution,
 )
 from app.repositories.profiles import ProfileRepository
 from app.repositories.student_profiles import StudentProfileRepository
@@ -155,7 +157,13 @@ class ProfileService:
             )
             with contextlib.suppress(Exception):
                 await self._session.commit()
-        return self._to_response(profile, current_user.supabase_role)
+        org_name, org_status = await self._resolve_org_summary(profile)
+        return self._to_response(
+            profile,
+            current_user.supabase_role,
+            org_name=org_name,
+            org_status=org_status,
+        )
 
     async def update_profile(
         self, current_user: AuthenticatedUser, payload: ProfileUpdateRequest
@@ -219,7 +227,13 @@ class ProfileService:
         )
         assert profile is not None
         await self._session.commit()
-        return self._to_response(profile, current_user.supabase_role)
+        org_name, org_status = await self._resolve_org_summary(profile)
+        return self._to_response(
+            profile,
+            current_user.supabase_role,
+            org_name=org_name,
+            org_status=org_status,
+        )
 
     async def request_role_upgrade(
         self, current_user: AuthenticatedUser, payload: RoleUpgradeRequestCreate
@@ -266,11 +280,41 @@ class ProfileService:
             is_acad = any(domain.endswith(sfx) for sfx in _ACADEMIC_DOMAIN_SUFFIXES)
             approved = invite_ok or (is_acad and email_matches_verified_identity)
             if approved:
+                inst = (
+                    await self._session.execute(
+                        select(UniversityInstitution).where(UniversityInstitution.domain == domain)
+                    )
+                ).scalar_one_or_none()
                 profile.user_role = "university"
                 profile.role_verification_status = "verified"
-                profile.verified_university_name = payload.organization_name.strip()
+                profile.verified_university_name = (
+                    inst.name if inst is not None else payload.organization_name.strip()
+                )
+                if (
+                    inst is not None
+                    and hasattr(self._session, "get_bind")
+                    and self._session.get_bind() is not None
+                ):
+                    existing_mem = (
+                        await self._session.execute(
+                            select(UniversityAdminMembership).where(
+                                UniversityAdminMembership.user_id == current_user.user_id
+                            )
+                        )
+                    ).scalar_one_or_none()
+                    if existing_mem is None:
+                        self._session.add(
+                            UniversityAdminMembership(
+                                user_id=current_user.user_id,
+                                institution_id=inst.id,
+                                admin_role="UNIVERSITY_ADMIN",
+                                is_active=True,
+                                authorized_email=work_email,
+                            )
+                        )
         elif payload.requested_role == "company":
-            # Auto-provision only when corporate email ownership is verified via Supabase JWT or valid invite code.
+            # Workspace role access is distinct from verified internship publishing.
+            # New organizations start as NOT_SUBMITTED (is_verified=False) until reviewed.
             is_corp = domain not in _CONSUMER_EMAIL_DOMAINS and "." in domain
             approved = invite_ok or (is_corp and email_matches_verified_identity)
             if approved:
@@ -283,14 +327,21 @@ class ProfileService:
                     org = Organization(
                         name=payload.organization_name.strip(),
                         domain=domain,
-                        is_verified=True,
+                        official_domain=domain,
+                        is_verified=False,
+                        verification_status="NOT_SUBMITTED",
+                        authorized_rep_email=work_email,
+                        owner_user_id=current_user.user_id,
                     )
                     self._session.add(org)
                     await self._session.flush()
                     await self._session.refresh(org)
-                profile.user_role = "company"
-                profile.role_verification_status = "verified"
-                profile.verified_organization_id = org.id
+                elif getattr(org, "owner_user_id", None) not in (None, current_user.user_id):
+                    approved = False
+                if approved and org is not None:
+                    profile.user_role = "company"
+                    profile.role_verification_status = "verified"
+                    profile.verified_organization_id = org.id
 
         req_row = RoleUpgradeRequest(
             user_id=current_user.user_id,
@@ -344,8 +395,28 @@ class ProfileService:
             for r in rows
         ]
 
+    async def _resolve_org_summary(self, profile: Profile) -> tuple[str | None, str | None]:
+        org_id = getattr(profile, "verified_organization_id", None)
+        if org_id is None or not hasattr(self._session, "execute"):
+            return None, None
+        try:
+            org = (
+                await self._session.execute(select(Organization).where(Organization.id == org_id))
+            ).scalar_one_or_none()
+        except Exception:  # noqa: BLE001
+            return None, None
+        if org is None:
+            return None, None
+        return org.name, getattr(org, "verification_status", None)
+
     @staticmethod
-    def _to_response(profile: Profile, supabase_role: str) -> ProfileResponse:
+    def _to_response(
+        profile: Profile,
+        supabase_role: str,
+        *,
+        org_name: str | None = None,
+        org_status: str | None = None,
+    ) -> ProfileResponse:
         return ProfileResponse(
             user_id=profile.id,
             email=profile.email,
@@ -356,7 +427,11 @@ class ProfileService:
             role_verification_status=getattr(profile, "role_verification_status", "verified")
             or "verified",
             verified_organization_id=getattr(profile, "verified_organization_id", None),
+            verified_organization_name=org_name,
+            company_verification_status=org_status,
             verified_university_name=getattr(profile, "verified_university_name", None),
+            onboarding_completed=bool(getattr(profile, "onboarding_completed", False)),
+            onboarding_completed_at=getattr(profile, "onboarding_completed_at", None),
             supabase_role=supabase_role,
         )
 
@@ -433,6 +508,24 @@ class StudentProfileService:
         from app.services.career_passports import build_canonical_student_text
 
         refreshed_student = await self._repo.get_by_user_id(user_id)
+        if (
+            refreshed_student is not None
+            and refreshed_student.college_name.strip()
+            and refreshed_student.college_name.strip() != "Pending College Details"
+            and refreshed_student.degree.strip()
+            and refreshed_student.branch.strip()
+        ):
+            parent_profile.onboarding_completed = True
+            if getattr(parent_profile, "onboarding_completed_at", None) is None:
+                parent_profile.onboarding_completed_at = datetime.now(UTC)
+            from app.services.institution_matching import sync_student_institution_affiliation
+
+            await sync_student_institution_affiliation(
+                self._session,
+                user_id=user_id,
+                student=refreshed_student,
+                email=getattr(parent_profile, "email", email),
+            )
         passport = await CareerPassportRepository(self._session).get_by_user_id(user_id)
         edu_rows = await self._repo.list_education_for_user(user_id)
         stu_text = build_canonical_student_text(refreshed_student, passport, edu_rows)

@@ -2,20 +2,28 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { Check, ArrowRight, ArrowLeft, Globe, GraduationCap, Wrench, Compass, Sparkles, Award } from 'lucide-react';
 import { APP_CONFIG } from '@opportunity-os/shared-config';
 import { useMockStore } from '../../lib/mock-data/mockStore';
 import { useAuth } from '@/components/auth/AuthProvider';
 import { trackEvent } from '@/lib/observability/posthog';
-import { useCanonicalCareerPassport, usePatchCanonicalCareerPassport } from '@/lib/queries/useOpportunityOs';
+import {
+  QUERY_KEYS,
+  useCanonicalCareerPassport,
+  usePatchCanonicalCareerPassport,
+} from '@/lib/queries/useOpportunityOs';
 import { validateOnboardingStep } from '@/lib/validation/onboarding';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { Badge } from '../../components/ui/Badge';
 
+const ONBOARDING_DRAFT_PREFIX = 'nexteras_onboarding_draft_v1:';
+
 export default function OnboardingPage() {
   const router = useRouter();
+  const qc = useQueryClient();
   const { user } = useAuth();
   const { setActiveLanguage, activeLanguage } = useMockStore();
   const { data: canonical } = useCanonicalCareerPassport();
@@ -23,12 +31,15 @@ export default function OnboardingPage() {
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+  const [universityConsentGranted, setUniversityConsentGranted] = useState(false);
 
   const authMetaName =
     typeof user?.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : '';
 
   const [step, setStep] = useState(1);
   const onboardingStartedRef = useRef(false);
+  const draftKey = `${ONBOARDING_DRAFT_PREFIX}${user?.id ?? 'anonymous'}`;
 
   useEffect(() => {
     if (onboardingStartedRef.current) return;
@@ -54,37 +65,80 @@ export default function OnboardingPage() {
   });
 
   useEffect(() => {
-    if (!canonical || hydrated) return;
+    if (typeof window === 'undefined' || !user?.id || draftRestored) return;
+    try {
+      const raw = window.localStorage.getItem(draftKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          step?: number;
+          formData?: Partial<typeof formData>;
+          universityConsentGranted?: boolean;
+        };
+        if (parsed.formData && typeof parsed.formData === 'object') {
+          setFormData((prev) => ({ ...prev, ...parsed.formData }));
+        }
+        if (typeof parsed.step === 'number' && parsed.step >= 1 && parsed.step <= 5) {
+          setStep(parsed.step);
+        }
+        if (typeof parsed.universityConsentGranted === 'boolean') {
+          setUniversityConsentGranted(parsed.universityConsentGranted);
+        }
+      }
+    } catch {
+      // Ignore malformed local draft
+    } finally {
+      setDraftRestored(true);
+    }
+  }, [draftKey, draftRestored, user?.id]);
+
+  useEffect(() => {
+    if (!canonical || hydrated || !draftRestored) return;
+    const hasLocalDraft =
+      typeof window !== 'undefined' && Boolean(window.localStorage.getItem(draftKey));
     const sp = canonical.studentProfile;
-    setFormData((prev) => ({
-      ...prev,
-      preferredLanguage: (canonical.preferredLanguage || prev.preferredLanguage) as typeof activeLanguage,
-      fullName: canonical.fullName || prev.fullName || authMetaName || '',
-      phone: sp?.phone || prev.phone,
-      linkedinUrl: sp?.linkedinUrl || prev.linkedinUrl,
-      githubUrl: sp?.githubUrl || prev.githubUrl,
-      collegeName: sp?.collegeName && sp.collegeName !== 'Pending College Details' ? sp.collegeName : prev.collegeName,
-      degree: sp?.degree || prev.degree,
-      branch: sp?.branch || prev.branch,
-      graduationYear: sp?.graduationYear || prev.graduationYear,
-      cgpa:
-        sp?.cgpa != null && Number.isFinite(Number(sp.cgpa))
-          ? Number(sp.cgpa)
-          : prev.cgpa,
-      skills: sp?.skills && sp.skills.length > 0 ? sp.skills : prev.skills,
-      interests: sp?.interests && sp.interests.length > 0 ? sp.interests : prev.interests,
-      desiredRole:
-        sp?.preferredRoles && sp.preferredRoles.length > 0
-          ? sp.preferredRoles.join(', ')
-          : prev.desiredRole,
-      desiredLocation:
-        sp?.preferredLocations && sp.preferredLocations.length > 0
-          ? sp.preferredLocations.join(', ')
-          : prev.desiredLocation,
-      careerGoals: sp?.careerGoals || prev.careerGoals,
-    }));
+    if (!hasLocalDraft) {
+      setFormData((prev) => ({
+        ...prev,
+        preferredLanguage: (canonical.preferredLanguage || prev.preferredLanguage) as typeof activeLanguage,
+        fullName: canonical.fullName || prev.fullName || authMetaName || '',
+        phone: sp?.phone || prev.phone,
+        linkedinUrl: sp?.linkedinUrl || prev.linkedinUrl,
+        githubUrl: sp?.githubUrl || prev.githubUrl,
+        collegeName: sp?.collegeName && sp.collegeName !== 'Pending College Details' ? sp.collegeName : prev.collegeName,
+        degree: sp?.degree || prev.degree,
+        branch: sp?.branch || prev.branch,
+        graduationYear: sp?.graduationYear || prev.graduationYear,
+        cgpa:
+          sp?.cgpa != null && Number.isFinite(Number(sp.cgpa))
+            ? Number(sp.cgpa)
+            : prev.cgpa,
+        skills: sp?.skills && sp.skills.length > 0 ? sp.skills : prev.skills,
+        interests: sp?.interests && sp.interests.length > 0 ? sp.interests : prev.interests,
+        desiredRole:
+          sp?.preferredRoles && sp.preferredRoles.length > 0
+            ? sp.preferredRoles.join(', ')
+            : prev.desiredRole,
+        desiredLocation:
+          sp?.preferredLocations && sp.preferredLocations.length > 0
+            ? sp.preferredLocations.join(', ')
+            : prev.desiredLocation,
+        careerGoals: sp?.careerGoals || prev.careerGoals,
+      }));
+    }
     setHydrated(true);
-  }, [canonical, hydrated, authMetaName]);
+  }, [canonical, hydrated, authMetaName, draftRestored, draftKey]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !user?.id || !draftRestored) return;
+    try {
+      window.localStorage.setItem(
+        draftKey,
+        JSON.stringify({ step, formData, universityConsentGranted })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [draftKey, draftRestored, formData, step, universityConsentGranted, user?.id]);
 
   const [skillInput, setSkillInput] = useState('');
 
@@ -101,39 +155,55 @@ export default function OnboardingPage() {
 
   const handleFinish = async () => {
     setErrorMsg(null);
-    if (user) {
-      setSaving(true);
-      try {
-        await patchCanonical.mutateAsync({
-          fullName: formData.fullName.trim() || authMetaName || undefined,
-          preferredLanguage: formData.preferredLanguage as typeof activeLanguage,
-          phone: formData.phone.trim() || null,
-          linkedinUrl: formData.linkedinUrl.trim() || null,
-          githubUrl: formData.githubUrl.trim() || null,
-          collegeName: formData.collegeName.trim() || 'University Student',
-          degree: formData.degree,
-          branch: formData.branch,
-          graduationYear: formData.graduationYear,
-          cgpa: formData.cgpa,
-          skills: formData.skills,
-          interests: formData.interests,
-          preferredRoles: formData.desiredRole.split(',').map((s) => s.trim()).filter(Boolean),
-          preferredLocations: formData.desiredLocation.split(',').map((s) => s.trim()).filter(Boolean),
-          careerGoals: formData.careerGoals.trim() || null,
-          bio: `${formData.desiredRole} • ${formData.degree} in ${formData.branch}`,
-        });
-        trackEvent('onboarding_completed', {
-          preferredLanguage: formData.preferredLanguage,
-          skillsCount: formData.skills.length,
-        });
-      } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : 'Could not save onboarding profile.');
-        setSaving(false);
-        return;
+    const requiredError = validateOnboardingStep(2, formData);
+    if (requiredError) {
+      setErrorMsg(requiredError);
+      return;
+    }
+    if (!user) {
+      setErrorMsg('You must be signed in to complete onboarding.');
+      return;
+    }
+    setSaving(true);
+    try {
+      await patchCanonical.mutateAsync({
+        fullName: formData.fullName.trim() || authMetaName || undefined,
+        preferredLanguage: formData.preferredLanguage as typeof activeLanguage,
+        phone: formData.phone.trim() || null,
+        linkedinUrl: formData.linkedinUrl.trim() || null,
+        githubUrl: formData.githubUrl.trim() || null,
+        collegeName: formData.collegeName.trim(),
+        degree: formData.degree,
+        branch: formData.branch,
+        graduationYear: formData.graduationYear,
+        cgpa: formData.cgpa,
+        skills: formData.skills,
+        interests: formData.interests,
+        preferredRoles: formData.desiredRole.split(',').map((s) => s.trim()).filter(Boolean),
+        preferredLocations: formData.desiredLocation.split(',').map((s) => s.trim()).filter(Boolean),
+        careerGoals: formData.careerGoals.trim() || null,
+        bio: `${formData.desiredRole} • ${formData.degree} in ${formData.branch}`,
+        completeOnboarding: true,
+        universityConsentGranted,
+        universityConsentScope: universityConsentGranted
+          ? 'academic_and_applications'
+          : 'none',
+      });
+      if (typeof window !== 'undefined') {
+        window.localStorage.removeItem(draftKey);
       }
+      await qc.invalidateQueries({ queryKey: QUERY_KEYS.userProfile });
+      trackEvent('onboarding_completed', {
+        preferredLanguage: formData.preferredLanguage,
+        skillsCount: formData.skills.length,
+      });
+      setSaving(false);
+      router.replace('/overview');
+      router.refresh();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Could not save onboarding profile.');
       setSaving(false);
     }
-    router.push('/overview');
   };
 
   return (
@@ -399,6 +469,23 @@ export default function OnboardingPage() {
                   ))}
                 </div>
               </div>
+
+              <label className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-900/50 p-3.5 text-xs text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={universityConsentGranted}
+                  onChange={(e) => setUniversityConsentGranted(e.target.checked)}
+                  className="mt-0.5 rounded border-slate-600 bg-slate-950 text-cyan-500"
+                />
+                <span>
+                  <strong className="text-white block">
+                    Share academic &amp; application progress with my University Placement Cell (Optional)
+                  </strong>
+                  <span className="text-slate-400">
+                    Allows your verified institution administrator (e.g. BVRIT) to view your academic credentials and internship application progress. Private documents and phone numbers remain hidden, and you can revoke this anytime in Settings.
+                  </span>
+                </span>
+              </label>
 
               <p className="text-xs text-slate-400 leading-relaxed">
                 By completing onboarding, your verified Career Passport ID will be persisted to PostgreSQL across all 9 regional languages.

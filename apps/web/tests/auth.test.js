@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitizeNextPath, getDefaultWorkspaceRoute } from '../src/lib/auth/redirect.ts';
+import {
+  sanitizeNextPath,
+  getDefaultWorkspaceRoute,
+  resolvePostAuthRoute,
+} from '../src/lib/auth/redirect.ts';
 import {
   buildSameOriginRedirectUrl,
   isProtectedPath,
@@ -216,8 +220,94 @@ test('GitHub and LinkedIn OIDC providers, metadata extraction, and SMTP fallback
 test('getDefaultWorkspaceRoute routes each role to its workspace home', () => {
   assert.equal(getDefaultWorkspaceRoute('company'), '/company/dashboard');
   assert.equal(getDefaultWorkspaceRoute('university'), '/university/dashboard');
+  assert.equal(getDefaultWorkspaceRoute('admin'), '/admin/verifications');
   assert.equal(getDefaultWorkspaceRoute('student'), '/overview');
   assert.equal(getDefaultWorkspaceRoute(null), '/overview');
+  assert.equal(isProtectedPath('/admin/verifications'), true);
+});
+
+test('resolvePostAuthRoute enforces onboarding for incomplete students without redirect loops', () => {
+  assert.equal(
+    resolvePostAuthRoute({
+      userRole: 'student',
+      onboardingCompleted: false,
+      requestedNext: '/overview',
+    }),
+    '/onboarding'
+  );
+  assert.equal(
+    resolvePostAuthRoute({
+      userRole: 'student',
+      onboardingCompleted: false,
+      requestedNext: null,
+    }),
+    '/onboarding'
+  );
+  assert.equal(
+    resolvePostAuthRoute({
+      userRole: 'student',
+      onboardingCompleted: true,
+      requestedNext: '/onboarding',
+    }),
+    '/overview'
+  );
+  assert.equal(
+    resolvePostAuthRoute({
+      userRole: 'student',
+      onboardingCompleted: true,
+      requestedNext: null,
+    }),
+    '/overview'
+  );
+  assert.equal(
+    resolvePostAuthRoute({
+      userRole: 'student',
+      onboardingCompleted: true,
+      requestedNext: '/opportunities',
+    }),
+    '/opportunities'
+  );
+  assert.equal(
+    resolvePostAuthRoute({
+      userRole: 'company',
+      onboardingCompleted: false,
+      requestedNext: '/overview',
+    }),
+    '/company/dashboard'
+  );
+  assert.equal(
+    resolvePostAuthRoute({
+      userRole: 'university',
+      onboardingCompleted: false,
+      requestedNext: '/overview',
+    }),
+    '/university/dashboard'
+  );
+  assert.equal(
+    resolvePostAuthRoute({
+      userRole: 'admin',
+      onboardingCompleted: false,
+      requestedNext: null,
+    }),
+    '/admin/verifications'
+  );
+  assert.equal(
+    resolvePostAuthRoute({
+      userRole: 'student',
+      onboardingCompleted: false,
+      requestedNext: '/overview',
+      requestedRole: 'company',
+    }),
+    '/company/verification'
+  );
+  assert.equal(
+    resolvePostAuthRoute({
+      userRole: 'student',
+      onboardingCompleted: false,
+      requestedNext: '/reset-password?recovery=1',
+    }),
+    '/reset-password?recovery=1'
+  );
 });
 
 test('buildSameOriginRedirectUrl preserves forwarded host and fallback host cleanly', () => {

@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
-import { sanitizeNextPath } from '@/lib/auth/redirect';
+import { resolvePostAuthRoute, sanitizeNextPath } from '@/lib/auth/redirect';
 import {
   buildSameOriginRedirectUrl,
   isProtectedPath,
@@ -58,9 +58,57 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(buildSameOriginUrl(request, `/login?next=${nextTarget}`));
   }
 
-  if (user && (pathname === '/login' || pathname === '/register')) {
-    const safeNext = sanitizeNextPath(request.nextUrl.searchParams.get('next'), '/overview');
-    return NextResponse.redirect(buildSameOriginUrl(request, safeNext));
+  if (
+    user &&
+    (pathname === '/login' ||
+      pathname === '/register' ||
+      pathname === '/overview' ||
+      pathname === '/onboarding')
+  ) {
+    let userRole: string | null = null;
+    let onboardingCompleted: boolean | null = null;
+    try {
+      const { data: profileRow, error: profileError } = await supabase
+        .from('profiles')
+        .select('user_role, onboarding_completed')
+        .eq('id', user.id)
+        .maybeSingle();
+      if (!profileError && profileRow) {
+        userRole = (profileRow.user_role as string | null) ?? 'student';
+        onboardingCompleted =
+          typeof profileRow.onboarding_completed === 'boolean'
+            ? profileRow.onboarding_completed
+            : null;
+      }
+    } catch {
+      // Fall back to client-side profile guard if PostgREST is unreachable
+    }
+
+    if (pathname === '/login' || pathname === '/register') {
+      const requestedNext = request.nextUrl.searchParams.get('next');
+      const requestedRole =
+        typeof user.user_metadata?.requested_role === 'string'
+          ? user.user_metadata.requested_role
+          : null;
+      const dest =
+        userRole !== null
+          ? resolvePostAuthRoute({
+              userRole,
+              onboardingCompleted,
+              requestedNext,
+              requestedRole,
+            })
+          : sanitizeNextPath(requestedNext, '/overview');
+      return NextResponse.redirect(buildSameOriginUrl(request, dest));
+    }
+
+    if (
+      pathname === '/overview' &&
+      (userRole ?? 'student') === 'student' &&
+      onboardingCompleted === false
+    ) {
+      return NextResponse.redirect(buildSameOriginUrl(request, '/onboarding'));
+    }
   }
 
   return response;

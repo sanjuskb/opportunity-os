@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowRight, ShieldCheck, Mail, KeyRound } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { getSupabasePublicConfig } from '@/lib/supabase/env';
-import { getDefaultWorkspaceRoute, sanitizeNextPath } from '@/lib/auth/redirect';
+import { resolvePostAuthRoute, sanitizeNextPath } from '@/lib/auth/redirect';
 import { formatAuthDeliveryError, parseAuthHashParams } from '@/lib/auth/oauth';
 import { useAuth } from '@/components/auth/AuthProvider';
 import { OAuthButtons } from '@/components/auth/OAuthButtons';
@@ -65,16 +65,18 @@ function LoginContent() {
       navigatingRef.current = true;
       trackEvent('user_logged_in', { method: authMethod });
       let dest = nextPath;
-      if (!rawNextParam) {
-        if (accessToken) {
-          apiClient.setToken(accessToken);
-        }
-        try {
-          const profile = await apiClient.getMyProfile();
-          dest = getDefaultWorkspaceRoute(profile.userRole);
-        } catch {
-          dest = '/overview';
-        }
+      if (accessToken) {
+        apiClient.setToken(accessToken);
+      }
+      try {
+        const profile = await apiClient.getMyProfile();
+        dest = resolvePostAuthRoute({
+          userRole: profile.userRole,
+          onboardingCompleted: profile.onboardingCompleted,
+          requestedNext: rawNextParam ? nextPath : null,
+        });
+      } catch {
+        dest = rawNextParam ? nextPath : '/onboarding';
       }
       router.push(dest);
       router.refresh();

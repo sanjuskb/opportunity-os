@@ -7,6 +7,7 @@ import { OpportunityApiClient } from '@opportunity-os/api-client';
 import { createClient } from '@/lib/supabase/client';
 import { getSupabasePublicConfig } from '@/lib/supabase/env';
 import { extractOAuthProfileFields } from '@/lib/auth/oauth';
+import { resolvePostAuthRoute } from '@/lib/auth/redirect';
 import { resetPostHogUser, trackEvent } from '@/lib/observability/posthog';
 
 interface AuthContextValue {
@@ -101,14 +102,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     if (hash && (hash.includes('access_token=') || hash.includes('type=signup') || hash.includes('type=magiclink'))) {
       const supabase = createClient();
-      void supabase.auth.getSession().then(({ data }) => {
+      void supabase.auth.getSession().then(async ({ data }) => {
         if (data.session) {
-          const dest = hash.includes('type=signup') ? '/onboarding' : '/overview';
-          router.replace(dest);
+          apiClient.setToken(data.session.access_token);
+          const requestedRole =
+            typeof data.session.user.user_metadata?.requested_role === 'string'
+              ? data.session.user.user_metadata.requested_role
+              : null;
+          try {
+            const prof = await apiClient.getMyProfile();
+            router.replace(
+              resolvePostAuthRoute({
+                userRole: prof.userRole,
+                onboardingCompleted: prof.onboardingCompleted,
+                requestedRole,
+              })
+            );
+          } catch {
+            router.replace(hash.includes('type=signup') ? '/onboarding' : '/overview');
+          }
         }
       });
     }
-  }, [isConfigured, router]);
+  }, [apiClient, isConfigured, router]);
 
   // Auto-provision user profile in backend Postgres on first authenticated sign-in
   // (bridges hosted Supabase Auth users cleanly into local PG17 development DB).
