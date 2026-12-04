@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { IndianLanguage } from '@opportunity-os/shared-types';
 import type { StudentFullData } from './students';
 
-export type UserRole = 'student' | 'company' | 'university';
+export type UserRole = 'student' | 'company' | 'university' | 'admin';
 
 export interface MockStoreState {
   // Active UI workspace preference (authenticated role & language hydrate from PostgreSQL)

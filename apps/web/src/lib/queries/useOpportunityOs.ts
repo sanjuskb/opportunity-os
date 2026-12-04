@@ -4,6 +4,9 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import type { DiscoverOpportunitiesParams, ListOpportunitiesParams } from '@opportunity-os/api-client';
 import type {
   CanonicalCareerPassportPatchPayload,
+  CompanyRegisterPayload,
+  CompanyVerificationDocType,
+  CompanyVerificationUpsertPayload,
   EducationCreatePayload,
   StudentProfileUpsertPayload,
   UserPreferencesUpdatePayload,
@@ -39,8 +42,17 @@ export const QUERY_KEYS = {
   browserLogs: ['browserLogs'] as const,
   companyCandidates: (q?: string) => ['companyCandidates', q ?? ''] as const,
   companyApplicants: ['companyApplicants'] as const,
+  companyOpportunities: ['companyOpportunities'] as const,
+  companyVerification: ['companyVerification'] as const,
+  adminCompanyVerifications: (status?: string) => ['adminCompanyVerifications', status ?? ''] as const,
+  adminInstitutions: ['adminInstitutions'] as const,
   universityOverview: ['universityOverview'] as const,
-  universityStudents: (q?: string) => ['universityStudents', q ?? ''] as const,
+  universityStudents: (params?: Record<string, unknown> | string) =>
+    ['universityStudents', params ?? ''] as const,
+  universityApplications: (params?: Record<string, unknown>) =>
+    ['universityApplications', params ?? {}] as const,
+  universityAuditLogs: ['universityAuditLogs'] as const,
+  universityConsent: ['universityConsent'] as const,
 };
 
 function invalidatePassportGraph(qc: QueryClient): void {
@@ -719,6 +731,123 @@ export function useUpdateUserPreferences() {
     mutationFn: (payload: UserPreferencesUpdatePayload) => apiClient.updateMyPreferences(payload),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: QUERY_KEYS.userPreferences });
+    },
+  });
+}
+
+export function useCompanyVerification() {
+  const { user, apiClient, loading } = useAuth();
+  return useQuery({
+    queryKey: QUERY_KEYS.companyVerification,
+    queryFn: () => apiClient.getCompanyVerification(),
+    enabled: Boolean(user) && !loading,
+    retry: false,
+  });
+}
+
+export function useCompanyOpportunities() {
+  const { user, apiClient, loading } = useAuth();
+  return useQuery({
+    queryKey: QUERY_KEYS.companyOpportunities,
+    queryFn: () => apiClient.listCompanyOpportunities(),
+    enabled: Boolean(user) && !loading,
+    retry: false,
+  });
+}
+
+export function useRegisterCompanyWorkspace() {
+  const { apiClient } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CompanyRegisterPayload) => apiClient.registerCompanyWorkspace(payload),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.userProfile });
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.companyVerification });
+    },
+  });
+}
+
+export function useSubmitCompanyVerification() {
+  const { apiClient } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CompanyVerificationUpsertPayload) =>
+      apiClient.submitCompanyVerification(payload),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.userProfile });
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.companyVerification });
+    },
+  });
+}
+
+export function useUploadCompanyVerificationDoc() {
+  const { apiClient } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: {
+      file: File;
+      documentType: CompanyVerificationDocType;
+    }) => apiClient.uploadCompanyVerificationDocument(payload.file, payload.documentType),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.companyVerification });
+    },
+  });
+}
+
+export function useAdminCompanyVerifications(statusFilter?: string) {
+  const { user, apiClient, loading } = useAuth();
+  return useQuery({
+    queryKey: QUERY_KEYS.adminCompanyVerifications(statusFilter),
+    queryFn: () => apiClient.listAdminCompanyVerifications(statusFilter),
+    enabled: Boolean(user) && !loading,
+    retry: false,
+  });
+}
+
+export function useReviewAdminCompanyVerification() {
+  const { apiClient } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: {
+      organizationId: string;
+      decisionStatus: 'UNDER_REVIEW' | 'VERIFIED' | 'REJECTED' | 'NEEDS_MORE_INFORMATION';
+      reviewNotes?: string;
+      rejectionReason?: string;
+    }) =>
+      apiClient.reviewAdminCompanyVerification(payload.organizationId, {
+        decisionStatus: payload.decisionStatus,
+        reviewNotes: payload.reviewNotes,
+        rejectionReason: payload.rejectionReason,
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['adminCompanyVerifications'] });
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.companyVerification });
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.userProfile });
+    },
+  });
+}
+
+export function useMyUniversityConsent() {
+  const { user, apiClient, loading } = useAuth();
+  return useQuery({
+    queryKey: QUERY_KEYS.universityConsent,
+    queryFn: () => apiClient.getMyUniversityConsent(),
+    enabled: Boolean(user) && !loading,
+    retry: false,
+  });
+}
+
+export function useUpdateMyUniversityConsent() {
+  const { apiClient } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: Parameters<typeof apiClient.updateMyUniversityConsent>[0]) =>
+      apiClient.updateMyUniversityConsent(payload),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.universityConsent });
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.universityOverview });
+      void qc.invalidateQueries({ queryKey: ['universityStudents'] });
+      void qc.invalidateQueries({ queryKey: ['universityApplications'] });
     },
   });
 }

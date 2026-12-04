@@ -29,14 +29,15 @@ def build_resume_storage_path(user_id: UUID, resume_id: UUID, filename: str) -> 
 
 
 class ResumeStorageClient:
-    """Stores private student resumes in Supabase Storage with safe local dev fallback."""
+    """Stores private student resumes and verification documents in Supabase Storage."""
 
-    def __init__(self, app_settings: Settings | None = None) -> None:
+    def __init__(self, app_settings: Settings | None = None, *, bucket: str | None = None) -> None:
         self._settings = app_settings or settings
+        self._bucket_override = bucket
 
     @property
     def bucket(self) -> str:
-        return self._settings.SUPABASE_STORAGE_BUCKET or "resumes"
+        return self._bucket_override or self._settings.SUPABASE_STORAGE_BUCKET or "resumes"
 
     def _has_remote_storage(self) -> bool:
         url = self._settings.SUPABASE_URL.strip()

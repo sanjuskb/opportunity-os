@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Bell, Globe, Save, Check, Shield, User, KeyRound } from 'lucide-react';
+import { Bell, Globe, Save, Check, Shield, User, KeyRound, School } from 'lucide-react';
 import type { NotificationFrequency } from '@opportunity-os/shared-types';
 import { APP_CONFIG } from '@opportunity-os/shared-config';
 import { DashboardLayout } from '../../components/dashboard/DashboardLayout';
@@ -23,7 +23,9 @@ import {
 import { hasAnalyticsConsent, setAnalyticsConsent } from '@/lib/observability/posthog';
 import {
   useCanonicalCareerPassport,
+  useMyUniversityConsent,
   usePatchCanonicalCareerPassport,
+  useUpdateMyUniversityConsent,
   useUpdateUserPreferences,
   useUserPreferences,
 } from '@/lib/queries/useOpportunityOs';
@@ -35,6 +37,8 @@ export default function SettingsPage() {
   const patchCanonical = usePatchCanonicalCareerPassport();
   const { data: userPrefs } = useUserPreferences();
   const updatePrefs = useUpdateUserPreferences();
+  const { data: universityConsent } = useMyUniversityConsent();
+  const updateUniversityConsent = useUpdateMyUniversityConsent();
 
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
@@ -66,6 +70,9 @@ export default function SettingsPage() {
   const [updatingPassword, setUpdatingPassword] = useState(false);
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [uniConsentGranted, setUniConsentGranted] = useState(false);
+  const [uniConsentScope, setUniConsentScope] = useState<'none' | 'academic_only' | 'academic_and_applications'>('none');
+  const [uniConsentMsg, setUniConsentMsg] = useState<string | null>(null);
 
   useEffect(() => {
     setAnalyticsEnabled(hasAnalyticsConsent());
@@ -120,6 +127,12 @@ export default function SettingsPage() {
     setQuietHoursEnd(userPrefs.quietHoursEnd);
     setUnsubscribedAll(userPrefs.unsubscribedAll);
   }, [userPrefs]);
+
+  useEffect(() => {
+    if (!universityConsent) return;
+    setUniConsentGranted(Boolean(universityConsent.consentGranted));
+    setUniConsentScope(universityConsent.consentScope);
+  }, [universityConsent]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -604,6 +617,76 @@ export default function SettingsPage() {
               >
                 {analyticsEnabled ? 'Analytics Enabled' : 'Analytics Opted Out'}
               </button>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <School className="h-4 w-4 text-emerald-400" />
+                <span>University Placement Cell Consent</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="text-xs text-slate-400 space-y-1">
+                <p>
+                  Affiliated Institution:{' '}
+                  <strong className="text-white">
+                    {universityConsent?.institutionName ??
+                      (collegeName.trim() || 'Not yet matched to a registered portal')}
+                  </strong>
+                  {universityConsent?.institutionDomain ? ` (${universityConsent.institutionDomain})` : ''}
+                </p>
+                <p>
+                  Granting consent permits verified university placement administrators at your affiliated institution to view only your non-private academic profile and, if selected, anonymized internship application progression. Personal email, phone numbers, and private resumes remain hidden.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                <Select
+                  label="Sharing Scope"
+                  value={uniConsentGranted ? (uniConsentScope === 'none' ? 'academic_and_applications' : uniConsentScope) : 'none'}
+                  onChange={(e) => {
+                    const val = e.target.value as 'none' | 'academic_only' | 'academic_and_applications';
+                    setUniConsentScope(val);
+                    setUniConsentGranted(val !== 'none');
+                  }}
+                  options={[
+                    { value: 'none', label: 'Revoked / Private (Do not share)' },
+                    { value: 'academic_only', label: 'Academic Profile Only (CGPA, branch, skills)' },
+                    { value: 'academic_and_applications', label: 'Academic Profile + Internship Applications' },
+                  ]}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="md"
+                  isLoading={updateUniversityConsent.isPending}
+                  onClick={async () => {
+                    setUniConsentMsg(null);
+                    try {
+                      const updated = await updateUniversityConsent.mutateAsync({
+                        consentGranted: uniConsentGranted && uniConsentScope !== 'none',
+                        consentScope: uniConsentGranted ? uniConsentScope : 'none',
+                        collegeName: collegeName.trim() || undefined,
+                      });
+                      setUniConsentMsg(
+                        updated.consentGranted
+                          ? `Consent updated (${updated.consentScope.replace(/_/g, ' ')}) for ${updated.institutionName ?? 'your institution'}.`
+                          : 'Institutional placement sharing revoked.'
+                      );
+                    } catch (err) {
+                      setUniConsentMsg(
+                        err instanceof Error ? err.message : 'Unable to update university consent.'
+                      );
+                    }
+                  }}
+                >
+                  Update University Consent
+                </Button>
+              </div>
+              {uniConsentMsg && (
+                <p className="text-xs text-cyan-300">{uniConsentMsg}</p>
+              )}
             </CardContent>
           </Card>
 

@@ -52,9 +52,16 @@ export default function RoleSelectionPage() {
       return;
     }
 
+    if (role === 'admin') {
+      setSavingRole(role);
+      setUserRole('admin');
+      router.push('/admin/verifications');
+      return;
+    }
+
     const alreadyVerified =
       role === 'company'
-        ? userProfile?.roleVerificationStatus === 'verified' && Boolean(userProfile?.verifiedOrganizationId)
+        ? Boolean(userProfile?.verifiedOrganizationId)
         : userProfile?.roleVerificationStatus === 'verified' && Boolean(userProfile?.verifiedUniversityName);
 
     if (alreadyVerified || !user) {
@@ -64,11 +71,27 @@ export default function RoleSelectionPage() {
         if (user) {
           await updateProfile.mutateAsync({ userRole: role });
         }
-        router.push(role === 'company' ? '/company/dashboard' : role === 'university' ? '/university/dashboard' : '/overview');
+        if (role === 'company') {
+          router.push(
+            userProfile?.companyVerificationStatus === 'VERIFIED'
+              ? '/company/dashboard'
+              : '/company/verification'
+          );
+        } else if (role === 'university') {
+          router.push('/university/dashboard');
+        } else {
+          router.push('/overview');
+        }
       } catch (err) {
         setErrorMsg(err instanceof Error ? err.message : 'Failed to switch role.');
         setSavingRole(null);
       }
+      return;
+    }
+
+    if (role === 'company') {
+      setUserRole('company');
+      router.push('/company/verification');
       return;
     }
 
@@ -90,7 +113,7 @@ export default function RoleSelectionPage() {
       });
       if (res.status === 'approved') {
         setUserRole(verifyRole);
-        router.push(verifyRole === 'company' ? '/company/dashboard' : '/university/dashboard');
+        router.push(verifyRole === 'company' ? '/company/verification' : '/university/dashboard');
       } else {
         setStatusMsg(
           `Verification request recorded with status '${res.status}'. You retain Student access while your institutional domain is reviewed.`
@@ -115,14 +138,25 @@ export default function RoleSelectionPage() {
             Student workspaces are instant; Company Recruiter and University Placement Portals require domain or invite verification.
           </p>
           {userProfile && (
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-950/25 px-3.5 py-1 text-xs text-emerald-300">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              <span>
-                Active Role:{' '}
-                <strong className="capitalize">{userProfile.userRole ?? 'student'}</strong>
-                {userProfile.roleVerificationStatus ? ` (${userProfile.roleVerificationStatus})` : ''}
-                {userProfile.verifiedUniversityName ? ` • ${userProfile.verifiedUniversityName}` : ''}
-              </span>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-950/25 px-3.5 py-1 text-xs text-emerald-300">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>
+                  Active Role:{' '}
+                  <strong className="capitalize">{userProfile.userRole ?? 'student'}</strong>
+                  {userProfile.roleVerificationStatus ? ` (${userProfile.roleVerificationStatus})` : ''}
+                  {userProfile.verifiedUniversityName ? ` • ${userProfile.verifiedUniversityName}` : ''}
+                </span>
+              </div>
+              {userProfile.userRole === 'admin' && (
+                <Link
+                  href="/admin/verifications"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-violet-500/40 bg-violet-950/35 px-3.5 py-1 text-xs font-semibold text-violet-200 hover:bg-violet-900/40 transition"
+                >
+                  Open Admin Verification Desk
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+              )}
             </div>
           )}
           {errorMsg && (

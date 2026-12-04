@@ -34,16 +34,36 @@ export type ApplicationStatus =
   | 'rejected'
   | 'accepted';
 
+export type CompanyVerificationStatus =
+  | 'NOT_SUBMITTED'
+  | 'PENDING_REVIEW'
+  | 'UNDER_REVIEW'
+  | 'VERIFIED'
+  | 'REJECTED'
+  | 'NEEDS_MORE_INFORMATION';
+
+export type CompanyVerificationDocType =
+  | 'COI_MCA21'
+  | 'GST_CERTIFICATE'
+  | 'UDYAM_CERTIFICATE'
+  | 'DOMAIN_PROOF'
+  | 'AUTHORIZED_REP_ID'
+  | 'OTHER';
+
 export interface UserProfile {
   userId: string;
   email: string;
   fullName?: string | null;
   avatarUrl?: string | null;
   preferredLanguage: string;
-  userRole?: 'student' | 'company' | 'university';
+  userRole?: 'student' | 'company' | 'university' | 'admin';
   roleVerificationStatus?: string;
   verifiedOrganizationId?: string | null;
+  verifiedOrganizationName?: string | null;
+  companyVerificationStatus?: CompanyVerificationStatus | null;
   verifiedUniversityName?: string | null;
+  onboardingCompleted?: boolean;
+  onboardingCompletedAt?: string | null;
   supabaseRole: string;
 }
 
@@ -175,6 +195,8 @@ export interface CanonicalCareerPassport {
   avatarUrl?: string | null;
   preferredLanguage: string;
   userRole: string;
+  onboardingCompleted?: boolean;
+  onboardingCompletedAt?: string | null;
   studentProfile?: ApiStudentProfile | null;
   education: EducationItem[];
   careerPassport?: CareerPassport | null;
@@ -187,6 +209,9 @@ export type CanonicalCareerPassportPatchPayload = Partial<StudentProfileUpsertPa
   fullName?: string | null;
   avatarUrl?: string | null;
   preferredLanguage?: IndianLanguage;
+  completeOnboarding?: boolean;
+  universityConsentGranted?: boolean;
+  universityConsentScope?: 'none' | 'academic_only' | 'academic_and_applications';
   projects?: Array<Record<string, unknown>>;
   certifications?: Array<Record<string, unknown>>;
   coursework?: Array<Record<string, unknown>>;
@@ -585,11 +610,188 @@ export interface CompanyApplicantItem {
   createdAt?: string | null;
 }
 
+export interface FutureIntegrationNotice {
+  key: string;
+  label: string;
+  status: string;
+  description: string;
+}
+
+export interface CompanyVerificationDocument {
+  id: string;
+  organizationId: string;
+  documentType: CompanyVerificationDocType;
+  originalFilename: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  fileSha256: string;
+  createdAt?: string | null;
+}
+
+export interface CompanyVerificationAuditLog {
+  id: string;
+  organizationId: string;
+  actorUserId?: string | null;
+  previousStatus?: string | null;
+  newStatus: string;
+  action: string;
+  notes?: string | null;
+  createdAt?: string | null;
+}
+
+export interface CompanyVerificationDetail {
+  organizationId: string;
+  companyName: string;
+  domain?: string | null;
+  officialDomain?: string | null;
+  websiteUrl?: string | null;
+  industry?: string | null;
+  headcountRange?: string | null;
+  companyType?: string | null;
+  description?: string | null;
+  registeredAddress?: string | null;
+  cin?: string | null;
+  gstin?: string | null;
+  udyamNumber?: string | null;
+  mca21RecordStatus?: string;
+  domainVerified: boolean;
+  authorizedRepName?: string | null;
+  authorizedRepDesignation?: string | null;
+  authorizedRepEmail?: string | null;
+  authorizedRepPhone?: string | null;
+  verificationStatus: CompanyVerificationStatus;
+  isVerified: boolean;
+  canPublishOpportunities: boolean;
+  verificationNotes?: string | null;
+  verificationReviewNotes?: string | null;
+  rejectionReason?: string | null;
+  verificationSubmittedAt?: string | null;
+  verificationReviewedAt?: string | null;
+  documents: CompanyVerificationDocument[];
+  auditLogs: CompanyVerificationAuditLog[];
+  futureIntegrations: FutureIntegrationNotice[];
+}
+
+export interface CompanyRegisterPayload {
+  companyName: string;
+  industry?: string;
+  companyType?: string;
+  websiteUrl?: string;
+  authorizedRepName?: string;
+  authorizedRepDesignation?: string;
+  authorizedRepEmail?: string;
+}
+
+export interface CompanyVerificationUpsertPayload {
+  companyName?: string;
+  industry?: string;
+  headcountRange?: string;
+  companyType?: string;
+  description?: string;
+  registeredAddress?: string;
+  cin?: string;
+  gstin?: string;
+  udyamNumber?: string;
+  websiteUrl?: string;
+  authorizedRepName?: string;
+  authorizedRepDesignation?: string;
+  authorizedRepEmail?: string;
+  authorizedRepPhone?: string;
+  verificationNotes?: string;
+  submitForReview?: boolean;
+}
+
+export interface CompanyOpportunitySummary {
+  id: string;
+  title: string;
+  organization: string;
+  location: string;
+  type: string;
+  stipendOrSalary?: string | null;
+  sourceUrl: string;
+  isActive: boolean;
+  createdAt?: string | null;
+}
+
+export interface UniversityInstitutionInfo {
+  id?: string | null;
+  name: string;
+  shortName?: string | null;
+  domain: string;
+  city?: string | null;
+  state?: string | null;
+  isDemoMode: boolean;
+  verificationStatus: string;
+  disclaimer: string;
+}
+
 export interface UniversityOverview {
+  institution: UniversityInstitutionInfo;
   totalStudents: number;
+  affiliatedPendingConsentCount: number;
   verifiedStudents: number;
   activeApplications: number;
+  submittedApplications: number;
+  acceptedApplications: number;
+  uniqueOpportunitiesApplied: number;
   departmentBreakdown: Array<{ department: string; students: number }>;
+  applicationStatusBreakdown: Record<string, number>;
+  topAppliedCompanies: Array<{ organization: string; applications: number }>;
+  recentAuditEventsCount: number;
+  futureIntegrations: FutureIntegrationNotice[];
+}
+
+export interface UniversityStudentItem {
+  studentProfileId: string;
+  fullName: string;
+  collegeName: string;
+  degree: string;
+  branch: string;
+  graduationYear: number;
+  cgpa?: number | null;
+  skills: string[];
+  isVerified: boolean;
+  affiliationStatus: string;
+  consentScope: string;
+  applicationsCount: number;
+}
+
+export interface UniversityStudentApplicationItem {
+  applicationId: string;
+  studentProfileId: string;
+  studentName: string;
+  branch: string;
+  graduationYear: number;
+  cgpa?: number | null;
+  opportunityId: string;
+  opportunityTitle: string;
+  organizationName: string;
+  opportunityType: string;
+  opportunityEnvironment: string;
+  status: string;
+  appliedAt?: string | null;
+  createdAt?: string | null;
+}
+
+export interface UniversityAuditLogItem {
+  id: string;
+  actorUserId: string;
+  action: string;
+  targetStudentProfileId?: string | null;
+  filtersUsed: Record<string, unknown>;
+  recordCount: number;
+  createdAt?: string | null;
+}
+
+export interface UniversityConsentRecord {
+  institutionId?: string | null;
+  institutionName?: string | null;
+  institutionDomain?: string | null;
+  declaredCollegeName?: string | null;
+  affiliationStatus: string;
+  consentGranted: boolean;
+  consentScope: 'none' | 'academic_only' | 'academic_and_applications';
+  consentUpdatedAt?: string | null;
 }
 
 export interface OrganizationRecord {
@@ -602,6 +804,7 @@ export interface OrganizationRecord {
   description?: string | null;
   hiringVelocityScore?: number | null;
   isVerified: boolean;
+  verificationStatus?: CompanyVerificationStatus;
   lastEnrichedAt?: string | null;
 }
 

@@ -1,26 +1,38 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
-import { PlusCircle } from 'lucide-react';
+import { Lock, PlusCircle } from 'lucide-react';
 import { DashboardLayout } from '../../../components/dashboard/DashboardLayout';
 import { Card, CardHeader, CardTitle, CardContent } from '../../../components/ui/Card';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { Select } from '../../../components/ui/Select';
 import { useAuth } from '@/components/auth/AuthProvider';
-import { useUserProfile } from '@/lib/queries/useOpportunityOs';
+import {
+  QUERY_KEYS,
+  useCompanyVerification,
+  useUserProfile,
+} from '@/lib/queries/useOpportunityOs';
+import { getVerificationStatusMeta } from '@/components/company/VerificationStatusBadge';
 
 export default function CreateOpportunityPage() {
   const router = useRouter();
   const qc = useQueryClient();
   const { user, apiClient } = useAuth();
   const { data: userProfile } = useUserProfile();
+  const { data: companyVerification } = useCompanyVerification();
   const requiresCompanyRole = Boolean(
     userProfile && (userProfile.userRole ?? 'student') !== 'company'
   );
+  const requiresVerification = Boolean(
+    !requiresCompanyRole &&
+      companyVerification &&
+      !companyVerification.canPublishOpportunities
+  );
+  const verificationMeta = getVerificationStatusMeta(companyVerification?.verificationStatus);
 
   const [title, setTitle] = useState('');
   const [organization, setOrganization] = useState('');
@@ -33,6 +45,12 @@ export default function CreateOpportunityPage() {
   const [minCgpa, setMinCgpa] = useState('7.5');
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (companyVerification?.companyName && !organization) {
+      setOrganization(companyVerification.companyName);
+    }
+  }, [companyVerification?.companyName, organization]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,6 +72,7 @@ export default function CreateOpportunityPage() {
         minCgpa: parseFloat(minCgpa) || 7.0,
       });
       void qc.invalidateQueries({ queryKey: ['opportunities'] });
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.companyOpportunities });
       router.push('/company/dashboard');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to publish opportunity.');
@@ -77,6 +96,23 @@ export default function CreateOpportunityPage() {
             <span>Recruiter portal endpoints require your workspace role to be set to Company.</span>
             <Link href="/role-selection">
               <Button variant="outline" size="sm">Switch Workspace Role</Button>
+            </Link>
+          </div>
+        )}
+
+        {requiresVerification && (
+          <div className="p-4 rounded-xl border border-amber-500/40 bg-amber-950/30 text-xs text-amber-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex items-center gap-1.5 font-bold text-amber-200">
+                <Lock className="h-3.5 w-3.5" />
+                <span>
+                  Company Verification Required ({companyVerification?.verificationStatus ?? 'NOT_SUBMITTED'})
+                </span>
+              </div>
+              <p>{verificationMeta.summary}</p>
+            </div>
+            <Link href="/company/verification" className="shrink-0">
+              <Button variant="glow" size="sm">Go to Verification</Button>
             </Link>
           </div>
         )}
@@ -131,7 +167,13 @@ export default function CreateOpportunityPage() {
 
           <div className="flex justify-end gap-3">
             <Button type="button" variant="outline" size="md" onClick={() => router.back()}>Cancel</Button>
-            <Button type="submit" variant="glow" size="md" isLoading={busy} disabled={!user || requiresCompanyRole}>
+            <Button
+              type="submit"
+              variant="glow"
+              size="md"
+              isLoading={busy}
+              disabled={!user || requiresCompanyRole || requiresVerification}
+            >
               <PlusCircle className="h-4 w-4 mr-1.5" />
               <span>Publish to Ecosystem</span>
             </Button>

@@ -62,7 +62,10 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   const [langDropdownOpen, setLangDropdownOpen] = useState(false);
 
   useEffect(() => {
-    if (userProfile?.userRole && ['student', 'company', 'university'].includes(userProfile.userRole)) {
+    if (
+      userProfile?.userRole &&
+      ['student', 'company', 'university', 'admin'].includes(userProfile.userRole)
+    ) {
       setUserRole(userProfile.userRole as UserRole);
     }
     if (userProfile?.preferredLanguage) {
@@ -133,6 +136,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
   const companyNavItems = [
     { label: 'Recruiter Dashboard', href: '/company/dashboard', icon: Building2 },
+    { label: 'Company Verification', href: '/company/verification', icon: ShieldCheck },
     { label: 'Post Opportunity', href: '/company/create', icon: PlusCircle, badge: 'New' },
     { label: 'Candidate Discovery', href: '/company/candidates', icon: Users },
     { label: 'Applicant Pipeline', href: '/company/applicants', icon: Briefcase },
@@ -143,7 +147,14 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   const universityNavItems = [
     { label: 'Placement Dashboard', href: '/university/dashboard', icon: School },
     { label: 'Student Directory', href: '/university/students', icon: Users },
+    { label: 'Application Monitoring', href: '/university/applications', icon: Briefcase },
     { label: 'Institutional Verification', href: '/university/verification', icon: ShieldCheck },
+    { label: 'Agent Control Center', href: '/agent-control-center', icon: Network },
+    { label: 'Settings', href: '/settings', icon: Settings },
+  ];
+
+  const adminNavItems = [
+    { label: 'Verification Review', href: '/admin/verifications', icon: ShieldCheck, badge: 'Admin' },
     { label: 'Agent Control Center', href: '/agent-control-center', icon: Network },
     { label: 'Settings', href: '/settings', icon: Settings },
   ];
@@ -151,6 +162,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   let currentNavItems = studentNavItems;
   if (userRole === 'company') currentNavItems = companyNavItems;
   if (userRole === 'university') currentNavItems = universityNavItems;
+  if (userRole === 'admin') currentNavItems = adminNavItems;
 
   const activeLangObj = APP_CONFIG.SUPPORTED_LANGUAGES.find((l) => l.code === activeLanguage);
 

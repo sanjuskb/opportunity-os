@@ -15,6 +15,13 @@ export default function UniversityVerificationPage() {
   const qc = useQueryClient();
   const [activeTab, setActiveTab] = useState<'pending' | 'verified'>('pending');
 
+  const { data: overview } = useQuery({
+    queryKey: QUERY_KEYS.universityOverview,
+    queryFn: () => apiClient.getUniversityOverview(),
+    enabled: Boolean(user),
+    retry: false,
+  });
+
   const { data: students, error } = useQuery({
     queryKey: QUERY_KEYS.universityStudents(),
     queryFn: () => apiClient.listUniversityStudents(),
@@ -25,7 +32,7 @@ export default function UniversityVerificationPage() {
   const verifyMutation = useMutation({
     mutationFn: (studentProfileId: string) => apiClient.verifyUniversityStudent(studentProfileId),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: QUERY_KEYS.universityStudents() });
+      void qc.invalidateQueries({ queryKey: ['universityStudents'] });
       void qc.invalidateQueries({ queryKey: QUERY_KEYS.universityOverview });
     },
   });
@@ -38,12 +45,19 @@ export default function UniversityVerificationPage() {
     <DashboardLayout>
       <div className="space-y-6">
         <div className="pb-4 border-b border-slate-800">
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white">Institutional Verification</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
+              {overview?.institution?.shortName
+                ? `${overview.institution.shortName} Institutional Verification`
+                : 'Institutional Verification'}
+            </h1>
             <Badge variant="emerald">Academic Attestation</Badge>
+            {overview?.institution?.domain && (
+              <Badge variant="cyan">{overview.institution.domain}</Badge>
+            )}
           </div>
           <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            Attest official CGPA transcripts and degree credentials for your student cohort.
+            Attest official CGPA transcripts and degree credentials for consented students belonging to your institution.
           </p>
         </div>
 

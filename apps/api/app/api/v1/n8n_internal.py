@@ -524,7 +524,7 @@ async def list_incomplete_onboarding_candidates(
             or 0
         )
         missing_steps: list[str] = []
-        if sp is None:
+        if sp is None or not bool(getattr(prof, "onboarding_completed", False)):
             missing_steps.append("student_profile")
         if resumes_cnt == 0:
             missing_steps.append("first_resume")

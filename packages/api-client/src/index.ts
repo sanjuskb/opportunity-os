@@ -20,6 +20,12 @@ import type {
   CanonicalCareerPassportPatchPayload,
   CareerPassport,
   CompanyApplicantItem,
+  CompanyOpportunitySummary,
+  CompanyRegisterPayload,
+  CompanyVerificationDetail,
+  CompanyVerificationDocType,
+  CompanyVerificationDocument,
+  CompanyVerificationUpsertPayload,
   ConversationDetail,
   ConversationSummary,
   EducationCreatePayload,
@@ -39,7 +45,12 @@ import type {
   SimulationCompanyRecord,
   StudentProfileUpsertPayload,
   OlostepMetricsRecord,
+  UniversityAuditLogItem,
+  UniversityConsentRecord,
+  UniversityInstitutionInfo,
   UniversityOverview,
+  UniversityStudentApplicationItem,
+  UniversityStudentItem,
   UserPreferences,
   UserPreferencesUpdatePayload,
   UserProfile,
@@ -897,6 +908,80 @@ export class OpportunityApiClient {
     });
   }
 
+  async listCompanyOpportunities(): Promise<CompanyOpportunitySummary[]> {
+    return this.request<CompanyOpportunitySummary[]>('/company/opportunities');
+  }
+
+  async registerCompanyWorkspace(payload: CompanyRegisterPayload): Promise<CompanyVerificationDetail> {
+    return this.request<CompanyVerificationDetail>('/company/verification/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async getCompanyVerification(): Promise<CompanyVerificationDetail> {
+    return this.request<CompanyVerificationDetail>('/company/verification');
+  }
+
+  async submitCompanyVerification(
+    payload: CompanyVerificationUpsertPayload
+  ): Promise<CompanyVerificationDetail> {
+    return this.request<CompanyVerificationDetail>('/company/verification', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async uploadCompanyVerificationDocument(
+    file: File | Blob,
+    documentType: CompanyVerificationDocType,
+    filename?: string
+  ): Promise<CompanyVerificationDocument> {
+    const form = new FormData();
+    const fname =
+      filename || (typeof File !== 'undefined' && file instanceof File ? file.name : 'document.pdf');
+    form.append('file', file, fname);
+    form.append('document_type', documentType);
+    return this.request<CompanyVerificationDocument>('/company/verification/documents', {
+      method: 'POST',
+      body: form,
+    });
+  }
+
+  async getCompanyVerificationDocDownloadUrl(documentId: string): Promise<{
+    documentId: string;
+    signedUrl?: string | null;
+    originalFilename: string;
+  }> {
+    return this.request(`/company/verification/documents/${encodeURIComponent(documentId)}/download-url`);
+  }
+
+  async listAdminCompanyVerifications(statusFilter?: string): Promise<CompanyVerificationDetail[]> {
+    const qs = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : '';
+    return this.request<CompanyVerificationDetail[]>(`/admin/company-verifications${qs}`);
+  }
+
+  async reviewAdminCompanyVerification(
+    organizationId: string,
+    payload: {
+      decisionStatus: 'UNDER_REVIEW' | 'VERIFIED' | 'REJECTED' | 'NEEDS_MORE_INFORMATION';
+      reviewNotes?: string;
+      rejectionReason?: string;
+    }
+  ): Promise<CompanyVerificationDetail> {
+    return this.request<CompanyVerificationDetail>(
+      `/admin/company-verifications/${encodeURIComponent(organizationId)}/review`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+  }
+
+  async listAdminInstitutions(): Promise<UniversityInstitutionInfo[]> {
+    return this.request<UniversityInstitutionInfo[]>('/admin/institutions');
+  }
+
   async createCompanyOpportunity(payload: {
     title: string;
     organization: string;
@@ -943,9 +1028,73 @@ export class OpportunityApiClient {
     return this.request<UniversityOverview>('/university/overview');
   }
 
-  async listUniversityStudents(query?: string): Promise<RecruiterCandidateSummary[]> {
-    const qs = query ? `?q=${encodeURIComponent(query)}` : '';
-    return this.request<RecruiterCandidateSummary[]>(`/university/students${qs}`);
+  async listUniversityStudents(
+    params?:
+      | string
+      | {
+          q?: string;
+          branch?: string;
+          graduationYear?: number;
+          verifiedOnly?: boolean;
+          limit?: number;
+        }
+  ): Promise<UniversityStudentItem[]> {
+    const search = new URLSearchParams();
+    if (typeof params === 'string') {
+      if (params.trim()) search.set('q', params.trim());
+    } else if (params) {
+      if (params.q?.trim()) search.set('q', params.q.trim());
+      if (params.branch?.trim()) search.set('branch', params.branch.trim());
+      if (params.graduationYear !== undefined) {
+        search.set('graduation_year', String(params.graduationYear));
+      }
+      if (params.verifiedOnly) search.set('verified_only', 'true');
+      if (params.limit !== undefined) search.set('limit', String(params.limit));
+    }
+    const qs = search.toString();
+    return this.request<UniversityStudentItem[]>(`/university/students${qs ? `?${qs}` : ''}`);
+  }
+
+  async listUniversityApplications(params?: {
+    q?: string;
+    status?: string;
+    branch?: string;
+    graduationYear?: number;
+    environment?: string;
+    limit?: number;
+  }): Promise<UniversityStudentApplicationItem[]> {
+    const search = new URLSearchParams();
+    if (params?.q?.trim()) search.set('q', params.q.trim());
+    if (params?.status?.trim()) search.set('status', params.status.trim());
+    if (params?.branch?.trim()) search.set('branch', params.branch.trim());
+    if (params?.graduationYear !== undefined) {
+      search.set('graduation_year', String(params.graduationYear));
+    }
+    if (params?.environment?.trim()) search.set('environment', params.environment.trim());
+    if (params?.limit !== undefined) search.set('limit', String(params.limit));
+    const qs = search.toString();
+    return this.request<UniversityStudentApplicationItem[]>(
+      `/university/applications${qs ? `?${qs}` : ''}`
+    );
+  }
+
+  async listUniversityAuditLogs(limit: number = 40): Promise<UniversityAuditLogItem[]> {
+    return this.request<UniversityAuditLogItem[]>(`/university/audit-logs?limit=${limit}`);
+  }
+
+  async getMyUniversityConsent(): Promise<UniversityConsentRecord> {
+    return this.request<UniversityConsentRecord>('/users/me/university-consent');
+  }
+
+  async updateMyUniversityConsent(payload: {
+    consentGranted: boolean;
+    consentScope?: 'none' | 'academic_only' | 'academic_and_applications';
+    collegeName?: string;
+  }): Promise<UniversityConsentRecord> {
+    return this.request<UniversityConsentRecord>('/users/me/university-consent', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
   }
 
   async verifyUniversityStudent(
