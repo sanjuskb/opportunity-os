@@ -101,6 +101,9 @@ test('Onboarding step 2 validation requires college, fullName, branch, and valid
   assert.match(oppsListSource, /Load More Opportunities/);
   assert.match(oppsListSource, /id="filter-city"/);
   assert.match(oppsListSource, /id="filter-category"/);
+  assert.match(oppsListSource, /\[ LIVE WEB INTELLIGENCE \]/);
+  assert.match(oppsListSource, /userProfile\?\.userRole === 'admin'/);
+  assert.doesNotMatch(oppsListSource, /autoSyncedRef|runLiveOlostepResearch|Discover Fresh Real Roles/);
   assert.match(oppDetailSource, /Add to Calendar \(\.ics\)/);
   assert.match(oppDetailSource, /Deadline TBD/);
 

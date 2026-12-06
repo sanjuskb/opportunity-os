@@ -56,6 +56,8 @@ from app.schemas.common import (
     MonitorResponse,
     MonitorUpdateRequest,
     NotificationResponse,
+    OlostepControlStatusResponse,
+    OlostepManualRunRequest,
     OlostepMetricsResponse,
     OpportunityDiscoverRequest,
     OpportunityResponse,
@@ -97,6 +99,7 @@ from app.services import (
     ResumeService,
     StudentProfileService,
 )
+from app.services.olostep_control import OlostepControlService, require_admin_profile
 
 _logger = logging.getLogger("opportunity_os.health")
 
@@ -951,6 +954,60 @@ async def delete_resume(
 # ---------------------------------------------------------------------------
 
 
+@v1_router.get(
+    "/research/olostep/status",
+    response_model=OlostepControlStatusResponse,
+    tags=["Research"],
+)
+async def get_olostep_control_status(
+    current_user: _AuthenticatedUser,
+    session: _DbSession,
+) -> OlostepControlStatusResponse:
+    """Return authoritative Olostep activation status and latest manual run metrics (admin only)."""
+    return await OlostepControlService(session).get_status(current_user.user_id)
+
+
+@v1_router.post(
+    "/research/olostep/run",
+    response_model=OlostepControlStatusResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    tags=["Research"],
+    dependencies=[Depends(rate_limit("olostep_admin_run", limit=10, window_seconds=60))],
+)
+async def start_olostep_manual_run(
+    request: Request,
+    payload: OlostepManualRunRequest,
+    current_user: _AuthenticatedUser,
+    session: _DbSession,
+) -> OlostepControlStatusResponse:
+    """Initiate one bounded, admin-only, one-shot Olostep live web intelligence run."""
+    redis_client = getattr(request.app.state, "redis_client", None)
+    return await OlostepControlService(session).initiate_manual_run(
+        admin_user_id=current_user.user_id,
+        payload=payload,
+        redis_client=redis_client,
+    )
+
+
+@v1_router.post(
+    "/research/olostep/cancel",
+    response_model=OlostepControlStatusResponse,
+    tags=["Research"],
+    dependencies=[Depends(rate_limit("olostep_admin_cancel", limit=15, window_seconds=60))],
+)
+async def cancel_olostep_manual_run(
+    request: Request,
+    current_user: _AuthenticatedUser,
+    session: _DbSession,
+) -> OlostepControlStatusResponse:
+    """Immediately disable Olostep live intelligence and cancel any queued/running run (admin only)."""
+    redis_client = getattr(request.app.state, "redis_client", None)
+    return await OlostepControlService(session).cancel_or_disable(
+        admin_user_id=current_user.user_id,
+        redis_client=redis_client,
+    )
+
+
 @v1_router.post(
     "/research/discover",
     response_model=ResearchDiscoverResponse,
@@ -963,7 +1020,8 @@ async def research_live_opportunities(
     current_user: _AuthenticatedUser,
     session: _DbSession,
 ) -> ResearchDiscoverResponse:
-    """Run live web opportunity research via Olostep, deduplicate, and persist with provenance."""
+    """Run live web opportunity research via Olostep (admin + active runtime gate required)."""
+    await require_admin_profile(session, current_user.user_id)
     olostep_client = getattr(request.app.state, "olostep_client", None)
     crustdata_client = getattr(request.app.state, "crustdata_client", None)
     embedding_adapter = getattr(request.app.state, "embedding_adapter", None)
@@ -1000,7 +1058,8 @@ async def verify_real_opportunities_freshness(
     session: _DbSession,
     limit: int = Query(default=15, ge=1, le=50),
 ) -> dict[str, int]:
-    """Re-verify public accessibility and expiry state of real-world opportunities."""
+    """Re-verify public accessibility and expiry state of real-world opportunities (admin + active gate)."""
+    await require_admin_profile(session, current_user.user_id)
     olostep_client = getattr(request.app.state, "olostep_client", None)
     return await IntelligenceService(
         session, olostep_client=olostep_client

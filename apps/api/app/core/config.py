@@ -86,9 +86,24 @@ class Settings(BaseSettings):
     OLOSTEP_API_KEY: str = ""
     OLOSTEP_API_BASE_URL: str = "https://api.olostep.com/v1"
     OLOSTEP_WEBHOOK_SECRET: str = ""
+    OLOSTEP_ALLOWED: bool = False
+    OLOSTEP_CRON_ENABLED: bool = False
+    OLOSTEP_MAX_QUERIES_PER_RUN: int = 2
+    OLOSTEP_MAX_RESULTS_PER_RUN: int = 12
+    OLOSTEP_MAX_RUN_DURATION_SECONDS: int = 120
+    OLOSTEP_COOLDOWN_SECONDS: int = 60
     CRUSTDATA_API_KEY: str = ""
     CRUSTDATA_API_BASE_URL: str = "https://api.crustdata.com"
     CRUSTDATA_API_VERSION: str = "2025-11-01"
+
+    @field_validator("OLOSTEP_ALLOWED", "OLOSTEP_CRON_ENABLED", mode="before")
+    @classmethod
+    def parse_fail_closed_flag(cls, v: Any) -> bool:
+        if isinstance(v, bool):
+            return v
+        if isinstance(v, str):
+            return v.strip().lower() in ("true", "1", "t", "yes", "y")
+        return False
 
     # Security, Rate Limiting, Governance & Playwright Sandbox
     RATE_LIMIT_REQUESTS_PER_MINUTE: int = 60

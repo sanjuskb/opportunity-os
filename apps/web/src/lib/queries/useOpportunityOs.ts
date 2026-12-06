@@ -8,6 +8,8 @@ import type {
   CompanyVerificationDocType,
   CompanyVerificationUpsertPayload,
   EducationCreatePayload,
+  OlostepControlStatusRecord,
+  OlostepManualRunPayload,
   StudentProfileUpsertPayload,
   UserPreferencesUpdatePayload,
 } from '@opportunity-os/shared-types';
@@ -27,6 +29,7 @@ export const QUERY_KEYS = {
   sandboxCompanies: ['sandboxCompanies'] as const,
   sandboxCompany: (slug: string) => ['sandboxCompany', slug] as const,
   olostepMetrics: ['olostepMetrics'] as const,
+  olostepControlStatus: ['olostepControlStatus'] as const,
   savedOpportunities: ['savedOpportunities'] as const,
   applications: ['applications'] as const,
   approvals: ['approvals'] as const,
@@ -627,12 +630,50 @@ export function useSubmitSandboxApplication() {
   });
 }
 
-export function useOlostepMetrics() {
+export function useOlostepMetrics(enabled: boolean = true) {
   const { user, apiClient, loading } = useAuth();
   return useQuery({
     queryKey: QUERY_KEYS.olostepMetrics,
     queryFn: () => apiClient.getOlostepMetrics(),
-    enabled: Boolean(user) && !loading,
+    enabled: Boolean(user) && !loading && enabled,
+  });
+}
+
+export function useOlostepControlStatus(enabled: boolean = true) {
+  const { user, apiClient, loading } = useAuth();
+  return useQuery({
+    queryKey: QUERY_KEYS.olostepControlStatus,
+    queryFn: () => apiClient.getOlostepControlStatus(),
+    enabled: Boolean(user) && !loading && enabled,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      return status === 'QUEUED' || status === 'RUNNING' ? 2500 : false;
+    },
+  });
+}
+
+export function useStartOlostepManualRun() {
+  const { apiClient } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: OlostepManualRunPayload) => apiClient.startOlostepManualRun(payload),
+    onSuccess: (data) => {
+      qc.setQueryData(QUERY_KEYS.olostepControlStatus, data);
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.olostepControlStatus });
+    },
+  });
+}
+
+export function useCancelOlostepManualRun() {
+  const { apiClient } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => apiClient.cancelOlostepManualRun(),
+    onSuccess: (data) => {
+      qc.setQueryData(QUERY_KEYS.olostepControlStatus, data);
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.olostepControlStatus });
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.olostepMetrics });
+    },
   });
 }
 

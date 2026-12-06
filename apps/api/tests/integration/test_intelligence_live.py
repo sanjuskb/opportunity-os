@@ -89,7 +89,14 @@ async def test_research_dedup_provenance_company_cache_and_watchtower_live() -> 
             ],
         )
 
-    app = create_application(Settings(ENVIRONMENT="development", DATABASE_URL=dsn, REDIS_URL=""))
+    app = create_application(
+        Settings(
+            ENVIRONMENT="development",
+            DATABASE_URL=dsn,
+            REDIS_URL="",
+            OLOSTEP_ALLOWED=True,
+        )
+    )
     app.dependency_overrides[get_jwt_verifier] = lambda: SupabaseJWTVerifier(
         Settings(
             SUPABASE_URL="https://demo-project.supabase.co",
@@ -98,7 +105,7 @@ async def test_research_dedup_provenance_company_cache_and_watchtower_live() -> 
         )
     )
     app.state.olostep_client = OlostepClient(
-        Settings(OLOSTEP_API_KEY="olo_test_live_db_123456"),
+        Settings(OLOSTEP_API_KEY="olo_test_live_db_123456", OLOSTEP_ALLOWED=True),
         transport=httpx.MockTransport(_olostep_transport),
     )
     app.state.crustdata_client = CrustdataClient(
@@ -110,7 +117,7 @@ async def test_research_dedup_provenance_company_cache_and_watchtower_live() -> 
     other_uid = uuid4()
     db = DatabaseManager(Settings(DATABASE_URL=dsn))
     async with db.session_factory() as sess, sess.begin():
-        for u in (uid, other_uid):
+        for idx, u in enumerate((uid, other_uid)):
             await sess.execute(
                 text(
                     "INSERT INTO auth.users (id, email, aud, role, raw_app_meta_data, raw_user_meta_data) "
@@ -119,12 +126,36 @@ async def test_research_dedup_provenance_company_cache_and_watchtower_live() -> 
                 ),
                 {"id": str(u), "email": f"{u}@iitb.ac.in"},
             )
+            role = "admin" if idx == 0 else "student"
+            await sess.execute(
+                text(
+                    "INSERT INTO public.profiles (id, email, full_name, user_role, onboarding_completed) "
+                    "VALUES (:id, :email, :name, :role, TRUE) "
+                    "ON CONFLICT (id) DO UPDATE SET user_role = :role"
+                ),
+                {"id": str(u), "email": f"{u}@iitb.ac.in", "name": f"Test {role}", "role": role},
+            )
+        await sess.execute(
+            text(
+                "INSERT INTO public.platform_runtime_settings (setting_key, is_enabled) "
+                "VALUES ('olostep_live_intelligence', TRUE) "
+                "ON CONFLICT (setting_key) DO UPDATE SET is_enabled = TRUE"
+            )
+        )
 
     try:
         headers = {"Authorization": f"Bearer {_make_token(uid)}"}
         other_headers = {"Authorization": f"Bearer {_make_token(other_uid)}"}
         with TestClient(app) as client:
-            # 1. Research discover persists novel opportunity + provenance
+            # 0. Non-admin student cannot trigger Olostep discovery
+            forbidden_discover = client.post(
+                "/api/v1/research/discover",
+                headers=other_headers,
+                json={"query": "backend intern bengaluru"},
+            )
+            assert forbidden_discover.status_code == 403
+
+            # 1. Admin research discover persists novel opportunity + provenance when armed
             r1 = client.post(
                 "/api/v1/research/discover",
                 headers=headers,
@@ -198,6 +229,13 @@ async def test_research_dedup_provenance_company_cache_and_watchtower_live() -> 
             )
     finally:
         async with db.session_factory() as sess, sess.begin():
+            await sess.execute(
+                text(
+                    "UPDATE public.platform_runtime_settings "
+                    "SET is_enabled = FALSE, active_run_id = NULL "
+                    "WHERE setting_key = 'olostep_live_intelligence'"
+                )
+            )
             await sess.execute(
                 text(
                     "DELETE FROM public.opportunities WHERE source_url LIKE 'https://cloudscale.example.com/%'"

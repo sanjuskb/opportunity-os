@@ -6,6 +6,7 @@ import hashlib
 import logging
 import re
 import time
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -16,6 +17,7 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.config import Settings, settings
 from app.core.errors import ProblemDetailError
 from app.integrations.crustdata import CrustdataClient, CrustdataError
 from app.integrations.olostep import OlostepClient, OlostepError, validate_public_http_url
@@ -28,6 +30,7 @@ from app.models.entities import (
     OpportunityMonitor,
     OpportunitySource,
     Organization,
+    Profile,
 )
 from app.repositories.embeddings import EmbeddingRepository
 from app.schemas.common import (
@@ -39,6 +42,10 @@ from app.schemas.common import (
     OrganizationResponse,
     ResearchDiscoverRequest,
     ResearchDiscoverResponse,
+)
+from app.services.olostep_control import (
+    check_olostep_runtime_active,
+    make_session_activation_checker,
 )
 from app.services.opportunities import OpportunityService
 from app.services.opportunity_text import build_opportunity_embedding_payload
@@ -363,11 +370,39 @@ class IntelligenceService:
         olostep_client: OlostepClient | None = None,
         crustdata_client: CrustdataClient | None = None,
         embedding_adapter: Any | None = None,
+        run_id: UUID | None = None,
+        activation_checker: Callable[[], Awaitable[bool]] | None = None,
+        app_settings: Settings | None = None,
     ) -> None:
         self._session = session
-        self._olostep = olostep_client or OlostepClient()
+        self._settings = app_settings or (
+            olostep_client._settings if olostep_client is not None else settings
+        )
+        self._olostep = olostep_client or OlostepClient(self._settings)
         self._crustdata = crustdata_client or CrustdataClient()
         self._embedding_adapter = embedding_adapter
+        self._run_id = run_id
+        self._activation_checker = activation_checker
+
+    def _effective_activation_checker(self) -> Callable[[], Awaitable[bool]]:
+        if self._activation_checker is not None:
+            return self._activation_checker
+        return make_session_activation_checker(
+            self._session, app_settings=self._settings, run_id=self._run_id
+        )
+
+    async def _assert_olostep_enabled(self) -> None:
+        allowed = await self._effective_activation_checker()()
+        if not allowed:
+            raise ProblemDetailError(
+                status_code=403,
+                problem_type="urn:problem:feature_disabled",
+                title="Live Web Intelligence Disabled",
+                detail=(
+                    "Olostep Live Web Intelligence is OFF or disabled by server policy. "
+                    "An administrator must initiate a one-shot run."
+                ),
+            )
 
     async def _log_olostep_op(
         self,
@@ -382,12 +417,14 @@ class IntelligenceService:
         results_accepted: int = 0,
         results_filtered_noise: int = 0,
         latency_ms: int = 0,
+        credits_consumed: int | None = None,
         error_message: str | None = None,
     ) -> None:
         resolved_uid = None if user_id == UUID(int=0) else user_id
         self._session.add(
             OlostepUsageLog(
                 user_id=resolved_uid,
+                run_id=self._run_id,
                 operation_type=operation_type,
                 query_or_url=query_or_url[:1000],
                 country_code=country_code[:10] if country_code else None,
@@ -397,6 +434,7 @@ class IntelligenceService:
                 results_accepted=results_accepted,
                 results_filtered_noise=results_filtered_noise,
                 latency_ms=latency_ms,
+                credits_consumed=credits_consumed,
                 error_message=error_message[:500] if error_message else None,
             )
         )
@@ -407,112 +445,153 @@ class IntelligenceService:
         payload: ResearchDiscoverRequest,
     ) -> ResearchDiscoverResponse:
         """Search/scrape genuine Environment A web sources via Olostep, filter noise, deduplicate, and persist."""
+        await self._assert_olostep_enabled()
+
         discovered_raw: list[dict[str, str]] = []
         sources_recorded: list[str] = []
         filtered_noise_count = 0
         loc_tag = ", ".join(p for p in (payload.city, payload.state, payload.country) if p)
+        max_results = int(getattr(self._settings, "OLOSTEP_MAX_RESULTS_PER_RUN", 12))
+        bounded_limit = max(1, min(payload.limit, max_results))
+        max_queries = max(1, int(getattr(self._settings, "OLOSTEP_MAX_QUERIES_PER_RUN", 2)))
 
         try:
-            if payload.target_url:
-                t0 = time.monotonic()
-                if payload.deep_crawl:
-                    mapped = await self._olostep.map_site(
-                        payload.target_url, search_query=payload.query
-                    )
-                    map_urls = [
-                        str(u)
-                        for u in ((mapped.get("urls") if isinstance(mapped, dict) else None) or [])[
-                            : payload.limit
-                        ]
-                        if isinstance(u, str)
-                    ]
-                    await self._log_olostep_op(
-                        user_id=user_id,
-                        operation_type="map",
-                        query_or_url=payload.target_url,
-                        country_code="IN" if "india" in payload.country.lower() else None,
-                        location_filter=loc_tag or None,
-                        http_status=self._olostep.last_status_code or 200,
-                        results_found=len(map_urls),
-                        results_accepted=len(map_urls),
-                        latency_ms=int((time.monotonic() - t0) * 1000),
-                    )
-                    if len(map_urls) >= 2:
-                        await self._olostep.batch_scrape(
-                            [
-                                {"url": u, "custom_id": f"map-{i}"}
-                                for i, u in enumerate(map_urls[:5])
-                            ]
+            async with self._olostep.scoped_activation_checker(
+                self._effective_activation_checker()
+            ):
+                if payload.target_url:
+                    t0 = time.monotonic()
+                    if payload.deep_crawl:
+                        prev_credits = self._olostep.reported_credits_consumed
+                        mapped = await self._olostep.map_site(
+                            payload.target_url, search_query=payload.query
                         )
+                        cur_credits = self._olostep.reported_credits_consumed
+                        call_credits = (
+                            (cur_credits - (prev_credits or 0))
+                            if cur_credits is not None and cur_credits != prev_credits
+                            else None
+                        )
+                        map_urls = [
+                            str(u)
+                            for u in (
+                                (mapped.get("urls") if isinstance(mapped, dict) else None) or []
+                            )[:bounded_limit]
+                            if isinstance(u, str)
+                        ]
                         await self._log_olostep_op(
                             user_id=user_id,
-                            operation_type="batch",
-                            query_or_url=f"batch:{len(map_urls[:5])} urls",
+                            operation_type="map",
+                            query_or_url=payload.target_url,
+                            country_code="IN" if "india" in payload.country.lower() else None,
+                            location_filter=loc_tag or None,
                             http_status=self._olostep.last_status_code or 200,
-                            results_found=len(map_urls[:5]),
-                            results_accepted=len(map_urls[:5]),
+                            results_found=len(map_urls),
+                            results_accepted=len(map_urls),
+                            latency_ms=int((time.monotonic() - t0) * 1000),
+                            credits_consumed=call_credits,
                         )
-                scraped = await self._olostep.scrape(payload.target_url)
-                await self._log_olostep_op(
-                    user_id=user_id,
-                    operation_type="scrape",
-                    query_or_url=scraped.url,
-                    location_filter=loc_tag or None,
-                    http_status=self._olostep.last_status_code or 200,
-                    results_found=1,
-                    results_accepted=1,
-                    latency_ms=int((time.monotonic() - t0) * 1000),
-                )
-                discovered_raw.append(
-                    {
-                        "title": scraped.title
-                        or f"Opportunity at {urlparse(scraped.url).hostname}",
-                        "url": scraped.url,
-                        "description": scraped.markdown[:3500] or "Scraped posting content.",
-                        "source_type": "external_web",
-                        "source_provider": "olostep",
-                        "verified_http": "accessible_verified",
-                    }
-                )
-            else:
-                queries = _build_search_queries(payload)
-                for q_text in queries:
-                    t0 = time.monotonic()
-                    search_res = await self._olostep.search(q_text)
-                    found_n = len(search_res.items)
-                    accepted_n = 0
-                    noise_n = 0
-                    for item in search_res.items[: payload.limit]:
-                        if _is_noise_or_listicle(item.title, item.url):
-                            noise_n += 1
-                            continue
-                        accepted_n += 1
-                        desc_text = item.markdown or item.snippet or item.title
-                        discovered_raw.append(
-                            {
-                                "title": item.title,
-                                "url": item.url,
-                                "description": desc_text,
-                                "source_type": "external_web",
-                                "source_provider": "olostep",
-                                "verified_http": "accessible_verified"
-                                if len(desc_text) >= 180
-                                else "newly_discovered",
-                            }
-                        )
-                    filtered_noise_count += noise_n
+                        if len(map_urls) >= 2:
+                            prev_credits = self._olostep.reported_credits_consumed
+                            await self._olostep.batch_scrape(
+                                [
+                                    {"url": u, "custom_id": f"map-{i}"}
+                                    for i, u in enumerate(map_urls[:5])
+                                ]
+                            )
+                            cur_credits = self._olostep.reported_credits_consumed
+                            batch_credits = (
+                                (cur_credits - (prev_credits or 0))
+                                if cur_credits is not None and cur_credits != prev_credits
+                                else None
+                            )
+                            await self._log_olostep_op(
+                                user_id=user_id,
+                                operation_type="batch",
+                                query_or_url=f"batch:{len(map_urls[:5])} urls",
+                                http_status=self._olostep.last_status_code or 200,
+                                results_found=len(map_urls[:5]),
+                                results_accepted=len(map_urls[:5]),
+                                credits_consumed=batch_credits,
+                            )
+                    prev_credits = self._olostep.reported_credits_consumed
+                    scraped = await self._olostep.scrape(payload.target_url)
+                    cur_credits = self._olostep.reported_credits_consumed
+                    scrape_credits = (
+                        (cur_credits - (prev_credits or 0))
+                        if cur_credits is not None and cur_credits != prev_credits
+                        else None
+                    )
                     await self._log_olostep_op(
                         user_id=user_id,
-                        operation_type="search",
-                        query_or_url=q_text,
-                        country_code="IN" if "india" in payload.country.lower() else None,
+                        operation_type="scrape",
+                        query_or_url=scraped.url,
                         location_filter=loc_tag or None,
                         http_status=self._olostep.last_status_code or 200,
-                        results_found=found_n,
-                        results_accepted=accepted_n,
-                        results_filtered_noise=noise_n,
+                        results_found=1,
+                        results_accepted=1,
                         latency_ms=int((time.monotonic() - t0) * 1000),
+                        credits_consumed=scrape_credits,
                     )
+                    discovered_raw.append(
+                        {
+                            "title": scraped.title
+                            or f"Opportunity at {urlparse(scraped.url).hostname}",
+                            "url": scraped.url,
+                            "description": scraped.markdown[:3500] or "Scraped posting content.",
+                            "source_type": "external_web",
+                            "source_provider": "olostep",
+                            "verified_http": "accessible_verified",
+                        }
+                    )
+                else:
+                    queries = _build_search_queries(payload)[:max_queries]
+                    for q_text in queries:
+                        t0 = time.monotonic()
+                        prev_credits = self._olostep.reported_credits_consumed
+                        search_res = await self._olostep.search(q_text)
+                        cur_credits = self._olostep.reported_credits_consumed
+                        search_credits = (
+                            (cur_credits - (prev_credits or 0))
+                            if cur_credits is not None and cur_credits != prev_credits
+                            else None
+                        )
+                        sliced_items = search_res.items[:bounded_limit]
+                        found_n = len(sliced_items)
+                        accepted_n = 0
+                        noise_n = 0
+                        for item in sliced_items:
+                            if _is_noise_or_listicle(item.title, item.url):
+                                noise_n += 1
+                                continue
+                            accepted_n += 1
+                            desc_text = item.markdown or item.snippet or item.title
+                            discovered_raw.append(
+                                {
+                                    "title": item.title,
+                                    "url": item.url,
+                                    "description": desc_text,
+                                    "source_type": "external_web",
+                                    "source_provider": "olostep",
+                                    "verified_http": "accessible_verified"
+                                    if len(desc_text) >= 180
+                                    else "newly_discovered",
+                                }
+                            )
+                        filtered_noise_count += noise_n
+                        await self._log_olostep_op(
+                            user_id=user_id,
+                            operation_type="search",
+                            query_or_url=q_text,
+                            country_code="IN" if "india" in payload.country.lower() else None,
+                            location_filter=loc_tag or None,
+                            http_status=self._olostep.last_status_code or 200,
+                            results_found=found_n,
+                            results_accepted=accepted_n,
+                            results_filtered_noise=noise_n,
+                            latency_ms=int((time.monotonic() - t0) * 1000),
+                            credits_consumed=search_credits,
+                        )
         except ValueError as exc:
             raise ProblemDetailError(
                 status_code=422,
@@ -542,16 +621,18 @@ class IntelligenceService:
                 crust_jobs = await self._crustdata.search_jobs(
                     payload.query,
                     location=payload.city or payload.country,
-                    limit=min(5, payload.limit),
+                    limit=min(5, bounded_limit),
                 )
                 for cj in crust_jobs:
                     cj_title = str(cj.get("title") or "").strip()
                     cj_url = str(cj.get("url") or "").strip()
                     if not cj_title or not cj_url or _is_noise_or_listicle(cj_title, cj_url):
+                        filtered_noise_count += 1
                         continue
                     try:
                         validate_public_http_url(cj_url, resolve_dns=False)
                     except ValueError:
+                        filtered_noise_count += 1
                         continue
                     cj_comp = str(cj.get("company") or "").strip()
                     cj_loc = str(cj.get("location") or payload.country)
@@ -756,6 +837,7 @@ class IntelligenceService:
         self, *, user_id: UUID | None = None, limit: int = 20
     ) -> dict[str, int]:
         """Re-check public real-world opportunity URLs and update verification lifecycle status."""
+        await self._assert_olostep_enabled()
         stmt = (
             select(Opportunity)
             .where(
@@ -1019,15 +1101,34 @@ class IntelligenceService:
                     detail=str(exc),
                 ) from exc
             criteria["targetUrl"] = safe_url
-            if self._olostep.is_configured:
+            is_admin = False
+            try:
+                prof = (
+                    await self._session.execute(select(Profile).where(Profile.id == user_id))
+                ).scalar_one_or_none()
+                is_admin = prof is not None and (prof.user_role or "student") == "admin"
+            except Exception:  # noqa: BLE001
+                is_admin = False
+
+            runtime_active = await check_olostep_runtime_active(
+                self._session, app_settings=self._settings
+            )
+            if self._olostep.is_configured and is_admin and runtime_active:
                 try:
-                    remote = await self._olostep.create_monitor(
-                        safe_url, frequency=payload.frequency
-                    )
+                    async with self._olostep.scoped_activation_checker(
+                        self._effective_activation_checker()
+                    ):
+                        remote = await self._olostep.create_monitor(
+                            safe_url, frequency=payload.frequency
+                        )
                     if remote.get("id"):
                         criteria["olostepMonitorId"] = str(remote["id"])
+                        criteria["providerSyncStatus"] = "synced"
                 except OlostepError as exc:
                     logger.warning("Olostep remote monitor skipped cleanly: %s", exc)
+                    criteria["providerSyncStatus"] = "local_only"
+            else:
+                criteria["providerSyncStatus"] = "local_only_olostep_off"
 
         monitor = OpportunityMonitor(
             user_id=user_id,
@@ -1105,10 +1206,38 @@ class IntelligenceService:
         self,
         *,
         limit_per_query: int = 8,
-    ) -> dict[str, int]:
-        """Run scheduled Olostep + Crustdata ingestion & active Watchtower monitors."""
+    ) -> dict[str, Any]:
+        """Run scheduled Olostep + Crustdata ingestion & active Watchtower monitors when explicitly enabled."""
+        if not bool(getattr(self._settings, "OLOSTEP_CRON_ENABLED", False)):
+            logger.info(
+                "Scheduled Olostep catalog/monitor sync skipped (OLOSTEP_CRON_ENABLED=false)."
+            )
+            return {
+                "status": "skipped",
+                "reason": "scheduled_olostep_cron_disabled",
+                "discovered": 0,
+                "monitors_checked": 0,
+                "provider_calls": 0,
+            }
+
+        if not await check_olostep_runtime_active(self._session, app_settings=self._settings):
+            logger.info("Scheduled Olostep catalog/monitor sync skipped (runtime flag OFF).")
+            return {
+                "status": "skipped",
+                "reason": "olostep_live_intelligence_off",
+                "discovered": 0,
+                "monitors_checked": 0,
+                "provider_calls": 0,
+            }
+
         if not self._olostep.is_configured:
-            return {"discovered": 0, "monitors_checked": 0}
+            return {
+                "status": "skipped",
+                "reason": "olostep_unconfigured",
+                "discovered": 0,
+                "monitors_checked": 0,
+                "provider_calls": 0,
+            }
 
         total_discovered = 0
         default_configs = (

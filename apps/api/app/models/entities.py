@@ -938,6 +938,80 @@ class SimulationCompany(Base):
     opportunities: Mapped[list[Opportunity]] = relationship(back_populates="simulation_company")
 
 
+class OlostepResearchRun(Base):
+    __tablename__ = "olostep_research_runs"
+    __table_args__ = {"schema": "public"}
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, server_default=func.uuid_generate_v4()
+    )
+    job_id: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    idempotency_key: Mapped[str | None] = mapped_column(Text, nullable=True, unique=True)
+    initiated_by: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.profiles.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="QUEUED")
+    query: Mapped[str] = mapped_column(Text, nullable=False)
+    request_params: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default="{}"
+    )
+    activated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancel_requested_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    cancelled_by: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.profiles.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    provider_calls_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    credits_consumed: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    results_discovered: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    results_accepted: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    results_duplicate: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    results_rejected: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    failure_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class PlatformRuntimeSetting(Base):
+    __tablename__ = "platform_runtime_settings"
+    __table_args__ = {"schema": "public"}
+
+    setting_key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    is_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    active_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.olostep_research_runs.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.profiles.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    metadata_: Mapped[dict[str, Any]] = mapped_column(
+        "metadata", JSONB, nullable=False, server_default="{}"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
 class OlostepUsageLog(Base):
     __tablename__ = "olostep_usage_logs"
     __table_args__ = {"schema": "public"}
@@ -950,6 +1024,11 @@ class OlostepUsageLog(Base):
         ForeignKey("public.profiles.id", ondelete="SET NULL"),
         nullable=True,
     )
+    run_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.olostep_research_runs.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     operation_type: Mapped[str] = mapped_column(String(30), nullable=False)
     query_or_url: Mapped[str] = mapped_column(Text, nullable=False)
     country_code: Mapped[str | None] = mapped_column(String(10), nullable=True)
@@ -959,6 +1038,7 @@ class OlostepUsageLog(Base):
     results_accepted: Mapped[int | None] = mapped_column(Integer, server_default="0")
     results_filtered_noise: Mapped[int | None] = mapped_column(Integer, server_default="0")
     latency_ms: Mapped[int | None] = mapped_column(Integer, server_default="0")
+    credits_consumed: Mapped[int | None] = mapped_column(Integer, nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

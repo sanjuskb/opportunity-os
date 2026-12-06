@@ -14,9 +14,12 @@ import {
   CheckCircle2,
   Globe,
   ExternalLink,
-  RefreshCw,
   FlaskConical,
   Activity,
+  ShieldCheck,
+  AlertTriangle,
+  XCircle,
+  Radio,
 } from 'lucide-react';
 import { DashboardLayout } from '../../components/dashboard/DashboardLayout';
 import { Card, CardContent } from '../../components/ui/Card';
@@ -31,11 +34,14 @@ import {
   useCanonicalCareerPassport,
   useCreateApplication,
   useDiscoverOpportunities,
+  useOlostepControlStatus,
   useOlostepMetrics,
   useOpportunities,
   useSavedOpportunities,
+  useStartOlostepManualRun,
+  useCancelOlostepManualRun,
   useToggleSaveOpportunity,
-  useVerifyOpportunitiesFreshness,
+  useUserProfile,
 } from '@/lib/queries/useOpportunityOs';
 import type { ApiOpportunity } from '@opportunity-os/shared-types';
 
@@ -53,9 +59,10 @@ export default function OpportunitiesPage() {
   const [extraNextCursor, setExtraNextCursor] = useState<string | null>(null);
   const [extraHasMore, setExtraHasMore] = useState<boolean | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [researchBusy, setResearchBusy] = useState(false);
-  const [researchStatus, setResearchStatus] = useState<string | null>(null);
-  const autoSyncedRef = useRef(false);
+  const [confirmLiveFetchOpen, setConfirmLiveFetchOpen] = useState(false);
+  const [controlNotice, setControlNotice] = useState<string | null>(null);
+  const [controlError, setControlError] = useState<string | null>(null);
+  const prevOlostepStatusRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -78,10 +85,14 @@ export default function OpportunitiesPage() {
   });
   const { data: canonicalPassport } = useCanonicalCareerPassport();
   const studentProfile = canonicalPassport?.studentProfile;
+  const { data: userProfile } = useUserProfile();
+  const isAdmin = userProfile?.userRole === 'admin';
   const { data: savedRows } = useSavedOpportunities();
   const { data: applications } = useApplications();
-  const { data: olostepMetrics } = useOlostepMetrics();
-  const verifyFreshness = useVerifyOpportunitiesFreshness();
+  const { data: olostepControl, error: olostepControlError } = useOlostepControlStatus(isAdmin);
+  const { data: olostepMetrics } = useOlostepMetrics(isAdmin);
+  const startOlostepRun = useStartOlostepManualRun();
+  const cancelOlostepRun = useCancelOlostepManualRun();
   const discoverMutation = useDiscoverOpportunities();
   const toggleSave = useToggleSaveOpportunity();
   const createApp = useCreateApplication();
@@ -211,17 +222,44 @@ export default function OpportunitiesPage() {
     );
   };
 
-  const runLiveOlostepResearch = async (overrideQuery?: string) => {
-    if (!user) return;
-    setEnvironmentFilter('real');
-    const q = (overrideQuery ?? buildDefaultResearchQuery()).trim();
-    setResearchBusy(true);
-    setResearchStatus(
-      `Searching live Indian opportunities via Olostep & Crustdata${selectedCity ? ` (${selectedCity})` : ''}...`
-    );
+  useEffect(() => {
+    const curr = olostepControl?.status;
+    const prev = prevOlostepStatusRef.current;
+    prevOlostepStatusRef.current = curr;
+    if ((prev === 'QUEUED' || prev === 'RUNNING') && curr === 'OFF') {
+      void qc.invalidateQueries({ queryKey: ['opportunities'] });
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.olostepMetrics });
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.analyticsOverview });
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.companies });
+    }
+  }, [olostepControl?.status, qc]);
+
+  const isOlostepActive =
+    olostepControl?.status === 'QUEUED' || olostepControl?.status === 'RUNNING';
+  const olostepCooldown = olostepControl?.cooldownRemainingSeconds ?? 0;
+  const canInitiateLiveFetch = Boolean(
+    isAdmin &&
+      olostepControl?.serverAllowed &&
+      olostepControl?.providerConfigured &&
+      !isOlostepActive &&
+      olostepCooldown === 0 &&
+      !startOlostepRun.isPending &&
+      !cancelOlostepRun.isPending
+  );
+
+  const handleConfirmLiveFetch = async () => {
+    if (!isAdmin || !canInitiateLiveFetch) return;
+    setControlError(null);
+    setControlNotice(null);
+    const boundedQuery = buildDefaultResearchQuery().trim().slice(0, 200);
+    const safeQuery = boundedQuery.length >= 2 ? boundedQuery : 'software engineering AI internship India 2026';
+    const idempotencyKey =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `manual-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     try {
-      const res = await apiClient.researchOpportunities({
-        query: q,
+      const updated = await startOlostepRun.mutateAsync({
+        query: safeQuery,
         country: 'India',
         state: selectedState || studentProfile?.state || undefined,
         city: selectedCity || undefined,
@@ -230,42 +268,40 @@ export default function OpportunitiesPage() {
           selectedWorkMode !== 'all'
             ? (selectedWorkMode as 'onsite' | 'hybrid' | 'remote')
             : undefined,
-        skills: studentProfile?.skills?.slice(0, 5),
-        limit: 12,
+        limit: 10,
         enrichCompanies: true,
+        idempotencyKey,
       });
-      setSemanticHits(res.opportunities);
+      setConfirmLiveFetchOpen(false);
       trackEvent('opportunity_search_performed', {
-        mode: 'olostep',
+        mode: 'olostep_admin_manual',
         environmentFilter: 'real',
-        resultsCount: res.opportunities.length,
-        newlyAdded: res.discoveredCount,
+        jobId: updated.activeRun?.jobId ?? undefined,
       });
-      void qc.invalidateQueries({ queryKey: ['opportunities'] });
-      void qc.invalidateQueries({ queryKey: QUERY_KEYS.olostepMetrics });
-      void qc.invalidateQueries({ queryKey: QUERY_KEYS.analyticsOverview });
-      void qc.invalidateQueries({ queryKey: QUERY_KEYS.companies });
-      setResearchStatus(
-        `Olostep & Crustdata returned ${res.opportunities.length} verified real-world matches (${res.discoveredCount} newly added, ${res.deduplicatedCount} already indexed, ${res.filteredNoiseCount ?? 0} listicles filtered).`
+      setControlNotice(
+        `One-shot Live Web Intelligence run queued (${updated.activeRun?.jobId ?? 'background job'}). Activation resets automatically to OFF on completion.`
       );
     } catch (err) {
-      setResearchStatus(err instanceof Error ? err.message : 'External research unavailable.');
-    } finally {
-      setResearchBusy(false);
+      setConfirmLiveFetchOpen(false);
+      setControlError(
+        err instanceof Error ? err.message : 'Unable to initiate Live Web Intelligence run.'
+      );
     }
   };
 
-  useEffect(() => {
-    if (!user || isLoading || autoSyncedRef.current || semanticHits !== null) return;
-    const realItems = (oppPage?.items ?? []).filter(
-      (i) => i.opportunityEnvironment !== 'simulation' && !i.isSimulated
-    );
-    if (realItems.length <= 2 && environmentFilter === 'real') {
-      autoSyncedRef.current = true;
-      void runLiveOlostepResearch('software engineering AI internship India 2026 apply');
+  const handleCancelLiveFetch = async () => {
+    if (!isAdmin) return;
+    setControlError(null);
+    setConfirmLiveFetchOpen(false);
+    try {
+      await cancelOlostepRun.mutateAsync();
+      setControlNotice('Live Web Intelligence turned OFF and active run cancellation requested.');
+    } catch (err) {
+      setControlError(
+        err instanceof Error ? err.message : 'Failed to disable or cancel Live Web Intelligence run.'
+      );
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, isLoading, oppPage?.items?.length, environmentFilter]);
+  };
 
   return (
     <DashboardLayout>
@@ -287,7 +323,8 @@ export default function OpportunitiesPage() {
               type="button"
               onClick={() => {
                 setSemanticHits(null);
-                setResearchStatus(null);
+                setControlNotice(null);
+                setControlError(null);
                 setEnvironmentFilter('real');
               }}
               className={`px-3 py-1.5 rounded-lg font-semibold transition ${
@@ -300,7 +337,8 @@ export default function OpportunitiesPage() {
               type="button"
               onClick={() => {
                 setSemanticHits(null);
-                setResearchStatus(null);
+                setControlNotice(null);
+                setControlError(null);
                 setEnvironmentFilter('simulation');
               }}
               className={`px-3 py-1.5 rounded-lg font-semibold transition ${
@@ -313,7 +351,8 @@ export default function OpportunitiesPage() {
               type="button"
               onClick={() => {
                 setSemanticHits(null);
-                setResearchStatus(null);
+                setControlNotice(null);
+                setControlError(null);
                 setEnvironmentFilter('all');
               }}
               className={`px-3 py-1.5 rounded-lg font-semibold transition ${
@@ -421,66 +460,226 @@ export default function OpportunitiesPage() {
                 <Search className="h-3.5 w-3.5 mr-1.5" />
                 <span>Semantic Match (pgvector)</span>
               </Button>
-
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!user}
-                isLoading={researchBusy}
-                onClick={() => void runLiveOlostepResearch()}
-              >
-                <Globe className="h-3.5 w-3.5 mr-1.5 text-cyan-400" />
-                <span>Discover Fresh Real Roles (Olostep)</span>
-              </Button>
-
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={!user}
-                isLoading={verifyFreshness.isPending}
-                onClick={() =>
-                  void verifyFreshness.mutateAsync(15).then((r) => {
-                    setResearchStatus(
-                      `URL Liveness Audit: ${r.checked} checked (${r.accessible_verified} active, ${r.expired_or_removed} expired/removed).`
-                    );
-                  })
-                }
-              >
-                <RefreshCw className="h-3.5 w-3.5 mr-1.5 text-emerald-400" />
-                <span>Verify Link Freshness</span>
-              </Button>
             </div>
 
-            <div className="text-xs text-slate-400 font-mono">
-              Showing <span className="text-cyan-400 font-bold">{filteredOpportunities.length}</span> matches
+            <div className="flex items-center gap-4 text-xs text-slate-400 font-mono">
+              <Link
+                href="/sandbox/companies"
+                className="text-violet-300 hover:underline inline-flex items-center gap-1 font-sans font-semibold"
+              >
+                <FlaskConical className="h-3.5 w-3.5" />
+                <span>Env B Sandbox</span>
+              </Link>
+              <span>
+                Showing <span className="text-cyan-400 font-bold">{filteredOpportunities.length}</span> matches
+              </span>
             </div>
           </div>
         </div>
 
-        {olostepMetrics && environmentFilter !== 'simulation' && (
-          <div className="rounded-xl border border-slate-800 bg-[#0A0F1A] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-300">
-            <div className="flex items-center gap-2">
-              <Activity className="h-4 w-4 text-cyan-400" />
-              <span className="font-semibold text-white">Olostep Intelligence Telemetry:</span>
-              <span>{olostepMetrics.totalCalls} calls</span>
-              <span>•</span>
-              <span className="text-emerald-400">{olostepMetrics.totalAccepted} verified listings</span>
-              <span>•</span>
-              <span className="text-amber-300">{olostepMetrics.totalFilteredNoise} listicles filtered</span>
-              <span>•</span>
-              <span>{olostepMetrics.avgLatencyMs}ms avg latency</span>
-            </div>
-            <Link href="/sandbox/companies" className="text-violet-300 hover:underline flex items-center gap-1 font-semibold">
-              <FlaskConical className="h-3.5 w-3.5" />
-              <span>Visit Env B Sandbox Companies</span>
-            </Link>
-          </div>
-        )}
+        {isAdmin && environmentFilter !== 'simulation' && (
+          <section
+            aria-label="Live Web Intelligence Administrator Control"
+            className="rounded-xl border border-slate-800 bg-[#0A0F1A] p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Radio
+                    className={`h-4 w-4 ${
+                      isOlostepActive ? 'text-cyan-400 animate-pulse' : 'text-slate-400'
+                    }`}
+                  />
+                  <span className="text-xs font-mono uppercase tracking-wider font-bold text-white">
+                    [ LIVE WEB INTELLIGENCE ]
+                  </span>
+                  <Badge
+                    variant={
+                      olostepControl?.status === 'RUNNING'
+                        ? 'cyan'
+                        : olostepControl?.status === 'QUEUED'
+                        ? 'amber'
+                        : 'slate'
+                    }
+                  >
+                    Status: {olostepControl?.status ?? 'OFF'}
+                  </Badge>
+                  <Badge variant="slate" className="text-[10px]">
+                    <ShieldCheck className="h-3 w-3 mr-1 text-emerald-400" />
+                    Admin One-Shot Control
+                  </Badge>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Manual Olostep web discovery is disabled by default and scheduled polling remains{' '}
+                  {olostepControl?.scheduledCronEnabled ? 'ENABLED' : 'OFF'}. Existing PostgreSQL opportunities remain active.
+                </p>
+              </div>
 
-        {researchStatus && (
-          <div className="p-3 rounded-xl border border-cyan-500/30 bg-cyan-950/20 text-xs text-cyan-200">
-            {researchStatus}
-          </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {isOlostepActive ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={cancelOlostepRun.isPending}
+                    isLoading={cancelOlostepRun.isPending}
+                    onClick={() => void handleCancelLiveFetch()}
+                    className="border-rose-500/40 text-rose-300 hover:bg-rose-950/40"
+                  >
+                    <XCircle className="h-3.5 w-3.5 mr-1.5" />
+                    <span>Cancel &amp; Disable</span>
+                  </Button>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!canInitiateLiveFetch || confirmLiveFetchOpen}
+                    isLoading={startOlostepRun.isPending}
+                    onClick={() => {
+                      setControlError(null);
+                      setControlNotice(null);
+                      setConfirmLiveFetchOpen(true);
+                    }}
+                  >
+                    <Globe className="h-3.5 w-3.5 mr-1.5 text-cyan-400" />
+                    <span>
+                      {olostepCooldown > 0
+                        ? `Cooldown (${olostepCooldown}s)`
+                        : 'Enable & Fetch Once'}
+                    </span>
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {olostepControl && !olostepControl.serverAllowed && (
+              <div className="rounded-lg border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-[11px] text-amber-200 flex items-center gap-2">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                <span>
+                  Deployment permission <code>OLOSTEP_ALLOWED</code> is currently disabled on the server. Activation is blocked fail-closed.
+                </span>
+              </div>
+            )}
+
+            {olostepControl && olostepControl.serverAllowed && !olostepControl.providerConfigured && (
+              <div className="rounded-lg border border-amber-500/30 bg-amber-950/20 px-3 py-2 text-[11px] text-amber-200 flex items-center gap-2">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                <span>
+                  Olostep API provider key is not configured on the backend server.
+                </span>
+              </div>
+            )}
+
+            {confirmLiveFetchOpen && !isOlostepActive && (
+              <div className="rounded-lg border border-cyan-500/40 bg-cyan-950/20 p-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs text-cyan-100 space-y-0.5 max-w-2xl">
+                  <p className="font-semibold">Confirm bounded one-shot Olostep discovery run?</p>
+                  <p className="text-[11px] text-cyan-200/80">
+                    Query: &ldquo;{buildDefaultResearchQuery().trim().slice(0, 200)}&rdquo;. Activation will automatically reset to OFF after this job completes.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    disabled={startOlostepRun.isPending}
+                    isLoading={startOlostepRun.isPending}
+                    onClick={() => void handleConfirmLiveFetch()}
+                  >
+                    Confirm &amp; Fetch Once
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={startOlostepRun.isPending}
+                    onClick={() => setConfirmLiveFetchOpen(false)}
+                  >
+                    Dismiss
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {olostepControl?.activeRun && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-lg border border-cyan-500/30 bg-cyan-950/15 px-3 py-2 text-[11px] text-cyan-100 flex flex-wrap items-center justify-between gap-2"
+              >
+                <span>
+                  Active Job: <code className="text-cyan-300">{olostepControl.activeRun.jobId}</code> · Query: &ldquo;{olostepControl.activeRun.query}&rdquo;
+                </span>
+                <span className="font-mono uppercase text-cyan-300 font-semibold">
+                  {olostepControl.activeRun.status}
+                </span>
+              </div>
+            )}
+
+            {olostepControl?.lastRun && (
+              <div className="rounded-lg border border-slate-800 bg-[#070B14] px-3 py-2.5 flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-300">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-white">Last Manual Run:</span>
+                  <Badge
+                    variant={
+                      olostepControl.lastRun.status === 'COMPLETED'
+                        ? 'emerald'
+                        : olostepControl.lastRun.status === 'CANCELLED'
+                        ? 'amber'
+                        : olostepControl.lastRun.status === 'FAILED'
+                        ? 'danger'
+                        : 'cyan'
+                    }
+                  >
+                    {olostepControl.lastRun.status}
+                  </Badge>
+                  <span>Discovered: {olostepControl.lastRun.resultsDiscovered}</span>
+                  <span>•</span>
+                  <span className="text-emerald-400">Accepted: {olostepControl.lastRun.resultsAccepted}</span>
+                  <span>•</span>
+                  <span className="text-slate-400">Duplicate: {olostepControl.lastRun.resultsDuplicate}</span>
+                  <span>•</span>
+                  <span className="text-amber-300">Rejected: {olostepControl.lastRun.resultsRejected}</span>
+                  <span>•</span>
+                  <span>Provider calls: {olostepControl.lastRun.providerCallsCount}</span>
+                  {olostepControl.lastRun.creditsConsumed !== null &&
+                    olostepControl.lastRun.creditsConsumed !== undefined && (
+                      <>
+                        <span>•</span>
+                        <span>Credits: {olostepControl.lastRun.creditsConsumed}</span>
+                      </>
+                    )}
+                </div>
+                {olostepMetrics && (
+                  <span className="flex items-center gap-1.5 text-slate-400 font-mono">
+                    <Activity className="h-3.5 w-3.5 text-cyan-400" />
+                    <span>
+                      Historical: {olostepMetrics.totalCalls} calls · {olostepMetrics.totalAccepted} verified
+                    </span>
+                  </span>
+                )}
+              </div>
+            )}
+
+            {olostepControl?.lastRun?.failureReason && (
+              <div className="rounded-lg border border-rose-500/30 bg-rose-950/20 px-3 py-2 text-[11px] text-rose-200">
+                Last run notice: {olostepControl.lastRun.failureReason}
+              </div>
+            )}
+
+            {controlNotice && (
+              <div className="rounded-lg border border-cyan-500/30 bg-cyan-950/20 px-3 py-2 text-[11px] text-cyan-200">
+                {controlNotice}
+              </div>
+            )}
+
+            {(controlError || olostepControlError) && (
+              <div className="rounded-lg border border-rose-500/40 bg-rose-950/30 px-3 py-2 text-[11px] text-rose-200">
+                {controlError ??
+                  (olostepControlError instanceof Error
+                    ? olostepControlError.message
+                    : 'Unable to load Live Web Intelligence control status.')}
+              </div>
+            )}
+          </section>
         )}
 
         {error && (
@@ -497,7 +696,7 @@ export default function OpportunitiesPage() {
           </div>
         ) : filteredOpportunities.length === 0 ? (
           <div className="p-8 rounded-xl border border-slate-800 bg-[#0B0F19] text-center text-xs text-slate-400">
-            No matching opportunities found. Adjust city/mode filters or run Olostep Discovery above.
+            No matching opportunities found. Adjust city, category, or mode filters to browse indexed opportunities.
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4">

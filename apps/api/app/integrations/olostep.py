@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import contextvars
 import hashlib
 import ipaddress
 import json
@@ -10,6 +12,7 @@ import logging
 import re
 import socket
 import time
+from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 from urllib.parse import urlparse
 
@@ -19,6 +22,10 @@ from pydantic import BaseModel, Field
 from app.core.config import Settings, settings
 
 logger = logging.getLogger("opportunity_os.integrations.olostep")
+
+_ACTIVE_CHECKER_VAR: contextvars.ContextVar[Callable[[], Awaitable[bool]] | None] = (
+    contextvars.ContextVar("olostep_activation_checker", default=None)
+)
 
 _PLACEHOLDER_MARKERS = ("placeholder-", "your-", "<your", "changeme", "dummy")
 _BLOCKED_HOSTNAMES = {"localhost", "metadata.google.internal", "metadata"}
@@ -131,9 +138,11 @@ class OlostepClient:
         app_settings: Settings | None = None,
         *,
         transport: httpx.AsyncBaseTransport | None = None,
+        activation_checker: Callable[[], Awaitable[bool]] | None = None,
     ) -> None:
         self._settings = app_settings or settings
         self._transport = transport
+        self._activation_checker = activation_checker
         self._cache: dict[str, tuple[float, dict[str, Any]]] = {}
         self.usage_stats: dict[str, int] = {
             "requests": 0,
@@ -142,8 +151,63 @@ class OlostepClient:
             "credits_consumed": 0,
             "total_latency_ms": 0,
         }
+        self._reported_credits_total: int | None = None
         self.last_status_code: int | None = None
         self.last_error_message: str | None = None
+
+    @property
+    def reported_credits_consumed(self) -> int | None:
+        """Return provider-reported credits consumed across requests, or None if not reported."""
+        return self._reported_credits_total
+
+    @contextlib.asynccontextmanager
+    async def scoped_activation_checker(
+        self, checker: Callable[[], Awaitable[bool]] | None
+    ) -> AsyncIterator[None]:
+        """Bind a request/job-scoped activation checker without mutating shared client state."""
+        if checker is None:
+            yield
+            return
+        token = _ACTIVE_CHECKER_VAR.set(checker)
+        try:
+            yield
+        finally:
+            _ACTIVE_CHECKER_VAR.reset(token)
+
+    async def _ensure_activated(self) -> None:
+        """Fail closed unless deployment policy and runtime PostgreSQL flag both allow Olostep."""
+        if not bool(getattr(self._settings, "OLOSTEP_ALLOWED", False)):
+            raise OlostepError(
+                "Olostep Live Web Intelligence is disabled by server configuration (OLOSTEP_ALLOWED=false).",
+                status_code=403,
+                retryable=False,
+            )
+
+        checker = self._activation_checker or _ACTIVE_CHECKER_VAR.get()
+        if checker is not None:
+            try:
+                allowed = bool(await checker())
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Olostep activation check failed closed (%s).", type(exc).__name__)
+                allowed = False
+            if not allowed:
+                raise OlostepError(
+                    "Olostep Live Web Intelligence is OFF or cancelled (fail-closed).",
+                    status_code=403,
+                    retryable=False,
+                )
+            return
+
+        # Default bare-client fail-closed check against PostgreSQL runtime flag
+        from app.services.olostep_control import check_olostep_runtime_fresh
+
+        allowed = await check_olostep_runtime_fresh(app_settings=self._settings)
+        if not allowed:
+            raise OlostepError(
+                "Olostep Live Web Intelligence is OFF or runtime control unavailable (fail-closed).",
+                status_code=403,
+                retryable=False,
+            )
 
     @property
     def is_configured(self) -> bool:
@@ -172,6 +236,7 @@ class OlostepClient:
         cache_ttl_seconds: int = 900,
         max_retries: int = 2,
     ) -> tuple[dict[str, Any], bool]:
+        await self._ensure_activated()
         if not self.is_configured:
             raise OlostepError(
                 "OLOSTEP_API_KEY is not configured.", status_code=503, retryable=False
@@ -200,10 +265,20 @@ class OlostepClient:
         self.last_error_message = None
         async with httpx.AsyncClient(timeout=30.0, transport=self._transport) as client:
             for attempt in range(max_retries + 1):
+                if attempt > 0:
+                    await self._ensure_activated()
                 try:
                     self.usage_stats["requests"] += 1
                     resp = await client.request(method, url, headers=headers, json=payload)
                     self.last_status_code = resp.status_code
+                    if resp.status_code in {401, 402, 403}:
+                        self.usage_stats["errors"] += 1
+                        self.last_error_message = f"HTTP {resp.status_code}"
+                        raise OlostepError(
+                            f"Olostep API returned HTTP {resp.status_code}",
+                            status_code=resp.status_code,
+                            retryable=False,
+                        )
                     if resp.status_code in {429, 500, 502, 503, 504} and attempt < max_retries:
                         await asyncio.sleep(0.5 * (2**attempt))
                         continue
@@ -219,8 +294,17 @@ class OlostepClient:
                     data = resp.json()
                     parsed: dict[str, Any] = data if isinstance(data, dict) else {"data": data}
                     credits_used = parsed.get("credits_consumed")
-                    if isinstance(credits_used, int):
+                    if isinstance(credits_used, int) and not isinstance(credits_used, bool):
                         self.usage_stats["credits_consumed"] += credits_used
+                        self._reported_credits_total = (
+                            self._reported_credits_total or 0
+                        ) + credits_used
+                    elif isinstance(credits_used, float):
+                        int_credits = int(credits_used)
+                        self.usage_stats["credits_consumed"] += int_credits
+                        self._reported_credits_total = (
+                            self._reported_credits_total or 0
+                        ) + int_credits
                     if key:
                         self._cache[key] = (time.monotonic() + cache_ttl_seconds, parsed)
                     return parsed, False

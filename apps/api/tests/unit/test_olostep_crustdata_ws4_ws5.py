@@ -11,6 +11,7 @@ from app.core.config import Settings
 from app.integrations.crustdata import CrustdataClient, CrustdataError
 from app.integrations.olostep import (
     OlostepClient,
+    OlostepError,
     sanitize_scraped_text,
     validate_public_http_url,
 )
@@ -96,9 +97,13 @@ async def test_olostep_client_search_scrape_retry_and_cache() -> None:
             )
         return httpx.Response(200, json={"id": "ok-1"})
 
+    async def _always_active() -> bool:
+        return True
+
     client = OlostepClient(
-        Settings(OLOSTEP_API_KEY="olo_live_test_key_123456"),
+        Settings(OLOSTEP_API_KEY="olo_live_test_key_123456", OLOSTEP_ALLOWED=True),
         transport=httpx.MockTransport(_handler),
+        activation_checker=_always_active,
     )
 
     # First search retries 429 cleanly -> succeeds on attempt 2; SSRF internal link filtered out
@@ -128,6 +133,71 @@ async def test_olostep_client_search_scrape_retry_and_cache() -> None:
     assert batch_res["id"] == "ok-1"
     mon_res = await client.create_monitor("https://openlab.org/careers", frequency="daily")
     assert mon_res["id"] == "ok-1"
+
+
+@pytest.mark.asyncio
+async def test_olostep_client_fail_closed_gate() -> None:
+    calls = 0
+    retry_toggle = True
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(429, json={"error": "rate_limited"})
+
+    async def _inactive() -> bool:
+        return False
+
+    async def _exploding() -> bool:
+        raise RuntimeError("database unavailable")
+
+    async def _toggling() -> bool:
+        return retry_toggle
+
+    # 1. Server permission OLOSTEP_ALLOWED=False blocks even with active checker
+    blocked_env = OlostepClient(
+        Settings(OLOSTEP_API_KEY="olo_live_test_key_123456", OLOSTEP_ALLOWED=False),
+        transport=httpx.MockTransport(_handler),
+    )
+    with pytest.raises(OlostepError, match="OLOSTEP_ALLOWED=false"):
+        await blocked_env.search("python intern")
+    assert calls == 0
+
+    # 2. Runtime activation checker False blocks before HTTP
+    blocked_flag = OlostepClient(
+        Settings(OLOSTEP_API_KEY="olo_live_test_key_123456", OLOSTEP_ALLOWED=True),
+        transport=httpx.MockTransport(_handler),
+        activation_checker=_inactive,
+    )
+    with pytest.raises(OlostepError, match="OFF or cancelled"):
+        await blocked_flag.search("python intern")
+    assert calls == 0
+
+    # 3. Checker exception (DB failure) fails closed with zero HTTP calls
+    blocked_db = OlostepClient(
+        Settings(OLOSTEP_API_KEY="olo_live_test_key_123456", OLOSTEP_ALLOWED=True),
+        transport=httpx.MockTransport(_handler),
+        activation_checker=_exploding,
+    )
+    with pytest.raises(OlostepError, match="OFF or cancelled"):
+        await blocked_db.search("python intern")
+    assert calls == 0
+
+    # 4. Cancellation / disable mid-retry blocks retry before second provider HTTP call
+    def _mid_retry_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls, retry_toggle
+        calls += 1
+        retry_toggle = False
+        return httpx.Response(429, json={"error": "rate_limited"})
+
+    toggling_client = OlostepClient(
+        Settings(OLOSTEP_API_KEY="olo_live_test_key_123456", OLOSTEP_ALLOWED=True),
+        transport=httpx.MockTransport(_mid_retry_handler),
+        activation_checker=_toggling,
+    )
+    with pytest.raises(OlostepError, match="OFF or cancelled"):
+        await toggling_client.search("python intern")
+    assert calls == 1
 
 
 @pytest.mark.asyncio

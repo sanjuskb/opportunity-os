@@ -155,6 +155,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
   const adminNavItems = [
     { label: 'Verification Review', href: '/admin/verifications', icon: ShieldCheck, badge: 'Admin' },
+    { label: 'Opportunities', href: '/opportunities', icon: Search, badge: 'Env A' },
     { label: 'Agent Control Center', href: '/agent-control-center', icon: Network },
     { label: 'Settings', href: '/settings', icon: Settings },
   ];

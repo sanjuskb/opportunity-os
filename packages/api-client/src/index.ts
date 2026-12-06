@@ -44,6 +44,8 @@ import type {
   SandboxSubmissionResult,
   SimulationCompanyRecord,
   StudentProfileUpsertPayload,
+  OlostepControlStatusRecord,
+  OlostepManualRunPayload,
   OlostepMetricsRecord,
   UniversityAuditLogItem,
   UniversityConsentRecord,
@@ -608,6 +610,25 @@ export class OpportunityApiClient {
 
   async getOlostepMetrics(): Promise<OlostepMetricsRecord> {
     return this.request<OlostepMetricsRecord>('/research/olostep/metrics');
+  }
+
+  async getOlostepControlStatus(): Promise<OlostepControlStatusRecord> {
+    return this.request<OlostepControlStatusRecord>('/research/olostep/status');
+  }
+
+  async startOlostepManualRun(
+    payload: OlostepManualRunPayload
+  ): Promise<OlostepControlStatusRecord> {
+    return this.request<OlostepControlStatusRecord>('/research/olostep/run', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async cancelOlostepManualRun(): Promise<OlostepControlStatusRecord> {
+    return this.request<OlostepControlStatusRecord>('/research/olostep/cancel', {
+      method: 'POST',
+    });
   }
 
   async verifyRealOpportunitiesFreshness(

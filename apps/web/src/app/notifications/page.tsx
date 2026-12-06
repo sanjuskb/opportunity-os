@@ -53,7 +53,9 @@ export default function NotificationsPage() {
       });
       setTargetOrg('');
       setTargetUrl('');
-      setMonMsg('Watchtower monitor created cleanly (Olostep + ARQ scheduled sync).');
+      setMonMsg(
+        'Watchtower monitor saved to PostgreSQL (automatic Olostep background polling remains OFF until activated by an administrator).'
+      );
     } catch (err) {
       setMonMsg(err instanceof Error ? err.message : 'Unable to create monitor.');
     }

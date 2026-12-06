@@ -850,6 +850,58 @@ export interface OlostepMetricsRecord {
   }>;
 }
 
+export type OlostepControlStatusType =
+  | 'OFF'
+  | 'QUEUED'
+  | 'RUNNING'
+  | 'COMPLETED'
+  | 'FAILED'
+  | 'CANCELLED';
+
+export interface OlostepResearchRunSummary {
+  id: string;
+  jobId: string;
+  status: 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+  query: string;
+  initiatedBy: string;
+  activatedAt: string;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  cancelRequestedAt?: string | null;
+  providerCallsCount: number;
+  creditsConsumed?: number | null;
+  resultsDiscovered: number;
+  resultsAccepted: number;
+  resultsDuplicate: number;
+  resultsRejected: number;
+  failureReason?: string | null;
+}
+
+export interface OlostepControlStatusRecord {
+  serverAllowed: boolean;
+  providerConfigured: boolean;
+  liveIntelligenceEnabled: boolean;
+  scheduledCronEnabled: boolean;
+  status: OlostepControlStatusType;
+  cooldownRemainingSeconds: number;
+  activeRun?: OlostepResearchRunSummary | null;
+  lastRun?: OlostepResearchRunSummary | null;
+  updatedAt?: string | null;
+}
+
+export interface OlostepManualRunPayload {
+  query?: string;
+  targetUrl?: string;
+  country?: string;
+  state?: string;
+  city?: string;
+  category?: string;
+  workMode?: 'onsite' | 'hybrid' | 'remote';
+  limit?: number;
+  enrichCompanies?: boolean;
+  idempotencyKey?: string;
+}
+
 export interface SimulationCompanyRecord {
   id: string;
   slug: string;

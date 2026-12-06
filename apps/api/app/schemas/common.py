@@ -568,6 +568,64 @@ class OlostepMetricsResponse(CamelModel):
     recent_logs: list[dict[str, Any]] = []
 
 
+OlostepControlStatusLiteral = Literal[
+    "OFF",
+    "QUEUED",
+    "RUNNING",
+    "COMPLETED",
+    "FAILED",
+    "CANCELLED",
+]
+
+
+class OlostepManualRunRequest(StrictCamelModel):
+    query: str = Field(
+        default="software engineering AI internship India 2026 apply",
+        min_length=2,
+        max_length=200,
+    )
+    target_url: str | None = Field(default=None, max_length=1000)
+    country: str = Field(default="India", max_length=80)
+    state: str | None = Field(default=None, max_length=120)
+    city: str | None = Field(default=None, max_length=120)
+    category: str | None = Field(default=None, max_length=60)
+    work_mode: Literal["onsite", "hybrid", "remote"] | None = None
+    limit: int = Field(default=10, ge=1, le=12)
+    enrich_companies: bool = True
+    idempotency_key: str | None = Field(default=None, min_length=8, max_length=120)
+
+
+class OlostepResearchRunSummary(CamelModel):
+    id: UUID
+    job_id: str
+    status: Literal["QUEUED", "RUNNING", "COMPLETED", "FAILED", "CANCELLED"]
+    query: str
+    initiated_by: UUID
+    activated_at: datetime
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+    cancel_requested_at: datetime | None = None
+    provider_calls_count: int = 0
+    credits_consumed: int | None = None
+    results_discovered: int = 0
+    results_accepted: int = 0
+    results_duplicate: int = 0
+    results_rejected: int = 0
+    failure_reason: str | None = None
+
+
+class OlostepControlStatusResponse(CamelModel):
+    server_allowed: bool
+    provider_configured: bool
+    live_intelligence_enabled: bool
+    scheduled_cron_enabled: bool = False
+    status: OlostepControlStatusLiteral = "OFF"
+    cooldown_remaining_seconds: int = 0
+    active_run: OlostepResearchRunSummary | None = None
+    last_run: OlostepResearchRunSummary | None = None
+    updated_at: datetime | None = None
+
+
 class SimulationCompanyResponse(CamelModel):
     id: UUID
     slug: str

@@ -213,3 +213,21 @@ def test_onboarding_company_verification_and_university_governance_migration() -
         "university_access_audit_logs",
     ):
         assert f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY;" in gov_sql
+
+
+def test_olostep_live_intelligence_control_migration() -> None:
+    ctrl_sql = (MIGRATIONS_DIR / "20261206000001_olostep_live_intelligence_control.sql").read_text(
+        encoding="utf-8"
+    )
+    assert "CREATE TABLE IF NOT EXISTS public.olostep_research_runs" in ctrl_sql
+    assert "CREATE TABLE IF NOT EXISTS public.platform_runtime_settings" in ctrl_sql
+    assert "uq_olostep_research_runs_single_active" in ctrl_sql
+    assert "WHERE status IN ('QUEUED', 'RUNNING')" in ctrl_sql
+    assert "'olostep_live_intelligence'" in ctrl_sql
+    assert "is_enabled BOOLEAN NOT NULL DEFAULT FALSE" in ctrl_sql
+    assert "ALTER TABLE public.olostep_research_runs ENABLE ROW LEVEL SECURITY;" in ctrl_sql
+    assert "ALTER TABLE public.platform_runtime_settings ENABLE ROW LEVEL SECURITY;" in ctrl_sql
+    assert "REVOKE ALL ON public.olostep_research_runs FROM anon, authenticated;" in ctrl_sql
+    assert "REVOKE ALL ON public.platform_runtime_settings FROM anon, authenticated;" in ctrl_sql
+    assert "ADD COLUMN IF NOT EXISTS run_id UUID" in ctrl_sql
+    assert "ADD COLUMN IF NOT EXISTS credits_consumed INT" in ctrl_sql

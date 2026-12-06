@@ -70,6 +70,7 @@ from app.schemas.common import (
 from app.services.eligibility import EligibilityService
 from app.services.intelligence import IntelligenceService
 from app.services.interview import create_starter_interview_session
+from app.services.olostep_control import check_olostep_runtime_active, require_admin_profile
 from app.services.opportunities import OpportunityService
 from app.services.resumes import ResumeService
 
@@ -340,7 +341,7 @@ def build_autonomous_career_graph(
         max_cands = int(state.get("max_candidates", 6))
         query = str(state.get("query") or "software engineering internship")
 
-        if state.get("enable_web_research"):
+        if state.get("enable_web_research") and await check_olostep_runtime_active(db_session):
             try:
                 intel = IntelligenceService(
                     db_session,
@@ -1161,6 +1162,16 @@ class AgentOrchestratorService:
 
     async def launch_workflow(self, user_id: UUID, req: AgentRunRequest) -> AgentRunResponse:
         """Create a persisted AgentSession and execute LangGraph until M11 interrupt or END."""
+        if req.enable_web_research:
+            await require_admin_profile(self._session, user_id)
+            if not await check_olostep_runtime_active(self._session):
+                raise ProblemDetailError(
+                    status_code=403,
+                    problem_type="urn:problem:feature_disabled",
+                    title="Live Web Intelligence Disabled",
+                    detail="Olostep live web research is OFF and cannot be enabled by agent runs.",
+                )
+
         if req.run_playwright and req.target_opportunity_id is not None:
             opp = await OpportunityRepository(self._session).get_by_id(req.target_opportunity_id)
             if opp is not None:

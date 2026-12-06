@@ -38,6 +38,7 @@ from app.core.security_middleware import rate_limit
 from app.db.session import get_db_session
 from app.models.entities import AgentSession, BrowserExecutionLog
 from app.schemas.common import CamelModel, StrictCamelModel
+from app.services.olostep_control import check_olostep_runtime_active, require_admin_profile
 
 ops_router = APIRouter(tags=["Automation & Jobs"])
 
@@ -377,8 +378,21 @@ async def enqueue_background_job(
     request: Request,
     payload: JobEnqueueRequest,
     current_user: _AuthenticatedUser,
+    session: _DbSession,
 ) -> JobStatusResponse:
     """Enqueue an ARQ background worker job cleanly onto Redis."""
+    if payload.job_type == "run_olostep_research_job":
+        await require_admin_profile(session, current_user.user_id)
+        if not await check_olostep_runtime_active(session):
+            raise ProblemDetailError(
+                status_code=403,
+                problem_type="urn:problem:feature_disabled",
+                title="Live Web Intelligence Disabled",
+                detail=(
+                    "Olostep Live Web Intelligence is OFF. Use POST /api/v1/research/olostep/run "
+                    "as an administrator to initiate a bounded one-shot run."
+                ),
+            )
     job_id = f"{payload.job_type}:{uuid4()}"
     redis_client = getattr(request.app.state, "redis_client", None)
     args: tuple[Any, ...]
