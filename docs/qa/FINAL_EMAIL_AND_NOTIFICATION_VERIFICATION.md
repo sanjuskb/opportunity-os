@@ -9,7 +9,7 @@
 
 | Check | Test Method & Input | Observed Outcome | Status |
 |---|---|---|---|
-| Supabase OTP & Recovery Email Delivery (`Resend` SMTP) | Requested live OTP (`25211a0571@bvrit.ac.in`) & recovery link after scanner-safe template update | User received OTP `791641` and recovery emails in Gmail and completed login + password reset end-to-end | **PASS** |
+| Supabase OTP & Recovery Email Delivery (`Resend` SMTP) | Requested live OTP (`demo.student@example.com`) & recovery link after scanner-safe template update | User received OTP `000000` and recovery emails in Gmail and completed login + password reset end-to-end | **PASS** |
 | n8n Notification Workflows (`WF-05`, `WF-06a`, `WF-06b`, `WF-02`, `WF-04`, `WF-07`) | Audited live executions triggered by resume, approval, and sandbox submit journeys (`17:46`–`18:31 IST`) | Executions `#155`, `#157`, `#158`, `#162`, `#164`, `#166`, `#169`, `#171`, `#173`, `#175`, `#177`, `#179` completed `Success` (`3.06s`–`5.06s`) | **PASS** |
 | RFC 8058 Unsubscribe Validation | `GET /api/v1/preferences/unsubscribe?token=invalid_test_token` and missing-token `GET` | Returned structured **`400`** (`Invalid or Expired Unsubscribe Link`, `application/problem+json`) and **`422`** (`Field required`), `0` unhandled `500` errors | **PASS** |
 | Quiet Hours & Notification Preferences Persistence | Changed `quietHoursEnd` `7 -> 8` on `/settings`, saved, hard-reloaded, restored `8 -> 7` | `PUT /api/v1/users/me/preferences` **`200`**, persisted across hard reload, cleanly restored to `emailDigest: true`, `quietHoursStart: 22`, `quietHoursEnd: 7`, `unsubscribedAll: false` | **PASS** |

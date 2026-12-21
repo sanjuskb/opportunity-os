@@ -377,7 +377,7 @@ export default function SettingsPage() {
             <CardContent className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Input label="Full Name" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
-                <Input label="Phone Number" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 9876543210" />
+                <Input label="Phone Number" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 90000 00000" />
                 <Input label="GitHub URL" value={githubUrl} onChange={(e) => setGithubUrl(e.target.value)} placeholder="https://github.com/..." />
                 <Input label="LinkedIn URL" value={linkedinUrl} onChange={(e) => setLinkedinUrl(e.target.value)} placeholder="https://linkedin.com/in/..." />
                 <Input label="College / University" value={collegeName} onChange={(e) => setCollegeName(e.target.value)} />
@@ -558,7 +558,7 @@ export default function SettingsPage() {
                   label="WhatsApp Number (optional update; re-triggers verification)"
                   value={whatsappPhone}
                   onChange={(e) => setWhatsappPhone(e.target.value)}
-                  placeholder="+91 9876543210"
+                  placeholder="+91 90000 00000"
                 />
               )}
 

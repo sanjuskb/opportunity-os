@@ -75,8 +75,8 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
   const notifications = liveNotifications ?? [];
   const unreadNotifications = notifications.filter((n) => !n.isRead).length;
-  const displayName = userProfile?.fullName || user?.email?.split('@')[0] || 'Student';
-  const displayCollege = studentProfile?.collegeName || user?.email || 'NexteRaS Workspace';
+  const displayName = userProfile?.fullName || 'Student Profile';
+  const displayCollege = studentProfile?.collegeName || 'NexteRaS Career OS';
 
   const handleRoleChange = (role: UserRole) => {
     if (role === 'student') {

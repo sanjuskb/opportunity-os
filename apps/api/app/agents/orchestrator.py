@@ -828,9 +828,15 @@ def build_autonomous_career_graph(
 
         # Structured dry-run preparation without live browser launch
         stu = state.get("student_summary") or {}
+        raw_email = str(stu.get("email") or "").strip()
+        if "@" in raw_email:
+            local, domain = raw_email.split("@", 1)
+            masked_email = f"{local[:2]}***@{domain}"
+        else:
+            masked_email = ""
         filled = {
             "full_name": str(stu.get("fullName") or "NexteRaS Student"),
-            "email": str(stu.get("email") or ""),
+            "email": masked_email,
             "college": str(stu.get("collegeName") or ""),
             "degree": str(stu.get("degree") or ""),
         }

@@ -73,7 +73,7 @@
     },
     "S04_careerPassportSettingsSync": {
       "status": "PASS",
-      "details": "Verified bidirectional PostgreSQL persistence between /career-passport (CGPA 8.95, Docker) and /settings (phone +919820155119, Pune)."
+      "details": "Verified bidirectional PostgreSQL persistence between /career-passport (CGPA 8.95, Docker) and /settings (phone +91 90000 00000, Pune)."
     },
     "S05_envADiscoveryAndEligibility": {
       "status": "PASS",

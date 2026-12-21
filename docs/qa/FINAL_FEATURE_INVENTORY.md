@@ -2,7 +2,7 @@
 
 **Audit Baseline Commit:** `f387c6977a5a24fed3b2989aea9fff6b94a30469` -> **Final Audited & Verified HEAD:** `a6b8b6aaaa3de32b8edabaff3e4982c4fdb463c0` (`a6b8b6a` across all 7 permanent branches)  
 **Production URLs:** `https://nexteras.terrafluxapp.xyz` (Vercel) | `https://api.nexteras.terrafluxapp.xyz` (Railway)  
-**Audit Method:** Live authenticated Chrome browser testing (`25211a0571@bvrit.ac.in`) + API/PostgreSQL/Supabase/Railway/Sentry/PostHog/n8n cross-verification + Immediate root-cause fixing + Automated monorepo/backend/ML regression suites.
+**Audit Method:** Live authenticated Chrome browser testing (`demo.student@example.com`) + API/PostgreSQL/Supabase/Railway/Sentry/PostHog/n8n cross-verification + Immediate root-cause fixing + Automated monorepo/backend/ML regression suites.
 
 ---
 
@@ -53,10 +53,10 @@ Codebase scan across `apps/web/src/`, `apps/api/app/`, `ml/src/`, and `infra/n8n
 | ID | Feature | Route / Backend | Implemented? | Final Status | Actual Evidence |
 |---|---|---|---|---|---|
 | `AUTH-01` | Email Registration UI & Client Guard | `/register`, Supabase `signUp` | Yes | `PARTIAL` | Role tabs, toggle, 9 languages, `<8` char password block verified (`0` network calls); live new-user registration skipped per user preference |
-| `AUTH-02` | Email OTP Sign-In & Replay Protection | `/login`, Supabase `signInWithOtp` / `verifyOtp` | Yes | `PASS` | `POST /otp` `200`, 60s cooldown, user OTP `791641` -> `/verify` `200` -> `/overview`, replay `403 otp_expired`, reload persisted |
+| `AUTH-02` | Email OTP Sign-In & Replay Protection | `/login`, Supabase `signInWithOtp` / `verifyOtp` | Yes | `PASS` | `POST /otp` `200`, 60s cooldown, user OTP `000000` -> `/verify` `200` -> `/overview`, replay `403 otp_expired`, reload persisted |
 | `AUTH-03` | Email + Password Sign-In & Logout | `/login`, `/settings`, Supabase `signOut` | Yes | `PASS` | Wrong password `400 invalid_credentials`, `POST /logout` `204`, user verified live password login into `/overview` |
 | `AUTH-04` | Forgot Password, `/reset-password` & Recovery OTP | `/forgot-password`, `/reset-password`, `/auth/callback`, `/settings#password-security` | Yes | `RETEST PASSED` | `031e78f` + scanner-safe Supabase `TokenHash`/`Token` template; zero GET auto-verify; user confirmed end-to-end recovery |
-| `AUTH-05`..`AUTH-07` | Google, GitHub & LinkedIn OIDC OAuth + Profile Linking | `/login`, `/auth/callback`, `GET /users/me` | Yes | `PASS` | All 3 real PKCE OAuth flows redirected `307->/overview`, linked to canonical user `2d2b67f6...` (`["email","google","github","linkedin_oidc"]`) |
+| `AUTH-05`..`AUTH-07` | Google, GitHub & LinkedIn OIDC OAuth + Profile Linking | `/login`, `/auth/callback`, `GET /users/me` | Yes | `PASS` | All 3 real PKCE OAuth flows redirected `307->/overview`, linked to canonical user `00000000...` (`["email","google","github","linkedin_oidc"]`) |
 | `AUTH-08` | Edge Route Protection, Open-Redirect Guard, CORS & API `401`/`403` | `middleware.ts`, `route-guard.ts`, `security.py`, `portals.py` | Yes | `PASS` | `15/15` SSR routes `307->/login`, `/login?next=//evil.com` safe, `3/3` callback errors safe, evil CORS `400`, `8/8` APIs `401`, student->company/university `403` |
 
 ### C. Authenticated Student Workspace, Resumes & Career Passport (`STU-01`..`STU-09`)

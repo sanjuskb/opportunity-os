@@ -1,6 +1,6 @@
 # NexteRaS — Final End-to-End Student Journey Report
 
-**Primary Student Persona:** `sanjay` (`25211a0571@bvrit.ac.in`, canonical UUID `2d2b67f6-af4f-4727-86ac-9975426dbfa5`)  
+**Primary Student Persona:** `sanjay` (`demo.student@example.com`, canonical UUID `00000000-0000-0000-0000-000000000000`)  
 **Audited Commit Range:** `f387c69` -> `a6b8b6a` (`a6b8b6aaaa3de32b8edabaff3e4982c4fdb463c0`)  
 **Test Environment:** Live production Chrome session against `https://nexteras.terrafluxapp.xyz` and `https://api.nexteras.terrafluxapp.xyz`
 
@@ -11,7 +11,7 @@
 | Journey Step | Route(s) | Actions Executed in Chrome | Persistence / Backend Effect | Verdict |
 |---|---|---|---|---|
 | 1. Public Discovery & i18n | `/`, `/about`, `/features`, `/how-it-works`, `/ai-agents`, `/audit-nonexistent-page` | Verified 3D Ecosystem switcher (`Companies`, `Students`, `Reset Overview`), `en->hi->te` persistence across reload, `390x844` drawer, footer nav, branded `404` | `localStorage` + `PATCH /api/v1/users/me`; `0` NexteRaS console errors | **PASS** (after `768caf9` -> `a119bbc`) |
-| 2. Sign-In & Session Persistence | `/login`, `/forgot-password`, `/reset-password`, `/settings` | Email OTP (`791641`), Password (`400` negative + `204` logout + login), Google/GitHub/LinkedIn OIDC callbacks, scanner-safe `/reset-password` | Unified `providers: ["email","google","github","linkedin_oidc"]` on `2d2b67f6...`; session survives reload | **PASS** (after `ad30a3c`/`f5eba6d`) |
+| 2. Sign-In & Session Persistence | `/login`, `/forgot-password`, `/reset-password`, `/settings` | Email OTP (`000000`), Password (`400` negative + `204` logout + login), Google/GitHub/LinkedIn OIDC callbacks, scanner-safe `/reset-password` | Unified `providers: ["email","google","github","linkedin_oidc"]` on `00000000...`; session survives reload | **PASS** (after `ad30a3c`/`f5eba6d`) |
 | 3. Student Overview & Onboarding | `/overview`, `/onboarding` | Checked live KPIs (`185->200` opps), tested Step 2 empty College guard + prefilled Decimal `"8.50"` + `"BVRIT"` advance to Step 3 | `GET /analytics/overview` `200`; `PATCH /career-passport/canonical` `200` | **RETEST PASSED** (`a0a013a`, `8ce388d`) |
 | 4. Career Passport & Role Verification | `/career-passport`, `/role-selection` | Created/reloaded/deleted `[AUDIT-TEST]` item (`35%->50%->35%`), verified `#passport-category` a11y (`0` warnings), inspected Company/University modals | `ensure_for_user` prevents first-run `404` (`1c33198`); `GET /role-requests` `200` | **PASS** (`f3fe1c8`, `5a8e981`) |
 | 5. Resume Upload, Sync, Generation, NLI Tailor, Export & Cleanup | `/resume` | Tested `.exe` (`422`); user uploaded `my_resume.pdf` (`1d4fc29f...`, `28422 B`, `0.819`, CGPA `9.20`); generated Master Resume (`201`); edited summary & reloaded; ATS (`80%`); NLI tailor (`50%`, `1` rejected claim); exported PDF (`1522 B`) & DOCX (`36862 B`); verified auto skill-sync (`audit_sync_test.txt` `45->60`) & `204` cleanup | Private Supabase `resumes` bucket (`signedUrl` `200`); real `my_resume.pdf` untouched; PostgreSQL state clean | **RETEST PASSED** (`8ce388d`, `db88509`, `21d5573`) |

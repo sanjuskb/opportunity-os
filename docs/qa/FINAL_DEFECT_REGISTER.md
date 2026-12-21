@@ -41,7 +41,7 @@
 - **Severity:** `P1`
 - **Feature:** Password Recovery & Scanner-Safe Reset Flow (`AUTH-04`)
 - **Description:** `/forgot-password` pointed users to `/settings` (which lacked a password update form), and `@bvrit.ac.in` institutional link scanners pre-consumed single-use `{{ .ConfirmationURL }}` recovery links before the user opened them, causing `/login?error=missing_oauth_code` / `otp_expired`.
-- **Reproduction steps:** Request password recovery for `25211a0571@bvrit.ac.in` via `/forgot-password` and open the delivered recovery link.
+- **Reproduction steps:** Request password recovery for `demo.student@example.com` via `/forgot-password` and open the delivered recovery link.
 - **Expected result:** Recovery email arrives cleanly, survives corporate/university URL pre-scanners, and lets the user set a new password securely.
 - **Actual result:** Institutional link scanner fetched `ConfirmationURL`, invalidating the OTP token prior to user interaction.
 - **Root cause:** Missing in-app password form, missing public `/reset-password` confirm-button route (`token_hash`), server `/auth/callback` dropping hash fragments, and Supabase template using auto-consumed `ConfirmationURL`.

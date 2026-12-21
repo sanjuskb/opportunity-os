@@ -26,7 +26,7 @@ Inspection via `rg -l -i "n8n|outbox" apps/ packages/ infra/ docs/ supabase/ .gi
 
 ## 2. Existing Workflows & Account Status Discovered in n8n Cloud
 
-Inspected via Chrome remote debugging in the `sanju.skb.191144@gmail.com` browser session (`https://sanjusk.app.n8n.cloud`):
+Inspected via Chrome remote debugging in the `maintainer@example.com` browser session (`https://sanjusk.app.n8n.cloud`):
 
 - **Instance URL:** `https://sanjusk.app.n8n.cloud`
 - **Account Shell Observed Before Session Redirect:**

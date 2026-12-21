@@ -13,7 +13,7 @@
 
 ## 2. Production Configuration & State Left Clean
 1. **Supabase Auth Template Change Kept (`bmaousfsdtqudvmbbhmb`):** Reset Password template uses `{{ .SiteURL }}/reset-password?token_hash={{ .TokenHash }}&type=recovery` with `{{ .Token }}` so `@bvrit.ac.in` email link scanners cannot invalidate single-use recovery links.
-2. **Real Student Data Preserved (`25211a0571@bvrit.ac.in`):** Real uploaded resume `my_resume.pdf` (`1d4fc29f-c2eb-4cdd-8f83-b0f73979cbc6`, `28422 B`) intact; canonical profile (`9.20` CGPA, `completenessScore: 45`, `skills: []`) & quiet hours (`22`–`7`) clean; `pendingApprovals: []`; `0` leftover Env A drafts.
+2. **Real Student Data Preserved (`demo.student@example.com`):** Real uploaded resume `my_resume.pdf` (`1d4fc29f-c2eb-4cdd-8f83-b0f73979cbc6`, `28422 B`) intact; canonical profile (`9.20` CGPA, `completenessScore: 45`, `skills: []`) & quiet hours (`22`–`7`) clean; `pendingApprovals: []`; `0` leftover Env A drafts.
 3. **Environment B Sandbox Submissions Kept (`3` partners):**
    - Deccan (`f509054d-3721-41b8-9634-29f4cdb75691`): **`NX-SBX-2E1A39BE`**
    - Nalanda (`33623f61-22d7-4c7d-9593-301e2e18a259`): **`NX-SBX-2B2BB338`**

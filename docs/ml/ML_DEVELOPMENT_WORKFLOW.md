@@ -31,7 +31,7 @@ To balance intense frontend UI engineering with GPU-heavy machine learning exper
 - **Rule 4:** Git config on both machines uses identical committer credentials:
   ```bash
   git config user.name "sanjuskb"
-  git config user.email "sanju.skb.191144@gmail.com"
+  git config user.email "maintainer@example.com"
   ```
 
 ---

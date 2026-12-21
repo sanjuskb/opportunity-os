@@ -27,7 +27,7 @@
 ### 1.4 Resume Generation, Edit, NLI Tailoring, Versions, Export & Delete (`/resume`)
 - **Defect Caught & Fixed (`8ce388d` -> `d24fb9e`):** Background React Query refetches overwrote unsaved summary edits, UI preferred stale `tailored_summary`, and `/resume` lacked a working Delete mutation (`useDeleteResume`).
 - **Live Retest (`d24fb9e`):**
-  - `POST /api/v1/resumes/generate` (`201`): Synthesized non-hardcoded Master Resume (`B.Tech`, `8.50 CGPA`, `25211a0571@bvrit.ac.in`) from Canonical Career Passport.
+  - `POST /api/v1/resumes/generate` (`201`): Synthesized non-hardcoded Master Resume (`B.Tech`, `8.50 CGPA`, `demo.student@example.com`) from Canonical Career Passport.
   - Edited summary, saved (`PATCH /resumes/{id}` `200`), reloaded — edits persisted in both views.
   - `POST /analyze` (`200`): Returned `80%` ATS score breakdown.
   - `POST /tailor` (`200`): Lexical NLI consistency check scored `50%` and rejected `1` unsupported claim cleanly.

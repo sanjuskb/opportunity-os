@@ -242,7 +242,7 @@ export default function SandboxApplicationPortalPage({
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       className="w-full h-10 rounded-lg border border-slate-800 bg-slate-900 px-3 text-slate-100"
-                      placeholder="student@college.ac.in"
+                      placeholder="demo.student@example.com"
                     />
                   </label>
                 </div>
