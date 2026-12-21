@@ -1,0 +1,3252 @@
+{
+  "dataset_name": "nexteras_opportunity_discovery_benchmark_v3",
+  "version": "3.0.0",
+  "is_synthetic": true,
+  "provenance": "Expanded multi-scenario student query and eligibility benchmark covering Python, Java, Frontend, Backend, Full-Stack, AI/ML, Data Analytics, Cybersecurity, Cloud/DevOps, Product Management, Design, Remote, India city filters, 1st-year/zero-experience constraints, CGPA & batch rules, company-specific queries, duplicates, expired items, and all 9 Indian languages + Hinglish. Strictly synthetic; zero real student PII.",
+  "corpus": [
+    {
+      "doc_id": "exp-opp-py-01",
+      "title": "Python Backend Engineering Intern",
+      "organization": "Razorpay",
+      "domain_family": "python_backend",
+      "type": "internship",
+      "location": "Bengaluru, Karnataka",
+      "work_mode": "onsite",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 7.5,
+      "eligible_batches": [
+        2026,
+        2027
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "B.E.",
+        "M.Tech"
+      ],
+      "eligible_academic_years": [
+        2,
+        3,
+        4
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": false,
+      "required_skills": [
+        "Python",
+        "FastAPI",
+        "PostgreSQL",
+        "Docker"
+      ],
+      "description": "Build low-latency payment ledger microservices in Python, FastAPI, SQLAlchemy, and PostgreSQL in Bengaluru. Open to undergraduates with strong CS fundamentals."
+    },
+    {
+      "doc_id": "exp-opp-py-02",
+      "title": "Python Automation & Data Scripting Intern",
+      "organization": "BrowserStack",
+      "domain_family": "python_backend",
+      "type": "internship",
+      "location": "Remote, India",
+      "work_mode": "remote",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 6.5,
+      "eligible_batches": [
+        2026,
+        2027,
+        2028,
+        2029
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "B.E.",
+        "BCA",
+        "B.Sc"
+      ],
+      "eligible_academic_years": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": true,
+      "required_skills": [
+        "Python",
+        "REST APIs",
+        "Git"
+      ],
+      "description": "Remote beginner-friendly Python internship for 1st and 2nd year students with zero prior work experience. Automate test runners and build CLI scripts."
+    },
+    {
+      "doc_id": "exp-opp-java-01",
+      "title": "Java Spring Boot Backend Intern",
+      "organization": "Flipkart",
+      "domain_family": "java_backend",
+      "type": "internship",
+      "location": "Bengaluru, Karnataka",
+      "work_mode": "hybrid",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 7.5,
+      "eligible_batches": [
+        2026,
+        2027
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "B.E.",
+        "MCA"
+      ],
+      "eligible_academic_years": [
+        3,
+        4
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": false,
+      "required_skills": [
+        "Java",
+        "Spring Boot",
+        "MySQL",
+        "Microservices"
+      ],
+      "description": "Develop supply chain order fulfillment APIs in Java 21, Spring Boot, Kafka, and distributed MySQL shards."
+    },
+    {
+      "doc_id": "exp-opp-java-02",
+      "title": "Core Java Enterprise Systems Intern",
+      "organization": "Zoho",
+      "domain_family": "java_backend",
+      "type": "internship",
+      "location": "Chennai, Tamil Nadu",
+      "work_mode": "onsite",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 6.0,
+      "eligible_batches": [
+        2026,
+        2027,
+        2028
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "B.E.",
+        "BCA",
+        "MCA"
+      ],
+      "eligible_academic_years": [
+        2,
+        3,
+        4
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": false,
+      "required_skills": [
+        "Java",
+        "OOP",
+        "SQL",
+        "Data Structures"
+      ],
+      "description": "Chennai onsite Java internship building SaaS CRM modules with clean object-oriented Java design and SQL tuning."
+    },
+    {
+      "doc_id": "exp-opp-fe-01",
+      "title": "Frontend React & Next.js Intern",
+      "organization": "Cred",
+      "domain_family": "frontend",
+      "type": "internship",
+      "location": "Bengaluru, Karnataka",
+      "work_mode": "onsite",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 7.0,
+      "eligible_batches": [
+        2026,
+        2027,
+        2028
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "B.E.",
+        "B.Des",
+        "BCA"
+      ],
+      "eligible_academic_years": [
+        2,
+        3,
+        4
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": false,
+      "required_skills": [
+        "React",
+        "TypeScript",
+        "Next.js",
+        "Tailwind CSS"
+      ],
+      "description": "Craft high-frame-rate consumer fintech web interfaces in React 19, TypeScript, Next.js App Router, and Tailwind CSS."
+    },
+    {
+      "doc_id": "exp-opp-fe-02",
+      "title": "Remote UI Engineering Intern (HTML/CSS/React)",
+      "organization": "Meesho",
+      "domain_family": "frontend",
+      "type": "internship",
+      "location": "Remote, India",
+      "work_mode": "remote",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 6.0,
+      "eligible_batches": [
+        2027,
+        2028,
+        2029
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "B.E.",
+        "BCA",
+        "B.Sc"
+      ],
+      "eligible_academic_years": [
+        1,
+        2,
+        3
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": true,
+      "required_skills": [
+        "JavaScript",
+        "React",
+        "HTML",
+        "CSS"
+      ],
+      "description": "Work remotely on accessible mobile-first supplier dashboards. Welcomes first-year and second-year applicants with zero prior internships."
+    },
+    {
+      "doc_id": "exp-opp-be-01",
+      "title": "Distributed Backend Engineering Intern",
+      "organization": "Swiggy",
+      "domain_family": "backend",
+      "type": "internship",
+      "location": "Bengaluru, Karnataka",
+      "work_mode": "hybrid",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 7.5,
+      "eligible_batches": [
+        2026,
+        2027
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "B.E."
+      ],
+      "eligible_academic_years": [
+        3,
+        4
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": false,
+      "required_skills": [
+        "Go",
+        "Redis",
+        "PostgreSQL",
+        "Kafka"
+      ],
+      "description": "Scale high-throughput hyperlocal delivery routing services using Go, Redis queues, gRPC, and PostgreSQL."
+    },
+    {
+      "doc_id": "exp-opp-be-02",
+      "title": "Node.js & Express API Developer Intern",
+      "organization": "PhonePe",
+      "domain_family": "backend",
+      "type": "internship",
+      "location": "Pune, Maharashtra",
+      "work_mode": "onsite",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 7.0,
+      "eligible_batches": [
+        2026,
+        2027,
+        2028
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "B.E.",
+        "MCA"
+      ],
+      "eligible_academic_years": [
+        2,
+        3,
+        4
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": false,
+      "required_skills": [
+        "Node.js",
+        "TypeScript",
+        "MongoDB",
+        "Redis"
+      ],
+      "description": "Design resilient webhook processors and merchant settlement APIs with Node.js, TypeScript, and Redis in Pune."
+    },
+    {
+      "doc_id": "exp-opp-fs-01",
+      "title": "Full-Stack Product Engineering Intern",
+      "organization": "Postman",
+      "domain_family": "fullstack",
+      "type": "internship",
+      "location": "Bengaluru, Karnataka",
+      "work_mode": "hybrid",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 7.0,
+      "eligible_batches": [
+        2026,
+        2027
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "B.E.",
+        "M.Tech"
+      ],
+      "eligible_academic_years": [
+        2,
+        3,
+        4
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": false,
+      "required_skills": [
+        "TypeScript",
+        "React",
+        "Node.js",
+        "PostgreSQL"
+      ],
+      "description": "Ship end-to-end API testing workspace features across React frontend and Node.js backend services."
+    },
+    {
+      "doc_id": "exp-opp-fs-02",
+      "title": "Remote Full-Stack Next.js & FastAPI Fellow",
+      "organization": "OpenGrant Labs",
+      "domain_family": "fullstack",
+      "type": "fellowship",
+      "location": "Remote, India",
+      "work_mode": "remote",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 6.5,
+      "eligible_batches": [
+        2026,
+        2027,
+        2028,
+        2029
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "B.E.",
+        "BCA",
+        "B.Sc"
+      ],
+      "eligible_academic_years": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": true,
+      "required_skills": [
+        "Next.js",
+        "TypeScript",
+        "Python",
+        "FastAPI",
+        "PostgreSQL"
+      ],
+      "description": "Open-source fellowship building civic tech portals with Next.js frontend and Python FastAPI backend. Remote across India."
+    },
+    {
+      "doc_id": "exp-opp-aiml-01",
+      "title": "Applied AI & Multilingual NLP Research Intern",
+      "organization": "AI4Bharat (IIT Madras)",
+      "domain_family": "ai_ml",
+      "type": "internship",
+      "location": "Chennai, Tamil Nadu",
+      "work_mode": "onsite",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 8.0,
+      "eligible_batches": [
+        2026,
+        2027
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "B.E.",
+        "M.Tech"
+      ],
+      "eligible_academic_years": [
+        2,
+        3,
+        4
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": false,
+      "required_skills": [
+        "Python",
+        "PyTorch",
+        "Transformers",
+        "NLP"
+      ],
+      "description": "Train Indic speech recognition, neural machine translation, and LLM evaluation pipelines at IIT Madras with high research rigor."
+    },
+    {
+      "doc_id": "exp-opp-aiml-02",
+      "title": "Machine Learning & LLM RAG Systems Intern",
+      "organization": "TCS Research",
+      "domain_family": "ai_ml",
+      "type": "internship",
+      "location": "Hyderabad, Telangana",
+      "work_mode": "hybrid",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 8.5,
+      "eligible_batches": [
+        2026,
+        2027
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "M.Tech"
+      ],
+      "eligible_academic_years": [
+        3,
+        4
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": false,
+      "required_skills": [
+        "Python",
+        "PyTorch",
+        "LangGraph",
+        "pgvector"
+      ],
+      "description": "Build retrieval-augmented generation and hybrid vector search systems in Hyderabad. Strict 8.5+ CGPA prerequisite."
+    },
+    {
+      "doc_id": "exp-opp-aiml-03",
+      "title": "Junior Machine Learning Explorer Intern (First-Year Friendly)",
+      "organization": "Krutrim AI Starter Lab",
+      "domain_family": "ai_ml",
+      "type": "internship",
+      "location": "Remote, India",
+      "work_mode": "remote",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 6.0,
+      "eligible_batches": [
+        2028,
+        2029,
+        2030
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "B.E.",
+        "B.Sc",
+        "BCA"
+      ],
+      "eligible_academic_years": [
+        1,
+        2
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": true,
+      "required_skills": [
+        "Python",
+        "NumPy",
+        "Scikit-Learn"
+      ],
+      "description": "Beginner AI/ML data preparation, classification, and evaluation internship tailored for 1st-year and 2nd-year Indian undergraduates."
+    },
+    {
+      "doc_id": "exp-opp-da-01",
+      "title": "Data Analytics & BI Intern",
+      "organization": "Zomato",
+      "domain_family": "data_analytics",
+      "type": "internship",
+      "location": "Gurugram, Haryana",
+      "work_mode": "onsite",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 6.5,
+      "eligible_batches": [
+        2026,
+        2027,
+        2028
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "B.E.",
+        "B.Sc",
+        "BBA",
+        "B.Com"
+      ],
+      "eligible_academic_years": [
+        2,
+        3,
+        4
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": false,
+      "required_skills": [
+        "SQL",
+        "Python",
+        "Pandas",
+        "Power BI"
+      ],
+      "description": "Analyze restaurant delivery funnels, build cohorts in SQL, and create operational dashboards in Power BI and Tableau."
+    },
+    {
+      "doc_id": "exp-opp-da-02",
+      "title": "Remote Product Data Analyst Intern",
+      "organization": "Groww",
+      "domain_family": "data_analytics",
+      "type": "internship",
+      "location": "Remote, India",
+      "work_mode": "remote",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 7.0,
+      "eligible_batches": [
+        2026,
+        2027,
+        2028
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "B.E.",
+        "B.Sc"
+      ],
+      "eligible_academic_years": [
+        2,
+        3,
+        4
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": true,
+      "required_skills": [
+        "SQL",
+        "Excel",
+        "Python",
+        "A/B Testing"
+      ],
+      "description": "Remote retail investing analytics role writing BigQuery SQL and analyzing A/B experiments."
+    },
+    {
+      "doc_id": "exp-opp-sec-01",
+      "title": "Cybersecurity & Application Security Intern",
+      "organization": "Paytm Security",
+      "domain_family": "cybersecurity",
+      "type": "internship",
+      "location": "New Delhi, Delhi",
+      "work_mode": "hybrid",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 7.0,
+      "eligible_batches": [
+        2026,
+        2027
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "B.E.",
+        "M.Tech"
+      ],
+      "eligible_academic_years": [
+        2,
+        3,
+        4
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": false,
+      "required_skills": [
+        "OWASP",
+        "Burp Suite",
+        "Python",
+        "Linux"
+      ],
+      "description": "Perform web API penetration testing, static vulnerability triage, OWASP Top 10 audits, and IAM hardening in Delhi NCR."
+    },
+    {
+      "doc_id": "exp-opp-sec-02",
+      "title": "SOC Analyst & Cloud Threat Detection Intern",
+      "organization": "QuickHeal Labs",
+      "domain_family": "cybersecurity",
+      "type": "internship",
+      "location": "Pune, Maharashtra",
+      "work_mode": "onsite",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 6.5,
+      "eligible_batches": [
+        2026,
+        2027,
+        2028
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "B.E.",
+        "BCA",
+        "MCA"
+      ],
+      "eligible_academic_years": [
+        2,
+        3,
+        4
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": false,
+      "required_skills": [
+        "SIEM",
+        "Networking",
+        "Linux",
+        "Incident Response"
+      ],
+      "description": "Monitor SIEM telemetry rules, malware indicators, and network packet forensics in Pune."
+    },
+    {
+      "doc_id": "exp-opp-cloud-01",
+      "title": "Cloud Infrastructure & DevOps Intern",
+      "organization": "Freshworks",
+      "domain_family": "cloud_devops",
+      "type": "internship",
+      "location": "Chennai, Tamil Nadu",
+      "work_mode": "hybrid",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 7.0,
+      "eligible_batches": [
+        2026,
+        2027
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "B.E."
+      ],
+      "eligible_academic_years": [
+        3,
+        4
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": false,
+      "required_skills": [
+        "AWS",
+        "Docker",
+        "Kubernetes",
+        "Terraform"
+      ],
+      "description": "Automate EKS Kubernetes clusters, Terraform AWS modules, and GitHub Actions CI/CD pipelines."
+    },
+    {
+      "doc_id": "exp-opp-cloud-02",
+      "title": "Site Reliability & Linux Automation Intern",
+      "organization": "Atlassian India",
+      "domain_family": "cloud_devops",
+      "type": "internship",
+      "location": "Remote, India",
+      "work_mode": "remote",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 7.5,
+      "eligible_batches": [
+        2026,
+        2027
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "B.E.",
+        "M.Tech"
+      ],
+      "eligible_academic_years": [
+        2,
+        3,
+        4
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": true,
+      "required_skills": [
+        "Linux",
+        "Docker",
+        "Prometheus",
+        "CI/CD"
+      ],
+      "description": "Remote DevOps & SRE internship improving observability alerts, Prometheus exporters, and container build speed."
+    },
+    {
+      "doc_id": "exp-opp-pm-01",
+      "title": "Associate Product Management Intern",
+      "organization": "CRED",
+      "domain_family": "product_management",
+      "type": "internship",
+      "location": "Bengaluru, Karnataka",
+      "work_mode": "onsite",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 7.0,
+      "eligible_batches": [
+        2026,
+        2027,
+        2028
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "B.E.",
+        "MBA",
+        "BBA"
+      ],
+      "eligible_academic_years": [
+        2,
+        3,
+        4
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": false,
+      "required_skills": [
+        "Product Strategy",
+        "PRDs",
+        "SQL",
+        "User Research"
+      ],
+      "description": "Write product requirement documents, synthesize user interviews, and prioritize roadmap experiments with engineering."
+    },
+    {
+      "doc_id": "exp-opp-pm-02",
+      "title": "SaaS Product Management Intern",
+      "organization": "Chargebee",
+      "domain_family": "product_management",
+      "type": "internship",
+      "location": "Hyderabad, Telangana",
+      "work_mode": "remote",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 6.5,
+      "eligible_batches": [
+        2026,
+        2027,
+        2028
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "B.E.",
+        "BBA",
+        "MBA"
+      ],
+      "eligible_academic_years": [
+        2,
+        3,
+        4
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": true,
+      "required_skills": [
+        "Product Analytics",
+        "Wireframing",
+        "Roadmapping",
+        "Agile"
+      ],
+      "description": "Remote B2B SaaS product internship mapping billing workflows, funnel metrics, and sprint user stories."
+    },
+    {
+      "doc_id": "exp-opp-design-01",
+      "title": "Product UI/UX Design Intern",
+      "organization": "Swiggy Design",
+      "domain_family": "design",
+      "type": "internship",
+      "location": "Bengaluru, Karnataka",
+      "work_mode": "hybrid",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 6.0,
+      "eligible_batches": [
+        2026,
+        2027,
+        2028
+      ],
+      "eligible_degrees": [
+        "B.Des",
+        "B.Tech",
+        "B.E.",
+        "BFA"
+      ],
+      "eligible_academic_years": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": false,
+      "required_skills": [
+        "Figma",
+        "Design Systems",
+        "Prototyping",
+        "UX Research"
+      ],
+      "description": "Design mobile consumer checkout flows, micro-interactions, and reusable Figma component tokens."
+    },
+    {
+      "doc_id": "exp-opp-design-02",
+      "title": "Remote Graphic & UX Prototyping Intern",
+      "organization": "Canva Partner Studio India",
+      "domain_family": "design",
+      "type": "internship",
+      "location": "Remote, India",
+      "work_mode": "remote",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 6.0,
+      "eligible_batches": [
+        2027,
+        2028,
+        2029
+      ],
+      "eligible_degrees": [
+        "B.Des",
+        "B.Tech",
+        "BCA",
+        "B.Sc"
+      ],
+      "eligible_academic_years": [
+        1,
+        2,
+        3
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": true,
+      "required_skills": [
+        "Figma",
+        "Visual Design",
+        "Wireframing",
+        "Accessibility"
+      ],
+      "description": "Zero-experience-required remote UX internship focused on accessibility audits, Figma prototypes, and design tokens."
+    },
+    {
+      "doc_id": "exp-opp-hyd-01",
+      "title": "Associate Software Development Engineer Intern",
+      "organization": "Microsoft IDC",
+      "domain_family": "fullstack",
+      "type": "internship",
+      "location": "Hyderabad, Telangana",
+      "work_mode": "hybrid",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 8.0,
+      "eligible_batches": [
+        2026,
+        2027
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "B.E.",
+        "M.Tech"
+      ],
+      "eligible_academic_years": [
+        3
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": false,
+      "required_skills": [
+        "C++",
+        "C#",
+        "TypeScript",
+        "System Design"
+      ],
+      "description": "Microsoft Hyderabad summer SWE internship for penultimate-year CS/ECE undergraduates (Batch 2027, 8.0+ CGPA)."
+    },
+    {
+      "doc_id": "exp-opp-mum-01",
+      "title": "FinTech Full-Stack Quant Systems Intern",
+      "organization": "JPMorgan Chase India",
+      "domain_family": "fullstack",
+      "type": "internship",
+      "location": "Mumbai, Maharashtra",
+      "work_mode": "onsite",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 7.5,
+      "eligible_batches": [
+        2026,
+        2027
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "B.E.",
+        "M.Tech"
+      ],
+      "eligible_academic_years": [
+        3,
+        4
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": false,
+      "required_skills": [
+        "Java",
+        "React",
+        "Python",
+        "AWS"
+      ],
+      "description": "Mumbai onsite trading portal engineering internship combining Java services, Python analytics, and React UIs."
+    },
+    {
+      "doc_id": "exp-opp-exp-01",
+      "title": "Experienced Platform Infrastructure Intern (6+ Months Required)",
+      "organization": "Nutanix India",
+      "domain_family": "cloud_devops",
+      "type": "internship",
+      "location": "Bengaluru, Karnataka",
+      "work_mode": "onsite",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": null,
+      "min_cgpa": 7.5,
+      "eligible_batches": [
+        2025,
+        2026
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "M.Tech"
+      ],
+      "eligible_academic_years": [
+        4
+      ],
+      "min_experience_months": 6,
+      "remote_allowed": false,
+      "required_skills": [
+        "Go",
+        "Kubernetes",
+        "Linux",
+        "C"
+      ],
+      "description": "Systems virtualization internship strictly requiring 6+ months prior industry internship experience."
+    },
+    {
+      "doc_id": "exp-opp-py-01-dup",
+      "title": "Python Backend Engineering Intern",
+      "organization": "Razorpay",
+      "domain_family": "python_backend",
+      "type": "internship",
+      "location": "Bengaluru, Karnataka",
+      "work_mode": "onsite",
+      "is_active": true,
+      "expired": false,
+      "duplicate_of": "exp-opp-py-01",
+      "min_cgpa": 7.5,
+      "eligible_batches": [
+        2026,
+        2027
+      ],
+      "eligible_degrees": [
+        "B.Tech",
+        "B.E.",
+        "M.Tech"
+      ],
+      "eligible_academic_years": [
+        2,
+        3,
+        4
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": false,
+      "required_skills": [
+        "Python",
+        "FastAPI",
+        "PostgreSQL",
+        "Docker"
+      ],
+      "description": "Build low-latency payment ledger microservices in Python, FastAPI, SQLAlchemy, and PostgreSQL in Bengaluru."
+    },
+    {
+      "doc_id": "exp-opp-expired-01",
+      "title": "Summer 2024 Archived ML Internship (Expired)",
+      "organization": "LegacyTech",
+      "domain_family": "ai_ml",
+      "type": "internship",
+      "location": "Bengaluru, Karnataka",
+      "work_mode": "onsite",
+      "is_active": false,
+      "expired": true,
+      "duplicate_of": null,
+      "min_cgpa": 6.0,
+      "eligible_batches": [
+        2024
+      ],
+      "eligible_degrees": [
+        "B.Tech"
+      ],
+      "eligible_academic_years": [
+        3,
+        4
+      ],
+      "min_experience_months": 0,
+      "remote_allowed": false,
+      "required_skills": [
+        "Python",
+        "PyTorch",
+        "Machine Learning"
+      ],
+      "description": "Archived closed internship listing from 2024 that must be filtered by active freshness gates."
+    }
+  ],
+  "queries": [
+    {
+      "query_id": "q-py-01",
+      "category": "python",
+      "scenario_tags": [
+        "python",
+        "location_bengaluru"
+      ],
+      "expected_language": "en",
+      "query_text": "python backend fastapi internship in bengaluru",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Bengaluru",
+        "skills": [
+          "Python",
+          "FastAPI",
+          "PostgreSQL"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-py-01"
+      ],
+      "ineligible_trap_doc_ids": [
+        "exp-opp-expired-01"
+      ],
+      "expected_categories": [
+        "python_backend"
+      ],
+      "expected_ranking_behavior": "Prioritize Bengaluru FastAPI backend match before remote scripting",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-py-02",
+      "category": "python",
+      "scenario_tags": [
+        "python",
+        "remote",
+        "first_year",
+        "no_experience"
+      ],
+      "expected_language": "en",
+      "query_text": "beginner python remote internship for first year student no prior experience",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2029,
+        "current_academic_year": 1,
+        "cgpa": 7.0,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Remote",
+        "skills": [
+          "Python",
+          "Git"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-py-02"
+      ],
+      "ineligible_trap_doc_ids": [
+        "exp-opp-py-01"
+      ],
+      "expected_categories": [
+        "python_backend"
+      ],
+      "expected_ranking_behavior": "Filter out Year 2+ Bangalore onsite and prioritize Year 1 remote Python role",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-py-03",
+      "category": "python",
+      "scenario_tags": [
+        "python",
+        "natural_language"
+      ],
+      "expected_language": "en",
+      "query_text": "i know python and docker and want a backend microservice role with sql",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Bengaluru",
+        "skills": [
+          "Python",
+          "Docker",
+          "PostgreSQL"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-py-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "python_backend"
+      ],
+      "expected_ranking_behavior": "Rank FastAPI + PostgreSQL + Docker internship #1",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-py-04",
+      "category": "python",
+      "scenario_tags": [
+        "python",
+        "cgpa_low"
+      ],
+      "expected_language": "en",
+      "query_text": "python internship with cgpa around 6.7",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2028,
+        "current_academic_year": 2,
+        "cgpa": 6.7,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Remote",
+        "skills": [
+          "Python"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-py-02"
+      ],
+      "ineligible_trap_doc_ids": [
+        "exp-opp-py-01"
+      ],
+      "expected_categories": [
+        "python_backend"
+      ],
+      "expected_ranking_behavior": "7.5 CGPA requirement marks exp-opp-py-01 ineligible",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-py-05",
+      "category": "python",
+      "scenario_tags": [
+        "python",
+        "hi"
+      ],
+      "expected_language": "hi",
+      "query_text": "मुझे पायथन और फास्टएपीआई बैकएंड इंटर्नशिप चाहिए बेंगलुरु में",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Bengaluru",
+        "skills": [
+          "Python",
+          "FastAPI"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-py-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "python_backend"
+      ],
+      "expected_ranking_behavior": "Understand Hindi Devnagari + technical keywords",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-java-01",
+      "category": "java",
+      "scenario_tags": [
+        "java",
+        "company_specific",
+        "location_bengaluru"
+      ],
+      "expected_language": "en",
+      "query_text": "java spring boot internship at flipkart",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Bengaluru",
+        "skills": [
+          "Java",
+          "Spring Boot",
+          "MySQL"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-java-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "java_backend"
+      ],
+      "expected_ranking_behavior": "Match Flipkart Java Spring Boot #1",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-java-02",
+      "category": "java",
+      "scenario_tags": [
+        "java",
+        "location_chennai"
+      ],
+      "expected_language": "en",
+      "query_text": "core java software intern chennai zoho",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2028,
+        "current_academic_year": 2,
+        "cgpa": 7.0,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Chennai",
+        "skills": [
+          "Java",
+          "SQL"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-java-02"
+      ],
+      "ineligible_trap_doc_ids": [
+        "exp-opp-java-01"
+      ],
+      "expected_categories": [
+        "java_backend"
+      ],
+      "expected_ranking_behavior": "Second year student matches Zoho Chennai, not Year 3+ Flipkart",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-java-03",
+      "category": "java",
+      "scenario_tags": [
+        "java",
+        "natural_language"
+      ],
+      "expected_language": "en",
+      "query_text": "looking for object oriented java and sql enterprise engineering role",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Chennai",
+        "skills": [
+          "Java",
+          "SQL",
+          "OOP"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-java-02",
+        "exp-opp-java-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "java_backend"
+      ],
+      "expected_ranking_behavior": "Match Java backend openings cleanly",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-java-04",
+      "category": "java",
+      "scenario_tags": [
+        "java",
+        "location_mumbai"
+      ],
+      "expected_language": "en",
+      "query_text": "java and react fintech internship in mumbai",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Mumbai",
+        "skills": [
+          "Java",
+          "React",
+          "AWS"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-mum-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "fullstack"
+      ],
+      "expected_ranking_behavior": "Match Mumbai JPMorgan Java+React role",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-java-05",
+      "category": "java",
+      "scenario_tags": [
+        "java",
+        "te"
+      ],
+      "expected_language": "te",
+      "query_text": "జావా స్ప్రింగ్ బూట్ బ్యాకెండ్ ఇంటర్న్‌షిప్ బెంగళూరులో కావాలి",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Bengaluru",
+        "skills": [
+          "Java",
+          "Spring Boot"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-java-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "java_backend"
+      ],
+      "expected_ranking_behavior": "Understand Telugu query for Java Spring Boot",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-fe-01",
+      "category": "frontend",
+      "scenario_tags": [
+        "frontend",
+        "location_bengaluru"
+      ],
+      "expected_language": "en",
+      "query_text": "react nextjs typescript frontend developer internship",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Bengaluru",
+        "skills": [
+          "React",
+          "TypeScript",
+          "Next.js",
+          "Tailwind CSS"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-fe-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "frontend"
+      ],
+      "expected_ranking_behavior": "Rank Cred Next.js TypeScript frontend role top",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-fe-02",
+      "category": "frontend",
+      "scenario_tags": [
+        "frontend",
+        "remote",
+        "first_year",
+        "no_experience"
+      ],
+      "expected_language": "en",
+      "query_text": "first year student looking for remote react html css frontend internship",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2029,
+        "current_academic_year": 1,
+        "cgpa": 7.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Remote",
+        "skills": [
+          "HTML",
+          "CSS",
+          "JavaScript",
+          "React"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-fe-02"
+      ],
+      "ineligible_trap_doc_ids": [
+        "exp-opp-fe-01"
+      ],
+      "expected_categories": [
+        "frontend"
+      ],
+      "expected_ranking_behavior": "Prioritize Meesho first-year remote UI role over Year 2+ Cred role",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-fe-03",
+      "category": "frontend",
+      "scenario_tags": [
+        "frontend",
+        "company_specific"
+      ],
+      "expected_language": "en",
+      "query_text": "frontend role at cred in bengaluru",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Bengaluru",
+        "skills": [
+          "React",
+          "TypeScript"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-fe-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "frontend"
+      ],
+      "expected_ranking_behavior": "Exact company+domain match",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-fe-04",
+      "category": "frontend",
+      "scenario_tags": [
+        "frontend",
+        "ta"
+      ],
+      "expected_language": "ta",
+      "query_text": "ரியாக்ட் மற்றும் டைப்ஸ்கிரிப்ட் பிரண்டெண்ட் இன்டர்ன்ஷிப்",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Bengaluru",
+        "skills": [
+          "React",
+          "TypeScript"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-fe-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "frontend"
+      ],
+      "expected_ranking_behavior": "Tamil query for React/TypeScript frontend",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-fe-05",
+      "category": "frontend",
+      "scenario_tags": [
+        "frontend",
+        "natural_language"
+      ],
+      "expected_language": "en",
+      "query_text": "i enjoy crafting tailwind responsive web ui apps with modern javascript",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Bengaluru",
+        "skills": [
+          "React",
+          "Tailwind CSS",
+          "JavaScript"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-fe-01",
+        "exp-opp-fe-02"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "frontend"
+      ],
+      "expected_ranking_behavior": "Map UI phrasing to frontend internships",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-be-01",
+      "category": "backend",
+      "scenario_tags": [
+        "backend",
+        "location_bengaluru",
+        "company_specific"
+      ],
+      "expected_language": "en",
+      "query_text": "golang distributed backend redis kafka internship swiggy",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Bengaluru",
+        "skills": [
+          "Go",
+          "Redis",
+          "PostgreSQL"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-be-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "backend"
+      ],
+      "expected_ranking_behavior": "Match Swiggy Go/Redis/Kafka backend",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-be-02",
+      "category": "backend",
+      "scenario_tags": [
+        "backend",
+        "location_pune",
+        "company_specific"
+      ],
+      "expected_language": "en",
+      "query_text": "nodejs typescript backend intern pune phonepe",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Pune",
+        "skills": [
+          "Node.js",
+          "TypeScript",
+          "Redis"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-be-02"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "backend"
+      ],
+      "expected_ranking_behavior": "Match Pune PhonePe Node.js backend",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-be-03",
+      "category": "backend",
+      "scenario_tags": [
+        "backend",
+        "natural_language"
+      ],
+      "expected_language": "en",
+      "query_text": "server side microservices api engineering with queues and postgres",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Bengaluru",
+        "skills": [
+          "Python",
+          "PostgreSQL",
+          "Redis"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-py-01",
+        "exp-opp-be-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "python_backend",
+        "backend"
+      ],
+      "expected_ranking_behavior": "Semantic bridge from server-side queues to backend roles",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-be-04",
+      "category": "backend",
+      "scenario_tags": [
+        "backend",
+        "kn"
+      ],
+      "expected_language": "kn",
+      "query_text": "ಪುಣೆಯಲ್ಲಿ ನೋಡ್ ಜೆಎಸ್ ಬ್ಯಾಕೆಂಡ್ ಇಂಟರ್ನ್‌ಶಿಪ್ ತೋರಿಸಿ",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Pune",
+        "skills": [
+          "Node.js",
+          "TypeScript"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-be-02"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "backend"
+      ],
+      "expected_ranking_behavior": "Kannada query for Pune Node.js backend",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-be-05",
+      "category": "backend",
+      "scenario_tags": [
+        "backend",
+        "graduation_year"
+      ],
+      "expected_language": "en",
+      "query_text": "2028 batch second year backend developer intern",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2028,
+        "current_academic_year": 2,
+        "cgpa": 7.5,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Pune",
+        "skills": [
+          "Node.js",
+          "Java",
+          "Python"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-be-02",
+        "exp-opp-java-02"
+      ],
+      "ineligible_trap_doc_ids": [
+        "exp-opp-be-01"
+      ],
+      "expected_categories": [
+        "backend",
+        "java_backend"
+      ],
+      "expected_ranking_behavior": "Exclude 2026-2027-only Swiggy role for 2028 batch",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-fs-01",
+      "category": "fullstack",
+      "scenario_tags": [
+        "fullstack",
+        "company_specific"
+      ],
+      "expected_language": "en",
+      "query_text": "full stack typescript react nodejs intern postman",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Bengaluru",
+        "skills": [
+          "TypeScript",
+          "React",
+          "Node.js",
+          "PostgreSQL"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-fs-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "fullstack"
+      ],
+      "expected_ranking_behavior": "Match Postman full-stack internship",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-fs-02",
+      "category": "fullstack",
+      "scenario_tags": [
+        "fullstack",
+        "remote",
+        "first_year"
+      ],
+      "expected_language": "en",
+      "query_text": "remote nextjs fastapi postgres full stack fellowship",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2029,
+        "current_academic_year": 1,
+        "cgpa": 7.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Remote",
+        "skills": [
+          "Next.js",
+          "Python",
+          "FastAPI"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-fs-02"
+      ],
+      "ineligible_trap_doc_ids": [
+        "exp-opp-fs-01"
+      ],
+      "expected_categories": [
+        "fullstack"
+      ],
+      "expected_ranking_behavior": "Match OpenGrant remote Next.js+FastAPI fellowship",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-fs-03",
+      "category": "fullstack",
+      "scenario_tags": [
+        "fullstack",
+        "location_hyderabad",
+        "company_specific"
+      ],
+      "expected_language": "en",
+      "query_text": "microsoft idc hyderabad software engineering intern 2027 batch",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.5,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Hyderabad",
+        "skills": [
+          "C++",
+          "TypeScript"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-hyd-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "fullstack"
+      ],
+      "expected_ranking_behavior": "Match Microsoft IDC Hyderabad batch 2027",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-fs-04",
+      "category": "fullstack",
+      "scenario_tags": [
+        "fullstack",
+        "ml"
+      ],
+      "expected_language": "ml",
+      "query_text": "ഫുൾസ്റ്റാക്ക് നെക്സ്റ്റ് ജെഎസ് പൈത്തൺ ഫാസ്റ്റ്എപിഐ റിമോട്ട് ഇന്റേൺഷിപ്പ്",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2028,
+        "current_academic_year": 2,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Remote",
+        "skills": [
+          "Next.js",
+          "FastAPI"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-fs-02"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "fullstack"
+      ],
+      "expected_ranking_behavior": "Malayalam query for remote Next.js+FastAPI",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-fs-05",
+      "category": "fullstack",
+      "scenario_tags": [
+        "fullstack",
+        "natural_language"
+      ],
+      "expected_language": "en",
+      "query_text": "build end to end web platform from react frontend to relational database",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Bengaluru",
+        "skills": [
+          "React",
+          "TypeScript",
+          "PostgreSQL",
+          "Node.js"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-fs-01",
+        "exp-opp-fs-02"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "fullstack"
+      ],
+      "expected_ranking_behavior": "Bridge full-stack phrasing cleanly",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-ai-01",
+      "category": "ai_ml",
+      "scenario_tags": [
+        "ai_ml",
+        "company_specific",
+        "location_chennai"
+      ],
+      "expected_language": "en",
+      "query_text": "indic nlp pytorch transformers research internship ai4bharat iit madras",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.6,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Chennai",
+        "skills": [
+          "Python",
+          "PyTorch",
+          "NLP"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-aiml-01"
+      ],
+      "ineligible_trap_doc_ids": [
+        "exp-opp-expired-01"
+      ],
+      "expected_categories": [
+        "ai_ml"
+      ],
+      "expected_ranking_behavior": "Match AI4Bharat IITM; suppress archived listing",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-ai-02",
+      "category": "ai_ml",
+      "scenario_tags": [
+        "ai_ml",
+        "cgpa_high",
+        "location_hyderabad"
+      ],
+      "expected_language": "en",
+      "query_text": "llm rag pgvector machine learning internship hyderabad tcs research",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.9,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Hyderabad",
+        "skills": [
+          "Python",
+          "PyTorch",
+          "pgvector"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-aiml-02"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "ai_ml"
+      ],
+      "expected_ranking_behavior": "Match TCS Research Hyderabad for high CGPA student",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-ai-03",
+      "category": "ai_ml",
+      "scenario_tags": [
+        "ai_ml",
+        "cgpa_mismatch"
+      ],
+      "expected_language": "en",
+      "query_text": "machine learning research internship hyderabad with cgpa 7.8",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 7.8,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Hyderabad",
+        "skills": [
+          "Python",
+          "PyTorch"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-aiml-03"
+      ],
+      "ineligible_trap_doc_ids": [
+        "exp-opp-aiml-02"
+      ],
+      "expected_categories": [
+        "ai_ml"
+      ],
+      "expected_ranking_behavior": "Exclude 8.5+ TCS Research when student CGPA is 7.8",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-ai-04",
+      "category": "ai_ml",
+      "scenario_tags": [
+        "ai_ml",
+        "first_year",
+        "remote",
+        "no_experience"
+      ],
+      "expected_language": "en",
+      "query_text": "first year python machine learning starter internship remote zero experience",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2029,
+        "current_academic_year": 1,
+        "cgpa": 7.0,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Remote",
+        "skills": [
+          "Python",
+          "NumPy"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-aiml-03"
+      ],
+      "ineligible_trap_doc_ids": [
+        "exp-opp-aiml-02",
+        "exp-opp-aiml-01"
+      ],
+      "expected_categories": [
+        "ai_ml"
+      ],
+      "expected_ranking_behavior": "Rank beginner Krutrim AI starter role top for 1st year",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-ai-05",
+      "category": "ai_ml",
+      "scenario_tags": [
+        "ai_ml",
+        "hinglish"
+      ],
+      "expected_language": "hinglish",
+      "query_text": "mujhe python machine learning aur ai internship chahiye remote me fresher ke liye",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2029,
+        "current_academic_year": 1,
+        "cgpa": 7.4,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Remote",
+        "skills": [
+          "Python",
+          "NumPy"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-aiml-03"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "ai_ml"
+      ],
+      "expected_ranking_behavior": "Understand Hinglish ML fresher query",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-ai-06",
+      "category": "ai_ml",
+      "scenario_tags": [
+        "ai_ml",
+        "bn"
+      ],
+      "expected_language": "bn",
+      "query_text": "পাইথন মেশিন লার্নিং এবং এলএলএম ইন্টার্নশিপ",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.7,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Hyderabad",
+        "skills": [
+          "Python",
+          "PyTorch"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-aiml-02",
+        "exp-opp-aiml-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "ai_ml"
+      ],
+      "expected_ranking_behavior": "Bengali query for Python ML/LLM",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-da-01",
+      "category": "data_analytics",
+      "scenario_tags": [
+        "data_analytics",
+        "location_delhi"
+      ],
+      "expected_language": "en",
+      "query_text": "sql python pandas power bi data analytics intern zomato",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "New Delhi",
+        "skills": [
+          "SQL",
+          "Python",
+          "Pandas",
+          "Power BI"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-da-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "data_analytics"
+      ],
+      "expected_ranking_behavior": "Match Zomato Gurugram/NCR data analytics role",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-da-02",
+      "category": "data_analytics",
+      "scenario_tags": [
+        "data_analytics",
+        "remote"
+      ],
+      "expected_language": "en",
+      "query_text": "remote product data analyst sql a b testing groww",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Remote",
+        "skills": [
+          "SQL",
+          "Python",
+          "Excel"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-da-02"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "data_analytics"
+      ],
+      "expected_ranking_behavior": "Match Groww remote analyst internship",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-da-03",
+      "category": "data_analytics",
+      "scenario_tags": [
+        "data_analytics",
+        "natural_language"
+      ],
+      "expected_language": "en",
+      "query_text": "i work with spreadsheets sql queries cohort funnels and business dashboards",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Remote",
+        "skills": [
+          "SQL",
+          "Excel",
+          "Python"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-da-02",
+        "exp-opp-da-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "data_analytics"
+      ],
+      "expected_ranking_behavior": "Semantic match to BI & Analytics",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-da-04",
+      "category": "data_analytics",
+      "scenario_tags": [
+        "data_analytics",
+        "mr"
+      ],
+      "expected_language": "mr",
+      "query_text": "मला डेटा अ‍ॅनालिटिक्स आणि एसक्यूएल इंटर्नशिप हवी आहे",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Remote",
+        "skills": [
+          "SQL",
+          "Python"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-da-02",
+        "exp-opp-da-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "data_analytics"
+      ],
+      "expected_ranking_behavior": "Marathi query for data analytics + SQL",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-sec-01",
+      "category": "cybersecurity",
+      "scenario_tags": [
+        "cybersecurity",
+        "location_delhi",
+        "company_specific"
+      ],
+      "expected_language": "en",
+      "query_text": "cybersecurity application security owasp burp suite intern delhi paytm",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "New Delhi",
+        "skills": [
+          "OWASP",
+          "Burp Suite",
+          "Python",
+          "Linux"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-sec-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "cybersecurity"
+      ],
+      "expected_ranking_behavior": "Match Paytm AppSec intern in Delhi",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-sec-02",
+      "category": "cybersecurity",
+      "scenario_tags": [
+        "cybersecurity",
+        "location_pune"
+      ],
+      "expected_language": "en",
+      "query_text": "soc analyst siem networking cybersecurity internship pune",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Pune",
+        "skills": [
+          "SIEM",
+          "Networking",
+          "Linux"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-sec-02"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "cybersecurity"
+      ],
+      "expected_ranking_behavior": "Match QuickHeal Labs Pune SOC role",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-sec-03",
+      "category": "cybersecurity",
+      "scenario_tags": [
+        "cybersecurity",
+        "natural_language"
+      ],
+      "expected_language": "en",
+      "query_text": "ethical hacking vulnerability assessment and web api penetration testing intern",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "New Delhi",
+        "skills": [
+          "OWASP",
+          "Linux",
+          "Python"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-sec-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "cybersecurity"
+      ],
+      "expected_ranking_behavior": "Semantic bridge from ethical hacking to AppSec",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-sec-04",
+      "category": "cybersecurity",
+      "scenario_tags": [
+        "cybersecurity",
+        "gu"
+      ],
+      "expected_language": "gu",
+      "query_text": "સાયબર સિક્યુરિટી અને એપ સિક્યુરિટી ઇન્ટર્નશિપ",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "New Delhi",
+        "skills": [
+          "OWASP",
+          "Linux"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-sec-01",
+        "exp-opp-sec-02"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "cybersecurity"
+      ],
+      "expected_ranking_behavior": "Gujarati query for cybersecurity",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-cld-01",
+      "category": "cloud_devops",
+      "scenario_tags": [
+        "cloud_devops",
+        "location_chennai",
+        "company_specific"
+      ],
+      "expected_language": "en",
+      "query_text": "aws docker kubernetes terraform devops intern chennai freshworks",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Chennai",
+        "skills": [
+          "AWS",
+          "Docker",
+          "Kubernetes",
+          "Terraform"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-cloud-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "cloud_devops"
+      ],
+      "expected_ranking_behavior": "Match Freshworks Chennai Cloud/DevOps",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-cld-02",
+      "category": "cloud_devops",
+      "scenario_tags": [
+        "cloud_devops",
+        "remote"
+      ],
+      "expected_language": "en",
+      "query_text": "remote site reliability engineering sre linux docker ci cd intern",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Remote",
+        "skills": [
+          "Linux",
+          "Docker",
+          "CI/CD"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-cloud-02"
+      ],
+      "ineligible_trap_doc_ids": [
+        "exp-opp-exp-01"
+      ],
+      "expected_categories": [
+        "cloud_devops"
+      ],
+      "expected_ranking_behavior": "Match Atlassian remote SRE without requiring 6mo prior exp",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-cld-03",
+      "category": "cloud_devops",
+      "scenario_tags": [
+        "cloud_devops",
+        "experience_check"
+      ],
+      "expected_language": "en",
+      "query_text": "devops kubernetes intern with zero prior experience",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Chennai",
+        "skills": [
+          "AWS",
+          "Docker",
+          "Kubernetes"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-cloud-01",
+        "exp-opp-cloud-02"
+      ],
+      "ineligible_trap_doc_ids": [
+        "exp-opp-exp-01"
+      ],
+      "expected_categories": [
+        "cloud_devops"
+      ],
+      "expected_ranking_behavior": "Reject Nutanix 6+ months required listing when exp=0",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-cld-04",
+      "category": "cloud_devops",
+      "scenario_tags": [
+        "cloud_devops",
+        "experienced"
+      ],
+      "expected_language": "en",
+      "query_text": "systems virtualization go kubernetes intern with 8 months internship experience",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2026,
+        "current_academic_year": 4,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 8,
+        "location": "Bengaluru",
+        "skills": [
+          "Go",
+          "Kubernetes",
+          "Linux"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-exp-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "cloud_devops"
+      ],
+      "expected_ranking_behavior": "Senior 8-mo experienced candidate matches Nutanix",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-pm-01",
+      "category": "product_management",
+      "scenario_tags": [
+        "product_management",
+        "location_bengaluru"
+      ],
+      "expected_language": "en",
+      "query_text": "associate product management intern prd user research cred bengaluru",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Bengaluru",
+        "skills": [
+          "Product Strategy",
+          "PRDs",
+          "SQL"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-pm-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "product_management"
+      ],
+      "expected_ranking_behavior": "Match CRED APM internship",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-pm-02",
+      "category": "product_management",
+      "scenario_tags": [
+        "product_management",
+        "remote"
+      ],
+      "expected_language": "en",
+      "query_text": "remote b2b saas product management intern wireframing agile",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Remote",
+        "skills": [
+          "Product Analytics",
+          "Agile"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-pm-02"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "product_management"
+      ],
+      "expected_ranking_behavior": "Match Chargebee remote SaaS PM",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-pm-03",
+      "category": "product_management",
+      "scenario_tags": [
+        "product_management",
+        "natural_language"
+      ],
+      "expected_language": "en",
+      "query_text": "i want to define product roadmaps talk to customers and collaborate with devs",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Bengaluru",
+        "skills": [
+          "Product Strategy",
+          "User Research"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-pm-01",
+        "exp-opp-pm-02"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "product_management"
+      ],
+      "expected_ranking_behavior": "Semantic bridge to Product Management",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-des-01",
+      "category": "design",
+      "scenario_tags": [
+        "design",
+        "location_bengaluru"
+      ],
+      "expected_language": "en",
+      "query_text": "ui ux product design intern figma design systems bengaluru swiggy",
+      "student_profile": {
+        "degree": "B.Des",
+        "branch": "Design",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Bengaluru",
+        "skills": [
+          "Figma",
+          "Design Systems",
+          "Prototyping"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-design-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "design"
+      ],
+      "expected_ranking_behavior": "Match Swiggy UI/UX Design intern",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-des-02",
+      "category": "design",
+      "scenario_tags": [
+        "design",
+        "remote",
+        "first_year",
+        "no_experience"
+      ],
+      "expected_language": "en",
+      "query_text": "remote ux figma prototyping design intern no experience first year",
+      "student_profile": {
+        "degree": "B.Des",
+        "branch": "Design",
+        "graduation_year": 2029,
+        "current_academic_year": 1,
+        "cgpa": 7.0,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Remote",
+        "skills": [
+          "Figma",
+          "Wireframing"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-design-02"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "design"
+      ],
+      "expected_ranking_behavior": "Match remote Canva Partner UX internship",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-des-03",
+      "category": "design",
+      "scenario_tags": [
+        "design",
+        "natural_language"
+      ],
+      "expected_language": "en",
+      "query_text": "designing mobile wireframes accessible interfaces and user journeys in figma",
+      "student_profile": {
+        "degree": "B.Des",
+        "branch": "Design",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Remote",
+        "skills": [
+          "Figma",
+          "Accessibility"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-design-02",
+        "exp-opp-design-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "design"
+      ],
+      "expected_ranking_behavior": "Semantic match to UX Design roles",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-elig-backlog",
+      "category": "eligibility_backlogs",
+      "scenario_tags": [
+        "eligibility_backlogs"
+      ],
+      "expected_language": "en",
+      "query_text": "python backend internship with 1 active backlog",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 1,
+        "experience_months": 0,
+        "location": "Remote",
+        "skills": [
+          "Python"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-py-02"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "python_backend"
+      ],
+      "expected_ranking_behavior": "Track backlog handling cleanly",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-elig-firstyear-all",
+      "category": "first_year",
+      "scenario_tags": [
+        "first_year",
+        "no_experience"
+      ],
+      "expected_language": "en",
+      "query_text": "first year btech cse student with zero experience seeking coding or ai internship",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2029,
+        "current_academic_year": 1,
+        "cgpa": 7.5,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Remote",
+        "skills": [
+          "Python",
+          "React"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-aiml-03",
+        "exp-opp-py-02",
+        "exp-opp-fe-02",
+        "exp-opp-fs-02"
+      ],
+      "ineligible_trap_doc_ids": [
+        "exp-opp-hyd-01",
+        "exp-opp-exp-01"
+      ],
+      "expected_categories": [
+        "ai_ml",
+        "python_backend",
+        "frontend",
+        "fullstack"
+      ],
+      "expected_ranking_behavior": "First-year friendly filter across tracks",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-loc-hyd",
+      "category": "location_hyderabad",
+      "scenario_tags": [
+        "location_hyderabad"
+      ],
+      "expected_language": "en",
+      "query_text": "software ai or product internships in hyderabad",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.6,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Hyderabad",
+        "skills": [
+          "Python",
+          "PyTorch",
+          "C++",
+          "TypeScript"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-aiml-02",
+        "exp-opp-hyd-01",
+        "exp-opp-pm-02"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "ai_ml",
+        "fullstack",
+        "product_management"
+      ],
+      "expected_ranking_behavior": "Surface Hyderabad opportunities first",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-loc-pune",
+      "category": "location_pune",
+      "scenario_tags": [
+        "location_pune"
+      ],
+      "expected_language": "en",
+      "query_text": "backend or security internship in pune",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Pune",
+        "skills": [
+          "Node.js",
+          "TypeScript",
+          "Linux",
+          "SIEM"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-be-02",
+        "exp-opp-sec-02"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "backend",
+        "cybersecurity"
+      ],
+      "expected_ranking_behavior": "Surface Pune opportunities first",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-loc-chennai",
+      "category": "location_chennai",
+      "scenario_tags": [
+        "location_chennai"
+      ],
+      "expected_language": "en",
+      "query_text": "engineering internship in chennai java devops or ai",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Chennai",
+        "skills": [
+          "Java",
+          "AWS",
+          "PyTorch"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-java-02",
+        "exp-opp-cloud-01",
+        "exp-opp-aiml-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "java_backend",
+        "cloud_devops",
+        "ai_ml"
+      ],
+      "expected_ranking_behavior": "Surface Chennai roles",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-loc-mumbai",
+      "category": "location_mumbai",
+      "scenario_tags": [
+        "location_mumbai"
+      ],
+      "expected_language": "en",
+      "query_text": "fintech engineering internship in mumbai",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Mumbai",
+        "skills": [
+          "Java",
+          "React",
+          "Python"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-mum-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "fullstack"
+      ],
+      "expected_ranking_behavior": "Match Mumbai JPMorgan role",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-loc-remote-all",
+      "category": "remote",
+      "scenario_tags": [
+        "remote"
+      ],
+      "expected_language": "en",
+      "query_text": "work from home remote technical internship anywhere in india",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2028,
+        "current_academic_year": 2,
+        "cgpa": 7.5,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Remote",
+        "skills": [
+          "Python",
+          "TypeScript",
+          "SQL",
+          "Docker"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-fs-02",
+        "exp-opp-py-02",
+        "exp-opp-da-02",
+        "exp-opp-cloud-02"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "fullstack",
+        "python_backend",
+        "data_analytics",
+        "cloud_devops"
+      ],
+      "expected_ranking_behavior": "Prioritize remote_allowed roles",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-comp-01",
+      "category": "company_specific",
+      "scenario_tags": [
+        "company_specific"
+      ],
+      "expected_language": "en",
+      "query_text": "razorpay internship",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Bengaluru",
+        "skills": [
+          "Python",
+          "FastAPI"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-py-01"
+      ],
+      "ineligible_trap_doc_ids": [
+        "exp-opp-py-01-dup"
+      ],
+      "expected_categories": [
+        "python_backend"
+      ],
+      "expected_ranking_behavior": "Return Razorpay once without duplicate",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-comp-02",
+      "category": "company_specific",
+      "scenario_tags": [
+        "company_specific"
+      ],
+      "expected_language": "en",
+      "query_text": "zoho chennai intern",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Chennai",
+        "skills": [
+          "Java"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-java-02"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "java_backend"
+      ],
+      "expected_ranking_behavior": "Exact org match",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-comp-03",
+      "category": "company_specific",
+      "scenario_tags": [
+        "company_specific"
+      ],
+      "expected_language": "en",
+      "query_text": "groww analyst internship",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Remote",
+        "skills": [
+          "SQL",
+          "Python"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-da-02"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "data_analytics"
+      ],
+      "expected_ranking_behavior": "Exact org match",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-comp-04",
+      "category": "company_specific",
+      "scenario_tags": [
+        "company_specific"
+      ],
+      "expected_language": "en",
+      "query_text": "browserstack python intern",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2028,
+        "current_academic_year": 2,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Remote",
+        "skills": [
+          "Python"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-py-02"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "python_backend"
+      ],
+      "expected_ranking_behavior": "Exact org match",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-comp-05",
+      "category": "company_specific",
+      "scenario_tags": [
+        "company_specific"
+      ],
+      "expected_language": "en",
+      "query_text": "freshworks cloud devops intern",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Chennai",
+        "skills": [
+          "AWS",
+          "Docker",
+          "Kubernetes"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-cloud-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "cloud_devops"
+      ],
+      "expected_ranking_behavior": "Exact org match",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-comp-06",
+      "category": "company_specific",
+      "scenario_tags": [
+        "company_specific"
+      ],
+      "expected_language": "en",
+      "query_text": "atlassian sre remote intern",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "Remote",
+        "skills": [
+          "Linux",
+          "Docker"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-cloud-02"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "cloud_devops"
+      ],
+      "expected_ranking_behavior": "Exact org match",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-comp-07",
+      "category": "company_specific",
+      "scenario_tags": [
+        "company_specific"
+      ],
+      "expected_language": "en",
+      "query_text": "paytm security internship",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "New Delhi",
+        "skills": [
+          "OWASP",
+          "Linux"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-sec-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "cybersecurity"
+      ],
+      "expected_ranking_behavior": "Exact org match",
+      "is_synthetic": true
+    },
+    {
+      "query_id": "q-comp-08",
+      "category": "company_specific",
+      "scenario_tags": [
+        "company_specific"
+      ],
+      "expected_language": "en",
+      "query_text": "zomato analytics gurugram intern",
+      "student_profile": {
+        "degree": "B.Tech",
+        "branch": "Computer Science",
+        "graduation_year": 2027,
+        "current_academic_year": 3,
+        "cgpa": 8.2,
+        "active_backlogs": 0,
+        "experience_months": 0,
+        "location": "New Delhi",
+        "skills": [
+          "SQL",
+          "Power BI"
+        ]
+      },
+      "relevant_doc_ids": [
+        "exp-opp-da-01"
+      ],
+      "ineligible_trap_doc_ids": [],
+      "expected_categories": [
+        "data_analytics"
+      ],
+      "expected_ranking_behavior": "Exact org match",
+      "is_synthetic": true
+    }
+  ]
+}

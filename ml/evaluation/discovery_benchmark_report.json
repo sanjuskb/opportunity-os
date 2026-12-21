@@ -1,0 +1,191 @@
+{
+  "generated_at_utc": "2026-12-21T06:32:21.678040+00:00",
+  "baseline_v2": {
+    "dataset": "matching_curriculum_v2 (24 untouched baseline queries)",
+    "is_synthetic": true,
+    "query_count": 24,
+    "corpus_size": 48,
+    "lexical_baseline": {
+      "precision@1": 0.875,
+      "recall@1": 0.875,
+      "precision@3": 0.3194,
+      "recall@3": 0.9583,
+      "precision@5": 0.1917,
+      "recall@5": 0.9583,
+      "mrr@10": 0.9097,
+      "ndcg@10": 0.9221,
+      "mean_latency_ms": 3.182
+    },
+    "updated_onnx_minilm": {
+      "precision@1": 0.9583,
+      "recall@1": 0.9583,
+      "precision@3": 0.3333,
+      "recall@3": 1.0,
+      "precision@5": 0.2,
+      "recall@5": 1.0,
+      "mrr@10": 0.9792,
+      "ndcg@10": 0.9846,
+      "mean_latency_ms": 136.161,
+      "model_version": "1.0.0-nexteras-v1",
+      "failed_top1_queries": [
+        "v2-te-ai-02"
+      ]
+    }
+  },
+  "expanded_v3": {
+    "dataset": "nexteras_opportunity_discovery_benchmark_v3",
+    "is_synthetic": true,
+    "query_count": 64,
+    "corpus_size": 28,
+    "active_deduped_corpus_size": 26,
+    "baseline_lexical_fallback": {
+      "precision@1": 0.75,
+      "recall@1": 0.6771,
+      "precision@3": 0.3177,
+      "recall@3": 0.7943,
+      "precision@5": 0.2125,
+      "recall@5": 0.849,
+      "mrr@10": 0.8115,
+      "ndcg@10": 0.8218,
+      "duplicate_rate": 0.0156,
+      "freshness_accuracy": 0.9969,
+      "eligibility_accuracy": 0.9531,
+      "search_latency_mean_ms": 0.784,
+      "provider_failure_rate": 0.0
+    },
+    "updated_hybrid_semantic_pipeline": {
+      "precision@1": 0.9375,
+      "recall@1": 0.8112,
+      "precision@3": 0.4115,
+      "recall@3": 0.9466,
+      "precision@5": 0.2625,
+      "recall@5": 0.9727,
+      "mrr@10": 0.957,
+      "ndcg@10": 0.9575,
+      "duplicate_rate": 0.0,
+      "freshness_accuracy": 1.0,
+      "eligibility_accuracy": 1.0,
+      "search_latency_mean_ms": 56.703,
+      "provider_failure_rate": 0.0,
+      "model_version": "1.0.0-nexteras-v1",
+      "failed_cases": [
+        {
+          "query_id": "q-be-05",
+          "query_text": "2028 batch second year backend developer intern",
+          "language": "en",
+          "expected": [
+            "exp-opp-be-02",
+            "exp-opp-java-02"
+          ],
+          "top3": [
+            "exp-opp-py-02",
+            "exp-opp-aiml-03",
+            "exp-opp-pm-02"
+          ],
+          "recall@3": 0.0
+        },
+        {
+          "query_id": "q-ai-03",
+          "query_text": "machine learning research internship hyderabad with cgpa 7.8",
+          "language": "en",
+          "expected": [
+            "exp-opp-aiml-03"
+          ],
+          "top3": [
+            "exp-opp-pm-02",
+            "exp-opp-pm-01",
+            "exp-opp-java-02"
+          ],
+          "recall@3": 0.0
+        },
+        {
+          "query_id": "q-elig-firstyear-all",
+          "query_text": "first year btech cse student with zero experience seeking coding or ai internship",
+          "language": "en",
+          "expected": [
+            "exp-opp-aiml-03",
+            "exp-opp-py-02",
+            "exp-opp-fe-02",
+            "exp-opp-fs-02"
+          ],
+          "top3": [
+            "exp-opp-aiml-03",
+            "exp-opp-py-02",
+            "exp-opp-fe-02"
+          ],
+          "recall@3": 0.75
+        },
+        {
+          "query_id": "q-loc-hyd",
+          "query_text": "software ai or product internships in hyderabad",
+          "language": "en",
+          "expected": [
+            "exp-opp-aiml-02",
+            "exp-opp-hyd-01",
+            "exp-opp-pm-02"
+          ],
+          "top3": [
+            "exp-opp-hyd-01",
+            "exp-opp-pm-02",
+            "exp-opp-pm-01"
+          ],
+          "recall@3": 0.6666666666666666
+        },
+        {
+          "query_id": "q-loc-chennai",
+          "query_text": "engineering internship in chennai java devops or ai",
+          "language": "en",
+          "expected": [
+            "exp-opp-java-02",
+            "exp-opp-cloud-01",
+            "exp-opp-aiml-01"
+          ],
+          "top3": [
+            "exp-opp-java-02",
+            "exp-opp-cloud-01",
+            "exp-opp-mum-01"
+          ],
+          "recall@3": 0.6666666666666666
+        },
+        {
+          "query_id": "q-loc-remote-all",
+          "query_text": "work from home remote technical internship anywhere in india",
+          "language": "en",
+          "expected": [
+            "exp-opp-fs-02",
+            "exp-opp-py-02",
+            "exp-opp-da-02",
+            "exp-opp-cloud-02"
+          ],
+          "top3": [
+            "exp-opp-fe-02",
+            "exp-opp-py-02",
+            "exp-opp-fs-02"
+          ],
+          "recall@3": 0.5
+        }
+      ]
+    }
+  },
+  "live_catalog": {
+    "status": "evaluated_live_catalog",
+    "is_synthetic": false,
+    "ground_truth_status": "unavailable (real production catalog has no manual relevance labels)",
+    "precision_at_k": "unavailable",
+    "recall_at_k": "unavailable",
+    "mrr": "unavailable",
+    "ndcg": "unavailable",
+    "total_opportunities": 310,
+    "active_real_opportunities": 283,
+    "embedded_ready_count": 133,
+    "embedding_versions": {
+      "1.0.0-pretrained": 223,
+      "1.0.0-nexteras-v1": 87
+    },
+    "active_duplicate_source_url_groups": 0,
+    "probe_queries_count": 5,
+    "probe_search_latency_mean_ms": 702.72,
+    "probe_mean_top1_cosine": 0.5474,
+    "provider_failure_rate": 0.2
+  }
+}
