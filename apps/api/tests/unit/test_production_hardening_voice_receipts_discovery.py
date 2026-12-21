@@ -284,6 +284,19 @@ async def test_voice_passport_multifield_extraction_confirmation_and_9_lang_tran
     assert fake_sp.current_academic_year == 1
     assert Decimal(str(fake_sp.cgpa)) == Decimal("8.9")
 
+    # 2b. Student speaks a correction alongside confirm_pending=True -> extracts correction BEFORE saving
+    t_corr = await svc.process_turn(
+        uid,
+        user_message="Actually correct my CGPA to 9.1 and add FastAPI and PostgreSQL to my skills, please save it.",
+        language="en",
+        pending_updates={"fullName": "Priya Nair", "collegeName": "BVRIT", "cgpa": 8.9, "skills": ["Python", "SQL"]},
+        confirm_pending=True,
+        include_audio=False,
+    )
+    assert t_corr.saved_to_database is True
+    assert Decimal(str(fake_sp.cgpa)) == Decimal("9.1")
+    assert set(fake_sp.skills) >= {"Python", "SQL", "FastAPI", "PostgreSQL"}
+
     # 3. Single canonical record translates display labels across all 9 languages without mutating canonical data
     for lang in ("en", "hi", "te", "ta", "kn", "ml", "bn", "mr", "gu"):
         tr = await svc.translate_passport_display(t3.canonical_passport, lang)  # type: ignore[arg-type]

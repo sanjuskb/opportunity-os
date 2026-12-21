@@ -16,7 +16,7 @@ from app.automation.playwright_runner import (
     prepare_application_automation,
 )
 from app.core.errors import ProblemDetailError
-from app.db.session import DatabaseManager, check_db_health
+from app.db.session import DatabaseManager
 from app.models.entities import (
     Application,
     ApprovalRequest,

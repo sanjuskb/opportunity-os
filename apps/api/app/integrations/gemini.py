@@ -365,10 +365,14 @@ class GeminiClient:
         *,
         system_instruction: str | None = None,
         temperature: float = 0.3,
+        response_mime_type: str | None = None,
     ) -> str:
+        gen_cfg: dict[str, Any] = {"temperature": temperature}
+        if response_mime_type:
+            gen_cfg["responseMimeType"] = response_mime_type
         payload: dict[str, Any] = {
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-            "generationConfig": {"temperature": temperature},
+            "generationConfig": gen_cfg,
         }
         if system_instruction:
             payload["systemInstruction"] = {"parts": [{"text": system_instruction}]}

@@ -287,6 +287,23 @@ def _is_confirmation_utterance(text: str) -> bool:
     )
 
 
+def _parse_json_object(raw: str) -> dict[str, Any] | None:
+    cleaned = raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+    try:
+        parsed = json.loads(cleaned)
+        return parsed if isinstance(parsed, dict) else None
+    except json.JSONDecodeError:
+        start = cleaned.find("{")
+        end = cleaned.rfind("}")
+        if start != -1 and end > start:
+            try:
+                parsed = json.loads(cleaned[start : end + 1])
+                return parsed if isinstance(parsed, dict) else None
+            except json.JSONDecodeError:
+                return None
+        return None
+
+
 def _deterministic_extract_updates(text: str) -> tuple[dict[str, Any], list[dict[str, Any]], str | None]:
     """Deterministic multi-field fallback parser when LLM is unavailable or rate-limited."""
     updates: dict[str, Any] = {}
@@ -327,7 +344,7 @@ def _deterministic_extract_updates(text: str) -> tuple[dict[str, Any], list[dict
         updates["graduationYear"] = int(grad_match.group(1))
 
     # CGPA
-    cgpa_match = re.search(r"(?:cgpa|gpa|grade)\s*(?:is|of|:|=)?\s*(\d+(?:\.\d{1,2})?)", low)
+    cgpa_match = re.search(r"(?:cgpa|gpa|grade)\s*(?:is|of|to|:|=)?\s*(\d+(?:\.\d{1,2})?)", low)
     if not cgpa_match:
         cgpa_match = re.search(r"(\d+(?:\.\d{1,2})?)\s*cgpa", low)
     if cgpa_match:
@@ -487,8 +504,11 @@ class VoicePassportService:
         canonical = await self._passport_svc.get_canonical_passport(user_id, email=email)
         trimmed = (user_message or "").strip()
 
-        # Explicit confirmation of previously captured pending updates
-        if confirm_pending or (_is_confirmation_utterance(trimmed) and (pending_updates or pending_items)):
+        # Explicit pure confirmation of previously captured pending updates
+        if (
+            (confirm_pending and (not trimmed or _is_confirmation_utterance(trimmed)))
+            or (_is_confirmation_utterance(trimmed) and (pending_updates or pending_items))
+        ):
             merged_updates = dict(pending_updates or {})
             merged_items = list(pending_items or [])
             if not merged_updates and not merged_items:
@@ -556,7 +576,7 @@ class VoicePassportService:
         clarification = extraction.get("clarification")
         extracted_updates = self._validate_updates(extraction.get("updates") or {})
         extracted_items = self._validate_items(extraction.get("items") or [])
-        should_save_now = bool(auto_save or extraction.get("userConfirmedSave"))
+        should_save_now = bool(confirm_pending or auto_save or extraction.get("userConfirmedSave"))
 
         if clarification and not extracted_updates and not extracted_items:
             missing = compute_missing_passport_fields(canonical)
@@ -710,13 +730,20 @@ class VoicePassportService:
             f"JSON:\n{json.dumps(payload_to_translate, ensure_ascii=False)}"
         )
         try:
-            raw = await self._gemini.generate_text(
-                prompt,
-                system_instruction="You are a precise multilingual Career Passport localization formatter. Return ONLY valid JSON.",
-                temperature=0.1,
-            )
-            cleaned = raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-            parsed = json.loads(cleaned)
+            try:
+                raw = await self._gemini.generate_text(
+                    prompt,
+                    system_instruction="You are a precise multilingual Career Passport localization formatter. Return ONLY valid JSON.",
+                    temperature=0.1,
+                    response_mime_type="application/json",
+                )
+            except TypeError:
+                raw = await self._gemini.generate_text(
+                    prompt,
+                    system_instruction="You are a precise multilingual Career Passport localization formatter. Return ONLY valid JSON.",
+                    temperature=0.1,
+                )
+            parsed = _parse_json_object(raw)
             if isinstance(parsed, dict):
                 return {
                     "language": safe_lang,
@@ -790,13 +817,20 @@ class VoicePassportService:
             "Return ONLY valid JSON with keys: updates, items, clarification, userConfirmedSave, assistantReply."
         )
         try:
-            raw = await self._gemini.generate_text(
-                prompt,
-                system_instruction="You are the NexteRaS Multilingual Voice Career Passport Architect. Output ONLY strict JSON.",
-                temperature=0.15,
-            )
-            cleaned = raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-            parsed = json.loads(cleaned)
+            try:
+                raw = await self._gemini.generate_text(
+                    prompt,
+                    system_instruction="You are the NexteRaS Multilingual Voice Career Passport Architect. Output ONLY strict JSON.",
+                    temperature=0.15,
+                    response_mime_type="application/json",
+                )
+            except TypeError:
+                raw = await self._gemini.generate_text(
+                    prompt,
+                    system_instruction="You are the NexteRaS Multilingual Voice Career Passport Architect. Output ONLY strict JSON.",
+                    temperature=0.15,
+                )
+            parsed = _parse_json_object(raw)
             if isinstance(parsed, dict):
                 return parsed
         except Exception as exc:
