@@ -30,11 +30,15 @@ import type {
   ConversationSummary,
   EducationCreatePayload,
   EducationItem,
+  IndianLanguage,
+  InterviewRespondPayload,
   InterviewSessionRecord,
+  ManualReceiptVerifyPayload,
   MlHealthStatus,
   NotificationItem,
   OrganizationRecord,
   PaginatedOpportunities,
+  PassportTranslateResponse,
   RecruiterCandidateSummary,
   ResumeAnalyzeResult,
   ResumeCustomizationResult,
@@ -44,6 +48,7 @@ import type {
   SandboxSubmissionResult,
   SimulationCompanyRecord,
   StudentProfileUpsertPayload,
+  SubmissionReceiptRecord,
   OlostepControlStatusRecord,
   OlostepManualRunPayload,
   OlostepMetricsRecord,
@@ -56,8 +61,13 @@ import type {
   UserPreferences,
   UserPreferencesUpdatePayload,
   UserProfile,
+  VoicePassportTurnRequest,
+  VoicePassportTurnResponse,
   VoiceSessionRecord,
+  VoiceSynthesizeRequest,
+  VoiceSynthesizeResponse,
   VoiceTicket,
+  VoiceTranscribeResponse,
   WatchtowerMonitor,
 } from '@opportunity-os/shared-types';
 
@@ -404,6 +414,25 @@ export class OpportunityApiClient {
     await this.request<void>(`/applications/${encodeURIComponent(applicationId)}`, {
       method: 'DELETE',
     });
+  }
+
+  async getApplicationReceipt(applicationId: string): Promise<SubmissionReceiptRecord> {
+    return this.request<SubmissionReceiptRecord>(
+      `/applications/${encodeURIComponent(applicationId)}/receipt`
+    );
+  }
+
+  async verifyManualApplicationReceipt(
+    applicationId: string,
+    payload: ManualReceiptVerifyPayload
+  ): Promise<ApplicationRecord> {
+    return this.request<ApplicationRecord>(
+      `/applications/${encodeURIComponent(applicationId)}/verify-receipt`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
   }
 
   async listPendingApprovals(): Promise<ApprovalRequest[]> {
@@ -764,6 +793,55 @@ export class OpportunityApiClient {
     });
   }
 
+  async transcribeSpeech(
+    audioBlob: Blob,
+    options?: { language?: IndianLanguage | 'hinglish' | 'auto'; mode?: string; filename?: string }
+  ): Promise<VoiceTranscribeResponse> {
+    const form = new FormData();
+    const mime = (audioBlob.type || '').toLowerCase();
+    const ext = mime.includes('wav')
+      ? 'wav'
+      : mime.includes('ogg')
+      ? 'ogg'
+      : mime.includes('mp4')
+      ? 'm4a'
+      : 'webm';
+    form.append('file', audioBlob, options?.filename || `recording.${ext}`);
+    form.append('language', options?.language || 'en');
+    if (options?.mode) {
+      form.append('mode', options.mode);
+    }
+    return this.request<VoiceTranscribeResponse>('/voice/transcribe', {
+      method: 'POST',
+      body: form,
+    });
+  }
+
+  async synthesizeSpeech(payload: VoiceSynthesizeRequest): Promise<VoiceSynthesizeResponse> {
+    return this.request<VoiceSynthesizeResponse>('/voice/synthesize', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async voicePassportTurn(
+    payload: VoicePassportTurnRequest
+  ): Promise<VoicePassportTurnResponse> {
+    return this.request<VoicePassportTurnResponse>('/voice/passport-turn', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async translateCanonicalPassport(
+    language: IndianLanguage
+  ): Promise<PassportTranslateResponse> {
+    return this.request<PassportTranslateResponse>('/voice/translate-passport', {
+      method: 'POST',
+      body: JSON.stringify({ language }),
+    });
+  }
+
   async chatWithAssistant(payload: {
     message: string;
     language?: string;
@@ -904,7 +982,7 @@ export class OpportunityApiClient {
 
   async submitInterviewResponse(
     sessionId: string,
-    payload: { questionIndex: number; answerText: string }
+    payload: InterviewRespondPayload
   ): Promise<InterviewSessionRecord> {
     return this.request<InterviewSessionRecord>(
       `/interview/sessions/${encodeURIComponent(sessionId)}/respond`,

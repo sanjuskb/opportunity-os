@@ -1,0 +1,264 @@
+[
+  {
+    "language": "en",
+    "input_phrase": "My name is Priya Sharma. I study first year B.Tech Computer Science at BVRIT with CGPA 8.9 and I know Python and SQL.",
+    "tts_status": "pass",
+    "tts_model": "bulbul:v3",
+    "tts_bcp47": "en-IN",
+    "tts_audio_bytes": 240342,
+    "tts_latency_ms": 5813,
+    "stt_status": "pass",
+    "stt_transcript": "My name is Priya Sharma. I study first year B.Tech Computer Science at BVRIT with CGPA 8.9, and I know Python and SQL.",
+    "stt_detected_language": "en",
+    "stt_latency_ms": 3575,
+    "gemini_configured": true,
+    "extracted_fields": {
+      "fullName": "Priya Sharma",
+      "collegeName": "BVRIT",
+      "degree": "B.Tech",
+      "branch": "Computer Science",
+      "currentAcademicYear": 1,
+      "cgpa": 8.9,
+      "skills": [
+        "Python",
+        "SQL"
+      ]
+    },
+    "assistant_reply": "It's great to meet you, Priya! I've noted that you are a first-year B.Tech Computer Science student at BVRIT with a CGPA of 8.9, and you're skilled in Python and SQL. Shall I save these details to your Career Passport, or would you like to add your preferred job roles or locations first?",
+    "extraction_status": "pass",
+    "passport_render_status": "pass",
+    "canonical_preserved": true
+  },
+  {
+    "language": "hi",
+    "input_phrase": "मेरा नाम प्रिया शर्मा है। मैं BVRIT में फर्स्ट ईयर B.Tech कंप्यूटर साइंस पढ़ रही हूँ, CGPA 8.9 है और मुझे Python आता है।",
+    "tts_status": "pass",
+    "tts_model": "bulbul:v3",
+    "tts_bcp47": "hi-IN",
+    "tts_audio_bytes": 264918,
+    "tts_latency_ms": 3591,
+    "stt_status": "pass",
+    "stt_transcript": "मेरा नाम प्रिया शर्मा है। मैं बीवीआरआईटी में फर्स्ट ईयर बीटेक कंप्यूटर साइंस पढ़ रही हूँ। सीजीपीए 8.9 है और मुझे पाइथन आता है।",
+    "stt_detected_language": "hi",
+    "stt_latency_ms": 3584,
+    "gemini_configured": true,
+    "extracted_fields": {
+      "fullName": "Priya Sharma",
+      "collegeName": "BVRIT",
+      "degree": "B.Tech",
+      "branch": "Computer Science",
+      "currentAcademicYear": 1,
+      "cgpa": 8.9,
+      "skills": [
+        "Python"
+      ]
+    },
+    "assistant_reply": "नमस्ते प्रिया! मैंने आपकी जानकारी नोट कर ली है: आप BVRIT में B.Tech (Computer Science) के पहले वर्ष में हैं, आपका CGPA 8.9 है और आपको Python आता है। क्या मैं इन विवरणों को आपके करियर पासपोर्ट में सेव कर दूँ? इसके अलावा, क्या आप अपनी पसंदीदा जॉब रोल्स या लोकेशन के बारे में बताना चाहेंगी?",
+    "extraction_status": "pass",
+    "passport_render_status": "pass",
+    "canonical_preserved": true
+  },
+  {
+    "language": "te",
+    "input_phrase": "నా పేరు ప్రియా శర్మ. నేను BVRIT లో ఫస్ట్ ఇయర్ B.Tech కంప్యూటర్ సైన్స్ చదువుతున్నాను, CGPA 8.9 మరియు Python వచ్చు.",
+    "tts_status": "pass",
+    "tts_model": "bulbul:v3",
+    "tts_bcp47": "te-IN",
+    "tts_audio_bytes": 270380,
+    "tts_latency_ms": 7165,
+    "stt_status": "pass",
+    "stt_transcript": "నా పేరు ప్రియా శర్మ. నేను బి.వి.ఆర్.ఐ.టి.లో ఫస్ట్ ఇయర్ బి.టెక్ కంప్యూటర్ సైన్స్ చదువుతున్నాను. సి.జి.పి.ఏ 8.9 మరియు పైథాన్ వచ్చు.",
+    "stt_detected_language": "te",
+    "stt_latency_ms": 3696,
+    "gemini_configured": true,
+    "extracted_fields": {
+      "fullName": "Priya Sharma",
+      "collegeName": "BVRIT",
+      "degree": "B.Tech",
+      "branch": "Computer Science",
+      "currentAcademicYear": 1,
+      "cgpa": 8.9,
+      "skills": [
+        "Python"
+      ]
+    },
+    "assistant_reply": "ధన్యవాదాలు ప్రియా శర్మ! మీ వివరాలను నేను ఇలా నమోదు చేసుకున్నాను: మీరు BVRITలో మొదటి సంవత్సరం B.Tech కంప్యూటర్ సైన్స్ చదువుతున్నారు, మీ CGPA 8.9 మరియు మీకు Python వచ్చు. ఈ వివరాలను మీ కెరీర్ పాస్‌పోర్ట్‌లో సేవ్ చేయమంటారా? అలాగే, భవిష్యత్తులో మీరు ఏ రకమైన ఉద్యోగ పాత్రల (Preferred Roles) పట్ల ఆసక్తిగా ఉన్నారో చెప్పగలరా?",
+    "extraction_status": "pass",
+    "passport_render_status": "pass",
+    "canonical_preserved": true
+  },
+  {
+    "language": "ta",
+    "input_phrase": "என் பெயர் பிரியா சர்மா. நான் BVRIT இல் முதலாம் ஆண்டு B.Tech கம்ப்யூட்டர் சயின்ஸ் படிக்கிறேன், CGPA 8.9 மற்றும் Python தெரியும்.",
+    "tts_status": "pass",
+    "tts_model": "bulbul:v3",
+    "tts_bcp47": "ta-IN",
+    "tts_audio_bytes": 275842,
+    "tts_latency_ms": 8868,
+    "stt_status": "pass",
+    "stt_transcript": "என் பெயர் பிரியா சர்மா. நான் பிவிஆர்ஐடியில் முதலாம் ஆண்டு பி.டெக் கம்ப்யூட்டர் சயின்ஸ் படிக்கிறேன். சிஜிபிஏ 8.9 மற்றும் பைத்தம் தெரியும்.",
+    "stt_detected_language": "ta",
+    "stt_latency_ms": 7360,
+    "gemini_configured": true,
+    "extracted_fields": {
+      "fullName": "Priya Sharma",
+      "collegeName": "BVRIT",
+      "degree": "B.Tech",
+      "branch": "Computer Science",
+      "currentAcademicYear": 1,
+      "cgpa": 8.9,
+      "skills": [
+        "Python"
+      ]
+    },
+    "assistant_reply": "வணக்கம் பிரியா சர்மா! உங்களைப் பற்றிய விவரங்களைப் பெற்றுக்கொண்டேன்: பிவிஆர்ஐடியில் முதலாம் ஆண்டு பி.டெக் (Computer Science) படிக்கிறீர்கள், உங்கள் சிஜிபிஏ 8.9 மற்றும் உங்களுக்கு பைதான் (Python) தெரியும். இந்தத் தகவல்களை உங்கள் கேரியர் பாஸ்போர்ட்டில் சேமிக்கலாமா? அல்லது உங்கள் விருப்பமான வேலைகள் (Preferred Roles) அல்லது இருப்பிடங்கள் (Preferred Locations) பற்றிச் சொல்ல விரும்புகிறீர்களா?",
+    "extraction_status": "pass",
+    "passport_render_status": "pass",
+    "canonical_preserved": true
+  },
+  {
+    "language": "kn",
+    "input_phrase": "ನನ್ನ ಹೆಸರು ಪ್ರಿಯಾ ಶರ್ಮಾ. ನಾನು BVRIT ನಲ್ಲಿ ಮೊದಲ ವರ್ಷದ B.Tech ಕಂಪ್ಯೂಟರ್ ಸೈನ್ಸ್ ಓದುತ್ತಿದ್ದೇನೆ, CGPA 8.9 ಮತ್ತು Python ಗೊತ್ತು.",
+    "tts_status": "pass",
+    "tts_model": "bulbul:v3",
+    "tts_bcp47": "kn-IN",
+    "tts_audio_bytes": 270380,
+    "tts_latency_ms": 5453,
+    "stt_status": "pass",
+    "stt_transcript": "ನನ್ನ ಹೆಸರು ಪ್ರಿಯಾ ಶರ್ಮಾ. ನಾನು ಬಿ.ವಿ.ಆರ್.ಐ.ಟಿ.ನಲ್ಲಿ ಮೊದಲ ವರ್ಷದ ಬಿ.ಟೆಕ್ ಕಂಪ್ಯೂಟರ್ ಸೈನ್ಸ್ ಓದುತ್ತಿದ್ದೇನೆ. ಸಿ.ಜಿ.ಪಿ.ಎ 8.9 ಮತ್ತು ಪೈಥನ್ ಗೊತ್ತು.",
+    "stt_detected_language": "kn",
+    "stt_latency_ms": 9391,
+    "gemini_configured": true,
+    "extracted_fields": {
+      "fullName": "Priya Sharma",
+      "collegeName": "B.V.R.I.T.",
+      "degree": "B.Tech",
+      "branch": "Computer Science",
+      "currentAcademicYear": 1,
+      "cgpa": 8.9,
+      "skills": [
+        "Python"
+      ]
+    },
+    "assistant_reply": "ಧನ್ಯವಾದಗಳು ಪ್ರಿಯಾ ಶರ್ಮಾ! ನಾನು ನಿಮ್ಮ ವಿವರಗಳನ್ನು ದಾಖಲಿಸಿಕೊಂಡಿದ್ದೇನೆ: ಬಿ.ವಿ.ಆರ್.ಐ.ಟಿ. ಕಾಲೇಜಿನಲ್ಲಿ ಬಿ.ಟೆಕ್ ಕಂಪ್ಯೂಟರ್ ಸೈನ್ಸ್ ಮೊದಲ ವರ್ಷ, ಸಿ.ಜಿ.ಪಿ.ಎ 8.9 ಮತ್ತು ಪೈಥನ್ ಕೌಶಲ್ಯ. ಈ ವಿವರಗಳನ್ನು ನಿಮ್ಮ ಕೆರಿಯರ್ ಪಾಸ್‌ಪೋರ್ಟ್‌ನಲ್ಲಿ ಉಳಿಸೋಣವೇ? ಹಾಗೆಯೇ, ನಿಮ್ಮ ವೃತ್ತಿಜೀವನದ ಗುರಿಗಳು ಅಥವಾ ನೀವು ಇಷ್ಟಪಡುವ ಉದ್ಯೋಗಗಳ ಬಗ್ಗೆ ತಿಳಿಸುವಿರಾ?",
+    "extraction_status": "pass",
+    "passport_render_status": "pass",
+    "canonical_preserved": true
+  },
+  {
+    "language": "ml",
+    "input_phrase": "എന്റെ പേര് പ്രിയ ശർമ്മ. ഞാൻ BVRIT-ൽ ഒന്നാം വർഷ B.Tech കമ്പ്യൂട്ടർ സയൻസ് പഠിക്കുന്നു, CGPA 8.9 ഉം Python ഉം അറിയാം.",
+    "tts_status": "pass",
+    "tts_model": "bulbul:v3",
+    "tts_bcp47": "ml-IN",
+    "tts_audio_bytes": 275842,
+    "tts_latency_ms": 5245,
+    "stt_status": "pass",
+    "stt_transcript": "എൻ്റെ പേര് പ്രിയ ശർമ്മ. ഞാൻ ബി വി ആർ ഐ ടി യിൽ ഒന്നാം വർഷ ബി ടെക് കമ്പ്യൂട്ടർ സയൻസ് പഠിക്കുന്നു. സി ജി പി എ 8.9 ഉം പൈത്തണും അറിയാം.",
+    "stt_detected_language": "ml",
+    "stt_latency_ms": 8756,
+    "gemini_configured": true,
+    "extracted_fields": {
+      "fullName": "Priya Sharma",
+      "collegeName": "BVRIT",
+      "degree": "B.Tech",
+      "branch": "Computer Science",
+      "currentAcademicYear": 1,
+      "cgpa": 8.9,
+      "skills": [
+        "Python"
+      ]
+    },
+    "assistant_reply": "ഹലോ പ്രിയ ശർമ്മ! നിങ്ങളുടെ വിവരങ്ങൾ ഞാൻ ശ്രദ്ധിച്ചു. BVRIT-ൽ ഒന്നാം വർഷ ബി.ടെക് കമ്പ്യൂട്ടർ സയൻസ് വിദ്യാർത്ഥിനിയാണെന്നും, 8.9 CGPA ഉണ്ടെന്നും, പൈത്തൺ അറിയാമെന്നും മനസ്സിലാക്കി. ഈ വിവരങ്ങൾ നിങ്ങളുടെ കരിയർ പാസ്‌പോർട്ടിൽ സേവ് ചെയ്യട്ടെ? അതോടൊപ്പം നിങ്ങളുടെ പഠനം പൂർത്തിയാകുന്ന വർഷം (Graduation Year) കൂടി പറയാമോ?",
+    "extraction_status": "pass",
+    "passport_render_status": "pass",
+    "canonical_preserved": true
+  },
+  {
+    "language": "bn",
+    "input_phrase": "আমার নাম প্রিয়া শর্মা। আমি BVRIT-এ প্রথম বর্ষের B.Tech কম্পিউটার সায়েন্স পড়ছি, CGPA 8.9 এবং Python জানি।",
+    "tts_status": "pass",
+    "tts_model": "bulbul:v3",
+    "tts_bcp47": "bn-IN",
+    "tts_audio_bytes": 264918,
+    "tts_latency_ms": 5939,
+    "stt_status": "pass",
+    "stt_transcript": "আমার নাম প্রিয়া শর্মা। আমি বিভিআরআইটি-এ প্রথম বর্ষের বিটেক কম্পিউটার সায়েন্স পড়ছি। সিজিপিএ 8.9 এবং পাইথন জানি।",
+    "stt_detected_language": "bn",
+    "stt_latency_ms": 3065,
+    "gemini_configured": true,
+    "extracted_fields": {
+      "fullName": "Priya Sharma",
+      "collegeName": "BVRIT",
+      "degree": "B.Tech",
+      "branch": "Computer Science",
+      "currentAcademicYear": 1,
+      "cgpa": 8.9,
+      "skills": [
+        "Python"
+      ]
+    },
+    "assistant_reply": "ধন্যবাদ প্রিয়া! আমি আপনার তথ্যগুলো নোট করে নিয়েছি: আপনার নাম প্রিয়া শর্মা, আপনি BVRIT-এ প্রথম বর্ষের B.Tech Computer Science পড়ছেন, আপনার CGPA ৮.৯ এবং আপনি Python জানেন। আমি কি এই তথ্যগুলো আপনার ক্যারিয়ার পাসপোর্টে সেভ করব? নাকি আপনি আপনার লক্ষ্য (Career Goals) বা পছন্দের কাজের ভূমিকা সম্পর্কে আরও কিছু যোগ করতে চান?",
+    "extraction_status": "pass",
+    "passport_render_status": "pass",
+    "canonical_preserved": true
+  },
+  {
+    "language": "mr",
+    "input_phrase": "माझे नाव प्रिया शर्मा आहे. मी BVRIT मध्ये पहिल्या वर्षात B.Tech कॉम्प्युटर सायन्स शिकत आहे, CGPA 8.9 आणि Python येते.",
+    "tts_status": "pass",
+    "tts_model": "bulbul:v3",
+    "tts_bcp47": "mr-IN",
+    "tts_audio_bytes": 253996,
+    "tts_latency_ms": 3486,
+    "stt_status": "pass",
+    "stt_transcript": "माझे नाव प्रिया शर्मा आहे. मी बी.व्ही.आर.आय.टी. मध्ये पहिल्या वर्षात बी.टेक. कॉम्प्युटर सायन्स शिकत आहे. सी.जी.पी.ए. 8.9 आणि पायथन येते.",
+    "stt_detected_language": "mr",
+    "stt_latency_ms": 2554,
+    "gemini_configured": true,
+    "extracted_fields": {
+      "fullName": "Priya Sharma",
+      "collegeName": "BVRIT",
+      "degree": "B.Tech",
+      "branch": "Computer Science",
+      "currentAcademicYear": 1,
+      "cgpa": 8.9,
+      "skills": [
+        "Python"
+      ]
+    },
+    "assistant_reply": "धन्यवाद प्रिया! मी तुमची माहिती नोंदवली आहे: नाव - प्रिया शर्मा, कॉलेज - BVRIT, पदवी - B.Tech (Computer Science), वर्ष - पहिले, CGPA - 8.9 आणि कौशल्ये - Python. ही माहिती बरोबर आहे का? आणि तुम्ही कोणत्या वर्षी पदवीधर (Graduation Year) होणार आहात?",
+    "extraction_status": "pass",
+    "passport_render_status": "pass",
+    "canonical_preserved": true
+  },
+  {
+    "language": "gu",
+    "input_phrase": "મારું નામ પ્રિયા શર્મા છે. હું BVRIT માં પ્રથમ વર્ષ B.Tech કોમ્પ્યુટર સાયન્સ ભણું છું, CGPA 8.9 અને Python આવડે છે.",
+    "tts_status": "pass",
+    "tts_model": "bulbul:v3",
+    "tts_bcp47": "gu-IN",
+    "tts_audio_bytes": 278572,
+    "tts_latency_ms": 3687,
+    "stt_status": "pass",
+    "stt_transcript": "મારું નામ પ્રિયા શર્મા છે. હું બી.વી.આર.આઈ.ટી.માં પ્રથમ વર્ષ બી.ટેક કોમ્પ્યુટર સાયન્સ ભણું છું. સી.જી.પી.એ. 8.9 અને પાયથોન આવડે છે.",
+    "stt_detected_language": "gu",
+    "stt_latency_ms": 3073,
+    "gemini_configured": true,
+    "extracted_fields": {
+      "fullName": "Priya Sharma",
+      "collegeName": "B.V.R.I.T.",
+      "degree": "B.Tech",
+      "branch": "Computer Science",
+      "currentAcademicYear": 1,
+      "cgpa": 8.9,
+      "skills": [
+        "Python"
+      ]
+    },
+    "assistant_reply": "સરસ પ્રિયા! મેં તમારી વિગતો નોંધી લીધી છે: નામ પ્રિયા શર્મા, કોલેજ B.V.R.I.T., પ્રથમ વર્ષ B.Tech (Computer Science), CGPA 8.9 અને સ્કીલ Python. શું આ બધી માહિતી સાચી છે? અને તમારું ગ્રેજ્યુએશન કયા વર્ષમાં પૂરું થશે?",
+    "extraction_status": "pass",
+    "passport_render_status": "pass",
+    "canonical_preserved": true
+  }
+]

@@ -172,6 +172,11 @@ class InterviewSessionCreateRequest(StrictCamelModel):
 class InterviewRespondRequest(StrictCamelModel):
     question_index: int = Field(ge=0, le=20)
     answer_text: str = Field(min_length=3, max_length=8000)
+    input_mode: Literal["text", "voice"] = "text"
+    audio_duration_seconds: float | None = Field(default=None, ge=0.0, le=1800.0)
+    transcript_edited: bool = False
+    stt_provider: str | None = Field(default=None, max_length=60)
+    spoken_language: str | None = Field(default=None, max_length=16)
 
 
 class InterviewSessionResponse(CamelModel):
@@ -345,6 +350,11 @@ async def submit_interview_response(
         {
             "questionIndex": payload.question_index,
             "answerText": payload.answer_text,
+            "inputMode": payload.input_mode,
+            "audioDurationSeconds": payload.audio_duration_seconds,
+            "transcriptEdited": payload.transcript_edited,
+            "sttProvider": payload.stt_provider,
+            "spokenLanguage": payload.spoken_language or row.language or "en",
             "submittedAt": datetime.now(UTC).isoformat(),
         }
     )
@@ -356,6 +366,8 @@ async def submit_interview_response(
             "summary": eval_res["summary"],
             "strengths": eval_res["strengths"],
             "improvements": eval_res["improvements"],
+            "dimensions": eval_res.get("dimensions") or {},
+            "inputMode": payload.input_mode,
         }
     )
     scores = [float(f["score"]) for f in feedback if isinstance(f.get("score"), (int, float))]

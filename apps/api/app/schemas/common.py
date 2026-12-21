@@ -285,10 +285,28 @@ class OpportunityResponse(CamelModel):
     missing_skills: list[str] = []
 
 
+class OpportunityDiscoveryMetadata(CamelModel):
+    pipeline_mode: Literal[
+        "hybrid_semantic_pgvector",
+        "hybrid_student_vector_fallback",
+        "basic_sql_fallback",
+    ]
+    semantic_available: bool
+    query_embedded: bool
+    embedding_model_id: str | None = None
+    embedding_model_version: str | None = None
+    vector_hits_count: int = 0
+    sql_hits_count: int = 0
+    degraded_reason: str | None = None
+    olostep_status: str = "cached_catalog"
+    crustdata_enriched_count: int = 0
+
+
 class PaginatedOpportunitiesResponse(CamelModel):
     items: list[OpportunityResponse]
     next_cursor: str | None = None
     has_more: bool
+    discovery_metadata: OpportunityDiscoveryMetadata | None = None
 
 
 class SaveOpportunityRequest(StrictCamelModel):
@@ -364,7 +382,11 @@ ApplicationStatusLiteral = Literal[
     "drafting",
     "ready_for_review",
     "approved",
+    "submission_initiated",
     "submitted",
+    "receipt_verified",
+    "failed",
+    "requires_manual_completion",
     "rejected",
     "accepted",
 ]
@@ -375,6 +397,28 @@ class ApplicationStatusUpdateRequest(StrictCamelModel):
     expected_status: ApplicationStatusLiteral
 
 
+class SubmissionReceiptResponse(CamelModel):
+    id: UUID
+    receipt_code: str
+    application_id: UUID
+    user_id: UUID
+    opportunity_id: UUID
+    environment: Literal["real_manual", "simulation"]
+    portal_identifier: str
+    submission_status: str
+    evidence_reference: str | None = None
+    integrity_hash: str
+    issued_at: datetime | None = None
+    verified_at: datetime | None = None
+    metadata: dict[str, Any] = {}
+
+
+class ManualReceiptVerifyRequest(StrictCamelModel):
+    confirmation_code: str = Field(min_length=6, max_length=80)
+    portal_url: str | None = Field(default=None, max_length=1000)
+    evidence_reference: str | None = Field(default=None, max_length=500)
+
+
 class ApplicationResponse(CamelModel):
     id: UUID
     user_id: UUID
@@ -383,6 +427,10 @@ class ApplicationResponse(CamelModel):
     applied_at: datetime | None = None
     submission_method: str
     confirmation_code: str | None = None
+    receipt_id: UUID | None = None
+    receipt_verified_at: datetime | None = None
+    last_error: str | None = None
+    receipt: SubmissionReceiptResponse | None = None
     created_at: datetime | None = None
     opportunity_title: str | None = None
     organization_name: str | None = None
@@ -764,3 +812,71 @@ class ConversationDetailResponse(CamelModel):
     title: str
     created_at: datetime | None = None
     messages: list[ConversationMessageResponse] = []
+
+
+class VoiceTranscribeResponse(CamelModel):
+    transcript: str
+    detected_language: str
+    sarvam_language_code: str | None = None
+    provider: str
+    model: str
+    mode: str
+    latency_ms: int
+    request_id: str | None = None
+
+
+class VoiceSynthesizeRequest(StrictCamelModel):
+    text: str = Field(min_length=1, max_length=2400)
+    language: Literal["en", "hi", "te", "ta", "kn", "ml", "bn", "mr", "gu", "hinglish"] = "en"
+    speaker: str | None = Field(default=None, max_length=80)
+    sample_rate: Literal[8000, 16000, 22050, 24000] = 16000
+
+
+class VoiceSynthesizeResponse(CamelModel):
+    audio_base64: str
+    mime_type: str
+    sample_rate: int
+    language: str
+    sarvam_language_code: str
+    provider: str
+    model: str
+    speaker: str
+    latency_ms: int
+
+
+class VoicePassportTurnRequest(StrictCamelModel):
+    message: str = Field(default="", max_length=4000)
+    language: Literal["en", "hi", "te", "ta", "kn", "ml", "bn", "mr", "gu"] = "en"
+    history: list[dict[str, str]] = Field(default_factory=list, max_length=20)
+    pending_updates: dict[str, Any] = Field(default_factory=dict)
+    pending_items: list[dict[str, Any]] = Field(default_factory=list)
+    confirm_pending: bool = False
+    auto_save: bool = False
+    include_audio: bool = True
+
+
+class VoicePassportTurnResponse(CamelModel):
+    assistant_reply: str
+    language: str
+    extracted_updates: dict[str, Any] = {}
+    pending_updates: dict[str, Any] = {}
+    pending_items: list[dict[str, Any]] = []
+    saved_to_database: bool = False
+    needs_confirmation: bool = False
+    clarification_needed: str | None = None
+    missing_fields: list[str] = []
+    canonical_passport: CanonicalCareerPassportResponse | None = None
+    audio_base64: str | None = None
+    audio_mime_type: str | None = None
+    tts_provider: str | None = None
+
+
+class PassportTranslateRequest(StrictCamelModel):
+    language: Literal["en", "hi", "te", "ta", "kn", "ml", "bn", "mr", "gu"] = "en"
+
+
+class PassportTranslateResponse(CamelModel):
+    language: str
+    translated: bool
+    display_content: dict[str, Any] = {}
+    canonical_passport: CanonicalCareerPassportResponse

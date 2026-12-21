@@ -94,7 +94,7 @@ async def evaluate_interview_answer(
     language: str,
     gemini_client: GeminiClient | None = None,
 ) -> dict[str, Any]:
-    """Evaluate a candidate answer using Gemini or deterministic rubric matching."""
+    """Evaluate a candidate answer across content, clarity, technical accuracy & structure."""
     client = gemini_client or GeminiClient()
     if client.configured:
         try:
@@ -102,8 +102,10 @@ async def evaluate_interview_answer(
                 prompt=(
                     f"Role: {target_role}\nQuestion: {question}\n"
                     f"Ideal points: {ideal_points}\nCandidate answer ({language}): {answer}\n"
-                    "Return JSON with keys: score (0-100 int), summary (concise feedback string), "
-                    "strengths (array of strings), improvements (array of strings)."
+                    "Evaluate strictly on the candidate's transcribed text (do NOT claim to measure vocal emotion, accent, or audio confidence). "
+                    "Return ONLY JSON with keys: score (0-100 int), summary (concise feedback string), "
+                    "strengths (array of strings), improvements (array of strings), "
+                    "dimensions (object with integer 0-100 scores for: relevance, clarity, technicalCorrectness, completeness, communicationQuality, structure)."
                 ),
                 system_instruction="Be fair, constructive, and specific. Return ONLY valid JSON.",
                 temperature=0.2,
@@ -113,11 +115,26 @@ async def evaluate_interview_answer(
             )
             parsed = json.loads(cleaned)
             if isinstance(parsed, dict) and "score" in parsed:
+                base_score = max(0, min(100, int(parsed.get("score", 75))))
+                raw_dims_val = parsed.get("dimensions")
+                raw_dims: dict[str, Any] = raw_dims_val if isinstance(raw_dims_val, dict) else {}
+                dims = {
+                    k: max(0, min(100, int(raw_dims.get(k, base_score))))
+                    for k in (
+                        "relevance",
+                        "clarity",
+                        "technicalCorrectness",
+                        "completeness",
+                        "communicationQuality",
+                        "structure",
+                    )
+                }
                 return {
-                    "score": max(0, min(100, int(parsed.get("score", 75)))),
+                    "score": base_score,
                     "summary": str(parsed.get("summary", "Evaluated candidate answer cleanly.")),
                     "strengths": [str(x) for x in parsed.get("strengths", [])[:3]],
                     "improvements": [str(x) for x in parsed.get("improvements", [])[:3]],
+                    "dimensions": dims,
                 }
         except Exception as exc:
             logger.info("Using rubric interview evaluator (%s).", type(exc).__name__)
@@ -128,7 +145,10 @@ async def evaluate_interview_answer(
         for pt in ideal_points
         if any(tok.lower() in answer.lower() for tok in pt.split() if len(tok) > 4)
     ]
+    completeness_ratio = len(matched) / max(1, len(ideal_points))
     score = min(96, max(45, 55 + len(matched) * 12 + min(20, len(words) // 5)))
+    clarity = min(95, max(50, 58 + min(30, len(words) // 3)))
+    structure = min(95, max(48, 55 + (15 if len(words) >= 25 else 5) + len(matched) * 6))
     return {
         "score": score,
         "summary": (
@@ -138,6 +158,14 @@ async def evaluate_interview_answer(
         "strengths": matched or ["Clear attempt at explaining technical reasoning."],
         "improvements": [pt for pt in ideal_points if pt not in matched][:2]
         or ["Add specific quantitative metrics from your project benchmarks."],
+        "dimensions": {
+            "relevance": min(100, max(45, int(60 + completeness_ratio * 35))),
+            "clarity": clarity,
+            "technicalCorrectness": min(100, max(45, int(55 + completeness_ratio * 40))),
+            "completeness": min(100, max(40, int(45 + completeness_ratio * 50))),
+            "communicationQuality": clarity,
+            "structure": structure,
+        },
     }
 
 

@@ -2,14 +2,19 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { X, Mic, MicOff, Sparkles, Globe, ArrowRight, Send } from 'lucide-react';
+import { X, Mic, MicOff, Sparkles, Globe, ArrowRight, Send, Volume2 } from 'lucide-react';
 import Link from 'next/link';
 import { APP_CONFIG } from '@opportunity-os/shared-config';
 import { useMockStore } from '../../lib/mock-data/mockStore';
 import { useAuth } from '../auth/AuthProvider';
 import { QUERY_KEYS } from '../../lib/queries/useOpportunityOs';
 import { getMessages } from '../../lib/i18n/messages';
-import { AudioStreamingService } from '../../lib/voice/audioStreamer';
+import {
+  AudioStreamingService,
+  Base64AudioPlayer,
+  SarvamAudioRecorder,
+  describeMicrophoneError,
+} from '../../lib/voice/audioStreamer';
 import { SafeMarkdown } from '../ui/SafeMarkdown';
 import { trackEvent } from '@/lib/observability/posthog';
 
@@ -104,11 +109,17 @@ export function VoiceDrawer() {
   const [busy, setBusy] = useState(false);
 
   const streamerRef = useRef<AudioStreamingService | null>(null);
+  const sarvamRecorderRef = useRef<SarvamAudioRecorder | null>(null);
+  const playerRef = useRef<Base64AudioPlayer | null>(null);
+  const [sarvamRecording, setSarvamRecording] = useState(false);
 
   useEffect(() => {
+    playerRef.current = new Base64AudioPlayer();
     return () => {
       streamerRef.current?.disconnect();
       streamerRef.current = null;
+      sarvamRecorderRef.current?.cancel();
+      playerRef.current?.stop();
     };
   }, []);
 
@@ -120,6 +131,27 @@ export function VoiceDrawer() {
 
   const startVoiceSession = async () => {
     if (isVoiceListening) {
+      if (sarvamRecording && sarvamRecorderRef.current) {
+        setSarvamRecording(false);
+        setIsVoiceListening(false);
+        setBusy(true);
+        try {
+          const { blob } = await sarvamRecorderRef.current.stop();
+          const stt = await apiClient.transcribeSpeech(blob, {
+            language: activeLanguage,
+            mode: 'transcribe',
+          });
+          if (stt.transcript) {
+            await handleSendTextQuery(stt.transcript);
+          }
+        } catch (err) {
+          setStatusError(describeMicrophoneError(err));
+        } finally {
+          sarvamRecorderRef.current = null;
+          setBusy(false);
+        }
+        return;
+      }
       streamerRef.current?.stopMicrophone();
       setIsVoiceListening(false);
       if (streamerRef.current && streamStatus === 'live') {
@@ -179,14 +211,25 @@ export function VoiceDrawer() {
       });
       streamerRef.current?.disconnect();
       streamerRef.current = streamer;
-      await streamer.connect(wsUrl, activeLanguage);
-      await streamer.startMicrophone();
-      setIsVoiceListening(true);
-      trackEvent('voice_session_started', { language: activeLanguage, mode: 'live_ws' });
+      const wsLive = await streamer.connect(wsUrl, activeLanguage);
+      if (wsLive) {
+        await streamer.startMicrophone();
+        setIsVoiceListening(true);
+        trackEvent('voice_session_started', { language: activeLanguage, mode: 'live_ws' });
+      } else {
+        // Automatic Sarvam turn-based recording fallback when WebSocket live is unavailable
+        const recorder = new SarvamAudioRecorder();
+        sarvamRecorderRef.current = recorder;
+        await recorder.start();
+        setSarvamRecording(true);
+        setStreamStatus('fallback');
+        setIsVoiceListening(true);
+      }
     } catch (err) {
       setIsVoiceListening(false);
+      setSarvamRecording(false);
       setStreamStatus('fallback');
-      setStatusError(err instanceof Error ? err.message : 'Microphone unavailable; use text input below.');
+      setStatusError(describeMicrophoneError(err));
     }
   };
 
@@ -358,18 +401,43 @@ export function VoiceDrawer() {
 
             {currentAiResponse && (
               <div className="rounded-xl border border-violet-500/30 bg-violet-950/20 p-3 text-xs space-y-2">
-                <div className="text-[10px] uppercase font-bold text-violet-300 flex items-center gap-1.5">
-                  <Sparkles className="h-3.5 w-3.5 text-violet-400" />
-                  <span>NexteRaS Intelligence:</span>
+                <div className="flex items-center justify-between text-[10px] uppercase font-bold text-violet-300">
+                  <span className="flex items-center gap-1.5">
+                    <Sparkles className="h-3.5 w-3.5 text-violet-400" />
+                    <span>NexteRaS Intelligence:</span>
+                  </span>
+                  {user && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void apiClient
+                          .synthesizeSpeech({ text: currentAiResponse, language: activeLanguage })
+                          .then((tts) => playerRef.current?.play(tts.audioBase64, tts.mimeType))
+                          .catch(() => undefined);
+                      }}
+                      className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 normal-case"
+                    >
+                      <Volume2 className="h-3 w-3" />
+                      <span>Listen</span>
+                    </button>
+                  )}
                 </div>
                 <SafeMarkdown text={currentAiResponse} className="leading-relaxed" />
-                <div className="pt-1">
+                <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
                   <Link
                     href={currentScenario.actionLink}
                     onClick={() => setIsVoiceAssistantOpen(false)}
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-400 hover:text-cyan-300 transition"
                   >
                     <span>{localized.sampleAction}</span>
+                    <ArrowRight className="h-3 w-3" />
+                  </Link>
+                  <Link
+                    href="/career-passport?voice=1"
+                    onClick={() => setIsVoiceAssistantOpen(false)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-violet-300 hover:text-violet-200 transition"
+                  >
+                    <span>Voice Passport Builder</span>
                     <ArrowRight className="h-3 w-3" />
                   </Link>
                 </div>

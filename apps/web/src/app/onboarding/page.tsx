@@ -18,6 +18,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { Badge } from '../../components/ui/Badge';
+import { VoicePassportBuilder } from '@/components/voice/VoicePassportBuilder';
 
 const ONBOARDING_DRAFT_PREFIX = 'nexteras_onboarding_draft_v1:';
 
@@ -235,6 +236,32 @@ export default function OnboardingPage() {
           </div>
         </div>
 
+        {/* Voice-First Onboarding Builder */}
+        <VoicePassportBuilder
+          compact
+          onPassportUpdated={(updated) => {
+            const sp = updated.studentProfile;
+            setFormData((prev) => ({
+              ...prev,
+              preferredLanguage: (updated.preferredLanguage || prev.preferredLanguage) as typeof activeLanguage,
+              fullName: updated.fullName || prev.fullName,
+              phone: sp?.phone || prev.phone,
+              linkedinUrl: sp?.linkedinUrl || prev.linkedinUrl,
+              githubUrl: sp?.githubUrl || prev.githubUrl,
+              collegeName: sp?.collegeName || prev.collegeName,
+              degree: sp?.degree || prev.degree,
+              branch: sp?.branch || prev.branch,
+              graduationYear: sp?.graduationYear || prev.graduationYear,
+              cgpa: sp?.cgpa != null ? Number(sp.cgpa) : prev.cgpa,
+              skills: sp?.skills && sp.skills.length > 0 ? sp.skills : prev.skills,
+              interests: sp?.interests && sp.interests.length > 0 ? sp.interests : prev.interests,
+              desiredRole: sp?.preferredRoles?.length ? sp.preferredRoles.join(', ') : prev.desiredRole,
+              desiredLocation: sp?.preferredLocations?.length ? sp.preferredLocations.join(', ') : prev.desiredLocation,
+              careerGoals: sp?.careerGoals || prev.careerGoals,
+            }));
+          }}
+        />
+
         {/* Wizard Step Card */}
         <div className="rounded-2xl border border-slate-800 bg-[#0D1322] p-6 sm:p-8 shadow-2xl backdrop-blur-md">
           {/* STEP 1: Indic Language Selection */}
@@ -427,7 +454,7 @@ export default function OnboardingPage() {
                   label="Phone Number (Optional)"
                   value={formData.phone}
                   onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                  placeholder="+91 9876543210"
+                  placeholder="+91 90000 00000"
                 />
                 <Input
                   label="GitHub / Portfolio Link (Optional)"

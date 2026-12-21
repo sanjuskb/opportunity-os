@@ -41,7 +41,11 @@ def build_copilot_system_instruction(language: str = "en") -> str:
         "(Python, FastAPI, SQL, CGPA, React, AWS, ATS) in English script for clarity. "
         "Never invent opportunities, stipends, deadlines, or resume credentials; always query "
         "available platform tools when checking student eligibility, saved/discovered "
-        "opportunities, skill gaps, Career Passport records, or applications."
+        "opportunities, skill gaps, Career Passport records, or applications. "
+        "When a student wants to create or update their Career Passport, ask for one logical "
+        "piece of information at a time, extract all details they mention, read back important "
+        "values for confirmation, and call update_career_passport or add_career_passport_item "
+        "to persist confirmed data into the database."
     )
 
 
@@ -80,6 +84,58 @@ CAREER_TOOL_DECLARATIONS: list[dict[str, Any]] = [
         "name": "get_career_passport",
         "description": "Retrieve the authenticated student's Canonical Career Passport including name, college, CGPA, skills, goals, education, work experience, projects, and resumes.",
         "parameters": {"type": "OBJECT", "properties": {}},
+    },
+    {
+        "name": "update_career_passport",
+        "description": "Persist confirmed student identity, academic details, skills, career goals, preferred roles, or preferred locations into the Canonical Career Passport in PostgreSQL.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "full_name": {"type": "STRING", "description": "Student full name."},
+                "college_name": {"type": "STRING", "description": "College or university name."},
+                "degree": {"type": "STRING", "description": "Degree such as B.Tech, M.Tech, MCA, B.Sc."},
+                "branch": {"type": "STRING", "description": "Academic branch or major."},
+                "current_academic_year": {"type": "INTEGER", "description": "Current year of study (1-6)."},
+                "graduation_year": {"type": "INTEGER", "description": "Expected graduation year (2020-2035)."},
+                "cgpa": {"type": "NUMBER", "description": "CGPA on a 0 to 10 scale."},
+                "skills": {
+                    "type": "ARRAY",
+                    "items": {"type": "STRING"},
+                    "description": "Technical skills and programming languages.",
+                },
+                "preferred_roles": {
+                    "type": "ARRAY",
+                    "items": {"type": "STRING"},
+                    "description": "Target internship or job roles.",
+                },
+                "preferred_locations": {
+                    "type": "ARRAY",
+                    "items": {"type": "STRING"},
+                    "description": "Preferred cities or Remote.",
+                },
+                "career_goals": {"type": "STRING", "description": "Student career goals statement."},
+                "preferred_language": {
+                    "type": "STRING",
+                    "description": "Preferred ISO code (en, hi, te, ta, kn, ml, bn, mr, gu).",
+                },
+            },
+        },
+    },
+    {
+        "name": "add_career_passport_item",
+        "description": "Add a confirmed project, work experience, certification, coursework, or achievement entry to the Canonical Career Passport.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "category": {
+                    "type": "STRING",
+                    "description": "One of: projects, work_experience, certifications, coursework, verified_achievements.",
+                },
+                "title": {"type": "STRING", "description": "Title or role of the entry."},
+                "description": {"type": "STRING", "description": "Concise summary or measurable details."},
+            },
+            "required": ["category", "title"],
+        },
     },
     {
         "name": "list_applications",

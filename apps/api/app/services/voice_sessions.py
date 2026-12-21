@@ -350,6 +350,77 @@ async def execute_career_tool(
                 },
             }
 
+    if tool_name == "update_career_passport":
+        from decimal import Decimal
+
+        from app.schemas.common import CanonicalCareerPassportPatchRequest
+        from app.services.career_passports import CareerPassportService
+
+        patch_kwargs: dict[str, Any] = {}
+        for key in (
+            "full_name",
+            "college_name",
+            "degree",
+            "branch",
+            "current_academic_year",
+            "graduation_year",
+            "career_goals",
+            "preferred_language",
+            "skills",
+            "preferred_roles",
+            "preferred_locations",
+        ):
+            if args.get(key) is not None:
+                patch_kwargs[key] = args[key]
+        if args.get("cgpa") is not None:
+            patch_kwargs["cgpa"] = Decimal(str(args["cgpa"]))
+        if patch_kwargs.get("college_name") and patch_kwargs.get("college_name") != "Pending College Details":
+            patch_kwargs["complete_onboarding"] = True
+
+        svc = CareerPassportService(session)
+        updated = await svc.patch_canonical_passport(
+            user_id,
+            CanonicalCareerPassportPatchRequest(**patch_kwargs),
+        )
+        return {
+            "saved": True,
+            "completenessScore": updated.completeness_score,
+            "missingSections": list(updated.missing_sections),
+            "canonicalPassport": updated.model_dump(mode="json"),
+        }
+
+    if tool_name == "add_career_passport_item":
+        from app.schemas.common import CareerPassportItemCreateRequest
+        from app.services.career_passports import CareerPassportService
+
+        raw_cat = str(args.get("category") or "projects")
+        valid_cat = (
+            raw_cat
+            if raw_cat
+            in (
+                "verified_achievements",
+                "coursework",
+                "certifications",
+                "projects",
+                "work_experience",
+            )
+            else "projects"
+        )
+        title = str(args.get("title") or "Career Entry").strip()
+        desc = str(args.get("description") or title).strip()
+        updated_cp = await CareerPassportService(session).add_item(
+            user_id,
+            CareerPassportItemCreateRequest(
+                category=valid_cat,  # type: ignore[arg-type]
+                data={"title": title, "description": desc, "verifiedSource": "voice_copilot"},
+            ),
+        )
+        return {
+            "saved": True,
+            "category": valid_cat,
+            "passportId": str(updated_cp.id),
+        }
+
     if tool_name == "list_applications":
         apps = list(
             (

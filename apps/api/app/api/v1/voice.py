@@ -11,21 +11,43 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, WebSocket, WebSocketDisconnect, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    Query,
+    Request,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+    status,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.errors import ProblemDetailError
 from app.core.observability import track_product_event
 from app.core.security import AuthenticatedUser, require_supabase_role
 from app.core.security_middleware import rate_limit
 from app.db.session import get_db_session
 from app.integrations.gemini import GeminiClient, GeminiLiveRelay
+from app.integrations.voice_providers import VoiceProviderError, get_stt_provider, get_tts_provider
 from app.models.entities import VoiceSession
 from app.schemas.common import (
+    PassportTranslateRequest,
+    PassportTranslateResponse,
+    VoicePassportTurnRequest,
+    VoicePassportTurnResponse,
     VoiceSessionCreateRequest,
     VoiceSessionResponse,
+    VoiceSynthesizeRequest,
+    VoiceSynthesizeResponse,
     VoiceTicketResponse,
+    VoiceTranscribeResponse,
 )
+from app.services.career_passports import CareerPassportService
+from app.services.voice_passport import VoicePassportService
 from app.services.voice_sessions import VoiceSessionService, execute_career_tool
 from app.voice.tickets import VoiceTicketStore, get_voice_ticket_store
 
@@ -92,6 +114,163 @@ async def create_voice_ticket(
         ticket=payload.ticket,
         expires_at=payload.expires_at,
         ttl_seconds=settings.VOICE_TICKET_TTL_SECONDS,
+    )
+
+
+@voice_router.post(
+    "/transcribe",
+    response_model=VoiceTranscribeResponse,
+    dependencies=[Depends(rate_limit("voice_transcribe", limit=40, window_seconds=60))],
+)
+async def transcribe_speech_clip(
+    current_user: _AuthenticatedUser,
+    file: Annotated[UploadFile, File(...)],
+    language: Annotated[str, Form()] = "en",
+    mode: Annotated[
+        Literal["transcribe", "translate", "verbatim", "translit", "codemix"], Form()
+    ] = "transcribe",
+) -> VoiceTranscribeResponse:
+    """Transcribe multilingual Indian speech via Sarvam AI STT without exposing credentials."""
+    _ = current_user.user_id
+    audio_bytes = await file.read()
+    provider = get_stt_provider()
+    try:
+        res = await provider.transcribe(
+            audio_bytes,
+            filename=file.filename or "recording.webm",
+            content_type=file.content_type or "audio/webm",
+            language=language,
+            mode=mode,
+        )
+    except VoiceProviderError as exc:
+        raise ProblemDetailError(
+            status_code=exc.status_code or 502,
+            problem_type="urn:problem:voice_provider_error",
+            title="Speech Transcription Failed",
+            detail=str(exc),
+        ) from exc
+    return VoiceTranscribeResponse(
+        transcript=res.transcript,
+        detected_language=res.detected_language,
+        sarvam_language_code=res.sarvam_language_code,
+        provider=res.provider,
+        model=res.model,
+        mode=res.mode,
+        latency_ms=res.latency_ms,
+        request_id=res.request_id,
+    )
+
+
+@voice_router.post(
+    "/synthesize",
+    response_model=VoiceSynthesizeResponse,
+    dependencies=[Depends(rate_limit("voice_synthesize", limit=60, window_seconds=60))],
+)
+async def synthesize_speech_clip(
+    payload: VoiceSynthesizeRequest,
+    current_user: _AuthenticatedUser,
+) -> VoiceSynthesizeResponse:
+    """Synthesize spoken responses in 9 Indian languages + English via Sarvam AI TTS."""
+    _ = current_user.user_id
+    provider = get_tts_provider()
+    try:
+        res = await provider.synthesize(
+            payload.text,
+            language=payload.language,
+            speaker=payload.speaker,
+            sample_rate=payload.sample_rate,
+        )
+    except VoiceProviderError as exc:
+        raise ProblemDetailError(
+            status_code=exc.status_code or 502,
+            problem_type="urn:problem:voice_provider_error",
+            title="Speech Synthesis Failed",
+            detail=str(exc),
+        ) from exc
+    return VoiceSynthesizeResponse(
+        audio_base64=res.audio_base64,
+        mime_type=res.mime_type,
+        sample_rate=res.sample_rate,
+        language=res.language,
+        sarvam_language_code=res.sarvam_language_code,
+        provider=res.provider,
+        model=res.model,
+        speaker=res.speaker,
+        latency_ms=res.latency_ms,
+    )
+
+
+@voice_router.post(
+    "/passport-turn",
+    response_model=VoicePassportTurnResponse,
+    dependencies=[Depends(rate_limit("voice_passport", limit=60, window_seconds=60))],
+)
+async def voice_passport_turn(
+    request: Request,
+    payload: VoicePassportTurnRequest,
+    current_user: _AuthenticatedUser,
+    session: _DbSession,
+) -> VoicePassportTurnResponse:
+    """Conversational Career Passport builder turn supporting extraction, confirmation & DB save."""
+    adapter = getattr(request.app.state, "embedding_adapter", None)
+    svc = VoicePassportService(session, embedding_adapter=adapter)
+    outcome = await svc.process_turn(
+        current_user.user_id,
+        user_message=payload.message,
+        language=payload.language,
+        email=current_user.email,
+        history=payload.history,
+        pending_updates=payload.pending_updates,
+        pending_items=payload.pending_items,
+        confirm_pending=payload.confirm_pending,
+        auto_save=payload.auto_save,
+        include_audio=payload.include_audio,
+    )
+    if outcome.saved_to_database:
+        track_product_event(
+            current_user.user_id,
+            "voice_passport_updated",
+            {"language": outcome.language, "fieldsCount": len(outcome.extracted_updates)},
+        )
+    return VoicePassportTurnResponse(
+        assistant_reply=outcome.assistant_reply,
+        language=outcome.language,
+        extracted_updates=outcome.extracted_updates,
+        pending_updates=outcome.pending_updates,
+        pending_items=outcome.pending_items,
+        saved_to_database=outcome.saved_to_database,
+        needs_confirmation=outcome.needs_confirmation,
+        clarification_needed=outcome.clarification_needed,
+        missing_fields=outcome.missing_fields,
+        canonical_passport=outcome.canonical_passport,
+        audio_base64=outcome.audio_base64,
+        audio_mime_type=outcome.audio_mime_type,
+        tts_provider=outcome.tts_provider,
+    )
+
+
+@voice_router.post(
+    "/translate-passport",
+    response_model=PassportTranslateResponse,
+    dependencies=[Depends(rate_limit("voice_translate_passport", limit=40, window_seconds=60))],
+)
+async def translate_canonical_passport(
+    payload: PassportTranslateRequest,
+    current_user: _AuthenticatedUser,
+    session: _DbSession,
+) -> PassportTranslateResponse:
+    """Render the single canonical Career Passport in any of the 9 supported languages without mutating DB data."""
+    cp_svc = CareerPassportService(session)
+    canonical = await cp_svc.get_canonical_passport(
+        current_user.user_id, email=current_user.email
+    )
+    vp_svc = VoicePassportService(session)
+    translated = await vp_svc.translate_passport_display(canonical, payload.language)
+    return PassportTranslateResponse(
+        language=translated["language"],
+        translated=bool(translated["translated"]),
+        display_content=dict(translated.get("displayContent") or {}),
+        canonical_passport=canonical,
     )
 
 

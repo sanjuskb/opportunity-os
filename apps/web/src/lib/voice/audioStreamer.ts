@@ -21,6 +21,7 @@ export class AudioStreamingService {
   private playbackAudioContext: AudioContext | null = null;
   private processorNode: ScriptProcessorNode | null = null;
   private workletNode: AudioWorkletNode | null = null;
+  private mutedGainNode: GainNode | null = null;
   private nextPlaybackTime = 0;
   private activeSources: AudioBufferSourceNode[] = [];
   private callbacks: VoiceStreamCallbacks;
@@ -130,6 +131,10 @@ export class AudioStreamingService {
     const ctx = new AudioCtx({ sampleRate: 16000 });
     this.inputAudioContext = ctx;
     const source = ctx.createMediaStreamSource(stream);
+    // Keep graph active without echoing raw mic input to speakers.
+    const mutedGain = ctx.createGain();
+    mutedGain.gain.value = 0;
+    this.mutedGainNode = mutedGain;
 
     if (ctx.audioWorklet && typeof AudioWorkletNode !== 'undefined') {
       try {
@@ -144,7 +149,8 @@ export class AudioStreamingService {
           }
         };
         source.connect(worklet);
-        worklet.connect(ctx.destination);
+        worklet.connect(mutedGain);
+        mutedGain.connect(ctx.destination);
         return;
       } catch {
         // Gracefully fall back to ScriptProcessorNode below when worklet asset is blocked
@@ -164,7 +170,8 @@ export class AudioStreamingService {
     };
 
     source.connect(processor);
-    processor.connect(ctx.destination);
+    processor.connect(mutedGain);
+    mutedGain.connect(ctx.destination);
   }
 
   sendTextTurn(text: string, language: string): void {
@@ -193,6 +200,10 @@ export class AudioStreamingService {
     if (this.processorNode) {
       this.processorNode.disconnect();
       this.processorNode = null;
+    }
+    if (this.mutedGainNode) {
+      this.mutedGainNode.disconnect();
+      this.mutedGainNode = null;
     }
     if (this.mediaStream) {
       for (const track of this.mediaStream.getTracks()) {
@@ -299,4 +310,233 @@ export function downsampleToPcm16(samples: Float32Array, inputRate: number, targ
     out[i] = clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff;
   }
   return out;
+}
+
+export interface RecordedAudioResult {
+  blob: Blob;
+  durationSeconds: number;
+  mimeType: string;
+}
+
+export function describeMicrophoneError(err: unknown): string {
+  if (typeof DOMException !== 'undefined' && err instanceof DOMException) {
+    if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+      return 'Microphone permission was denied. Allow microphone access in your browser address bar or use the text input below.';
+    }
+    if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
+      return 'No microphone device was detected. Connect a microphone or continue using typed text input.';
+    }
+    if (err.name === 'NotReadableError' || err.name === 'TrackStartError') {
+      return 'Your microphone is in use by another application. Close other audio apps or use text input.';
+    }
+  }
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  return 'Microphone access is unavailable in this browser; please use typed input.';
+}
+
+export class SarvamAudioRecorder {
+  private mediaStream: MediaStream | null = null;
+  private recorder: MediaRecorder | null = null;
+  private chunks: Blob[] = [];
+  private startedAt = 0;
+  private audioCtx: AudioContext | null = null;
+  private levelTimer: number | null = null;
+  private resolvedMimeType = 'audio/webm';
+
+  async start(onLevel?: (level: number) => void): Promise<void> {
+    if (
+      typeof navigator === 'undefined' ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === 'undefined'
+    ) {
+      throw new Error('Browser audio recording is not supported here. Please type your response below.');
+    }
+
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        channelCount: 1,
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
+    this.mediaStream = stream;
+
+    const preferredTypes = [
+      'audio/webm;codecs=opus',
+      'audio/webm',
+      'audio/ogg;codecs=opus',
+      'audio/mp4',
+    ];
+    const supported = preferredTypes.find((t) =>
+      typeof MediaRecorder.isTypeSupported === 'function' ? MediaRecorder.isTypeSupported(t) : false
+    );
+
+    this.chunks = [];
+    this.recorder = supported
+      ? new MediaRecorder(stream, { mimeType: supported })
+      : new MediaRecorder(stream);
+    this.resolvedMimeType = this.recorder.mimeType || supported || 'audio/webm';
+
+    this.recorder.ondataavailable = (ev: BlobEvent) => {
+      if (ev.data && ev.data.size > 0) {
+        this.chunks.push(ev.data);
+      }
+    };
+
+    if (onLevel) {
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        const ctx = new AudioCtx();
+        this.audioCtx = ctx;
+        const src = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        src.connect(analyser);
+        const data = new Uint8Array(analyser.frequencyBinCount);
+        this.levelTimer = window.setInterval(() => {
+          analyser.getByteFrequencyData(data);
+          let sum = 0;
+          for (let i = 0; i < data.length; i++) sum += data[i];
+          const avg = sum / Math.max(1, data.length);
+          onLevel(Math.min(1, avg / 90));
+        }, 120);
+      } catch {
+        onLevel(0.25);
+      }
+    }
+
+    this.startedAt = Date.now();
+    this.recorder.start(250);
+  }
+
+  async stop(): Promise<RecordedAudioResult> {
+    const recorder = this.recorder;
+    if (!recorder) {
+      this.cleanup();
+      throw new Error('No active recording found.');
+    }
+
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      const timeout = window.setTimeout(() => {
+        reject(new Error('Audio recording timed out while finalizing.'));
+      }, 4000);
+
+      recorder.onstop = () => {
+        window.clearTimeout(timeout);
+        const merged = new Blob(this.chunks, { type: this.resolvedMimeType });
+        resolve(merged);
+      };
+      recorder.onerror = () => {
+        window.clearTimeout(timeout);
+        reject(new Error('Browser MediaRecorder failed while stopping capture.'));
+      };
+      if (recorder.state !== 'inactive') {
+        recorder.stop();
+      } else {
+        window.clearTimeout(timeout);
+        resolve(new Blob(this.chunks, { type: this.resolvedMimeType }));
+      }
+    });
+
+    const durationSeconds = Math.max(0.2, Number(((Date.now() - this.startedAt) / 1000).toFixed(2)));
+    const mimeType = blob.type || this.resolvedMimeType;
+    this.cleanup();
+    return { blob, durationSeconds, mimeType };
+  }
+
+  cancel(): void {
+    try {
+      if (this.recorder && this.recorder.state !== 'inactive') {
+        this.recorder.stop();
+      }
+    } catch {
+      // Ignore cancel cleanup errors
+    }
+    this.cleanup();
+  }
+
+  private cleanup(): void {
+    if (this.levelTimer !== null) {
+      window.clearInterval(this.levelTimer);
+      this.levelTimer = null;
+    }
+    if (this.audioCtx) {
+      void this.audioCtx.close().catch(() => undefined);
+      this.audioCtx = null;
+    }
+    if (this.mediaStream) {
+      for (const track of this.mediaStream.getTracks()) {
+        track.stop();
+      }
+      this.mediaStream = null;
+    }
+    this.recorder = null;
+    this.chunks = [];
+  }
+}
+
+export class Base64AudioPlayer {
+  private audio: HTMLAudioElement | null = null;
+  private currentUrl: string | null = null;
+
+  play(
+    audioBase64: string,
+    mimeType: string = 'audio/wav',
+    handlers?: { onStart?: () => void; onEnd?: () => void; onError?: () => void }
+  ): void {
+    this.stop();
+    try {
+      const binary = window.atob(audioBase64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      const blob = new Blob([bytes], { type: mimeType || 'audio/wav' });
+      const url = URL.createObjectURL(blob);
+      const audio = new Audio(url);
+      this.currentUrl = url;
+      this.audio = audio;
+
+      audio.onplay = () => handlers?.onStart?.();
+      audio.onended = () => {
+        this.revokeCurrentUrl();
+        handlers?.onEnd?.();
+      };
+      audio.onerror = () => {
+        this.revokeCurrentUrl();
+        handlers?.onError?.();
+      };
+      void audio.play().catch(() => {
+        this.revokeCurrentUrl();
+        handlers?.onError?.();
+      });
+    } catch {
+      handlers?.onError?.();
+    }
+  }
+
+  stop(): void {
+    if (this.audio) {
+      try {
+        this.audio.pause();
+        this.audio.currentTime = 0;
+      } catch {
+        // Ignore pause errors
+      }
+      this.audio = null;
+    }
+    this.revokeCurrentUrl();
+  }
+
+  private revokeCurrentUrl(): void {
+    if (this.currentUrl) {
+      URL.revokeObjectURL(this.currentUrl);
+      this.currentUrl = null;
+    }
+  }
 }

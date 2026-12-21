@@ -83,6 +83,12 @@ class Settings(BaseSettings):
         "wss://generativelanguage.googleapis.com/ws/"
         "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
     )
+    SARVAM_API_KEY: str = ""
+    SARVAM_API_BASE_URL: str = "https://api.sarvam.ai"
+    SARVAM_STT_MODEL: str = "saaras:v4"
+    SARVAM_TTS_MODEL: str = "bulbul:v3"
+    SARVAM_TTS_SPEAKER: str = "shubh"
+    SARVAM_TIMEOUT_SECONDS: float = 20.0
     OLOSTEP_API_KEY: str = ""
     OLOSTEP_API_BASE_URL: str = "https://api.olostep.com/v1"
     OLOSTEP_WEBHOOK_SECRET: str = ""

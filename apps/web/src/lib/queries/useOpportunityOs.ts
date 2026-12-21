@@ -8,10 +8,15 @@ import type {
   CompanyVerificationDocType,
   CompanyVerificationUpsertPayload,
   EducationCreatePayload,
+  IndianLanguage,
+  InterviewRespondPayload,
+  ManualReceiptVerifyPayload,
   OlostepControlStatusRecord,
   OlostepManualRunPayload,
   StudentProfileUpsertPayload,
   UserPreferencesUpdatePayload,
+  VoicePassportTurnRequest,
+  VoiceSynthesizeRequest,
 } from '@opportunity-os/shared-types';
 import { useAuth } from '@/components/auth/AuthProvider';
 import { trackEvent } from '@/lib/observability/posthog';
@@ -256,6 +261,24 @@ export function useCreateApplication() {
         opportunityId: created.opportunityId,
       });
       void qc.invalidateQueries({ queryKey: QUERY_KEYS.applications });
+    },
+  });
+}
+
+export function useVerifyManualApplicationReceipt() {
+  const { apiClient } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      applicationId,
+      payload,
+    }: {
+      applicationId: string;
+      payload: ManualReceiptVerifyPayload;
+    }) => apiClient.verifyManualApplicationReceipt(applicationId, payload),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.applications });
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.notifications });
     },
   });
 }
@@ -695,6 +718,86 @@ export function useVoiceSessions() {
     queryKey: QUERY_KEYS.voiceSessions,
     queryFn: () => apiClient.listVoiceSessions(),
     enabled: Boolean(user) && !loading,
+  });
+}
+
+export function useTranscribeSpeech() {
+  const { apiClient } = useAuth();
+  return useMutation({
+    mutationFn: (payload: {
+      audioBlob: Blob;
+      language?: IndianLanguage | 'hinglish' | 'auto';
+      mode?: string;
+      filename?: string;
+    }) =>
+      apiClient.transcribeSpeech(payload.audioBlob, {
+        language: payload.language,
+        mode: payload.mode,
+        filename: payload.filename,
+      }),
+  });
+}
+
+export function useSynthesizeSpeech() {
+  const { apiClient } = useAuth();
+  return useMutation({
+    mutationFn: (payload: VoiceSynthesizeRequest) => apiClient.synthesizeSpeech(payload),
+  });
+}
+
+export function useVoicePassportTurn() {
+  const { apiClient } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: VoicePassportTurnRequest) => apiClient.voicePassportTurn(payload),
+    onSuccess: (data) => {
+      if (data.canonicalPassport) {
+        qc.setQueryData(QUERY_KEYS.canonicalPassport, data.canonicalPassport);
+      }
+      if (data.savedToDatabase) {
+        invalidatePassportGraph(qc);
+      }
+    },
+  });
+}
+
+export function useTranslateCanonicalPassport(language: IndianLanguage, enabled: boolean = true) {
+  const { user, apiClient, loading } = useAuth();
+  return useQuery({
+    queryKey: ['canonicalPassportTranslation', language],
+    queryFn: () => apiClient.translateCanonicalPassport(language),
+    enabled: Boolean(user) && !loading && enabled,
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
+export function useCreateInterviewSession() {
+  const { apiClient } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { targetRole: string; language?: string }) =>
+      apiClient.createInterviewSession(payload),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.interviewSessions });
+    },
+  });
+}
+
+export function useSubmitInterviewResponse() {
+  const { apiClient } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      sessionId,
+      payload,
+    }: {
+      sessionId: string;
+      payload: InterviewRespondPayload;
+    }) => apiClient.submitInterviewResponse(sessionId, payload),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: QUERY_KEYS.interviewSessions });
+    },
   });
 }
 

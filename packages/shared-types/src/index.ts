@@ -30,7 +30,11 @@ export type ApplicationStatus =
   | 'drafting'
   | 'ready_for_review'
   | 'approved'
+  | 'submission_initiated'
   | 'submitted'
+  | 'receipt_verified'
+  | 'failed'
+  | 'requires_manual_completion'
   | 'rejected'
   | 'accepted';
 
@@ -283,10 +287,27 @@ export interface ApiOpportunity {
   missingSkills?: string[];
 }
 
+export interface OpportunityDiscoveryMetadata {
+  pipelineMode:
+    | 'hybrid_semantic_pgvector'
+    | 'hybrid_student_vector_fallback'
+    | 'basic_sql_fallback';
+  semanticAvailable: boolean;
+  queryEmbedded: boolean;
+  embeddingModelId?: string | null;
+  embeddingModelVersion?: string | null;
+  vectorHitsCount: number;
+  sqlHitsCount: number;
+  degradedReason?: string | null;
+  olostepStatus?: string;
+  crustdataEnrichedCount?: number;
+}
+
 export interface PaginatedOpportunities {
   items: ApiOpportunity[];
   nextCursor?: string | null;
   hasMore: boolean;
+  discoveryMetadata?: OpportunityDiscoveryMetadata | null;
 }
 
 export interface EligibilityResult {
@@ -324,6 +345,28 @@ export interface ApiEligibilityResult {
   explanation?: string;
 }
 
+export interface SubmissionReceiptRecord {
+  id: string;
+  receiptCode: string;
+  applicationId: string;
+  userId: string;
+  opportunityId: string;
+  environment: 'real_manual' | 'simulation';
+  portalIdentifier: string;
+  submissionStatus: string;
+  evidenceReference?: string | null;
+  integrityHash: string;
+  issuedAt?: string | null;
+  verifiedAt?: string | null;
+  metadata?: Record<string, unknown>;
+}
+
+export interface ManualReceiptVerifyPayload {
+  confirmationCode: string;
+  portalUrl?: string | null;
+  evidenceReference?: string | null;
+}
+
 export interface ApplicationRecord {
   id: string;
   userId: string;
@@ -332,6 +375,10 @@ export interface ApplicationRecord {
   appliedAt?: string | null;
   submissionMethod: string;
   confirmationCode?: string | null;
+  receiptId?: string | null;
+  receiptVerifiedAt?: string | null;
+  lastError?: string | null;
+  receipt?: SubmissionReceiptRecord | null;
   createdAt?: string | null;
   opportunityTitle?: string | null;
   organizationName?: string | null;
@@ -565,17 +612,131 @@ export interface BackgroundJobStatus {
   result?: unknown;
 }
 
+export interface InterviewEvaluationDimensions {
+  relevance: number;
+  clarity: number;
+  technicalCorrectness: number;
+  completeness: number;
+  communicationQuality: number;
+  structure: number;
+}
+
+export interface InterviewRespondPayload {
+  questionIndex: number;
+  answerText: string;
+  inputMode?: 'text' | 'voice';
+  audioDurationSeconds?: number | null;
+  transcriptEdited?: boolean;
+  sttProvider?: string | null;
+  spokenLanguage?: string | null;
+}
+
 export interface InterviewSessionRecord {
   id: string;
   userId: string;
   targetRole: string;
   language: string;
   questions: Array<{ question: string; difficulty: string; idealPoints: string[] }>;
-  responses: Array<Record<string, unknown>>;
-  feedback: Array<Record<string, unknown>>;
+  responses: Array<
+    Record<string, unknown> & {
+      questionIndex?: number;
+      answerText?: string;
+      inputMode?: 'text' | 'voice';
+      audioDurationSeconds?: number | null;
+      transcriptEdited?: boolean;
+      sttProvider?: string | null;
+      spokenLanguage?: string | null;
+    }
+  >;
+  feedback: Array<
+    Record<string, unknown> & {
+      questionIndex?: number;
+      score?: number;
+      summary?: string;
+      strengths?: string[];
+      improvements?: string[];
+      dimensions?: InterviewEvaluationDimensions;
+    }
+  >;
   overallScore?: number | null;
   status: string;
   createdAt?: string | null;
+}
+
+export interface VoiceTranscribeResponse {
+  transcript: string;
+  detectedLanguage: string;
+  sarvamLanguageCode?: string | null;
+  provider: string;
+  model: string;
+  mode: string;
+  latencyMs: number;
+  requestId?: string | null;
+}
+
+export interface VoiceSynthesizeRequest {
+  text: string;
+  language?: IndianLanguage | 'hinglish';
+  speaker?: string | null;
+  sampleRate?: 8000 | 16000 | 22050 | 24000;
+}
+
+export interface VoiceSynthesizeResponse {
+  audioBase64: string;
+  mimeType: string;
+  sampleRate: number;
+  language: string;
+  sarvamLanguageCode: string;
+  provider: string;
+  model: string;
+  speaker: string;
+  latencyMs: number;
+}
+
+export interface VoicePassportTurnRequest {
+  message?: string;
+  language: IndianLanguage;
+  history?: Array<{ role: string; text: string }>;
+  pendingUpdates?: Record<string, unknown>;
+  pendingItems?: Array<Record<string, unknown>>;
+  confirmPending?: boolean;
+  autoSave?: boolean;
+  includeAudio?: boolean;
+}
+
+export interface VoicePassportTurnResponse {
+  assistantReply: string;
+  language: string;
+  extractedUpdates: Record<string, unknown>;
+  pendingUpdates: Record<string, unknown>;
+  pendingItems: Array<Record<string, unknown>>;
+  savedToDatabase: boolean;
+  needsConfirmation: boolean;
+  clarificationNeeded?: string | null;
+  missingFields: string[];
+  canonicalPassport?: CanonicalCareerPassport | null;
+  audioBase64?: string | null;
+  audioMimeType?: string | null;
+  ttsProvider?: string | null;
+}
+
+export interface PassportTranslateResponse {
+  language: IndianLanguage;
+  translated: boolean;
+  displayContent: {
+    language?: string;
+    headlines?: Record<string, unknown>;
+    bio?: string | null;
+    careerGoals?: string | null;
+    sectionLabels?: Record<string, string>;
+    projects?: Array<Record<string, unknown>>;
+    workExperience?: Array<Record<string, unknown>>;
+    certifications?: Array<Record<string, unknown>>;
+    verifiedAchievements?: Array<Record<string, unknown>>;
+    coursework?: Array<Record<string, unknown>>;
+    [key: string]: unknown;
+  };
+  canonicalPassport: CanonicalCareerPassport;
 }
 
 export interface AnalyticsOverview {

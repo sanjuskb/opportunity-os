@@ -14,12 +14,21 @@ import {
   Briefcase,
   FileText,
   Save,
+  Globe,
+  Eye,
+  EyeOff,
+  Mic,
 } from 'lucide-react';
+import { APP_CONFIG } from '@opportunity-os/shared-config';
+import type { IndianLanguage } from '@opportunity-os/shared-types';
 import { DashboardLayout } from '../../components/dashboard/DashboardLayout';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
+import { VoicePassportBuilder } from '@/components/voice/VoicePassportBuilder';
+import { useMockStore } from '@/lib/mock-data/mockStore';
+import { getPassportLabels } from '@/lib/i18n/passportLabels';
 import { useAuth } from '@/components/auth/AuthProvider';
 import {
   useAddCareerPassportItem,
@@ -28,6 +37,8 @@ import {
   useDeleteCareerPassportItem,
   useDeleteEducation,
   usePatchCanonicalCareerPassport,
+  useTranslateCanonicalPassport,
+  useUpdateUserProfile,
 } from '@/lib/queries/useOpportunityOs';
 
 type PassportCategory =
@@ -39,13 +50,18 @@ type PassportCategory =
 
 export default function CareerPassportPage() {
   const { user } = useAuth();
+  const { activeLanguage, setActiveLanguage } = useMockStore();
   const { data: canonical, isLoading, error } = useCanonicalCareerPassport();
   const patchCanonical = usePatchCanonicalCareerPassport();
+  const updateProfile = useUpdateUserProfile();
   const addItem = useAddCareerPassportItem();
   const deleteItem = useDeleteCareerPassportItem();
   const addEducation = useAddEducation();
   const deleteEducation = useDeleteEducation();
 
+  const [showCanonicalOriginal, setShowCanonicalOriginal] = useState(false);
+  const [revealPhone, setRevealPhone] = useState(false);
+  const [defaultVoiceOpen, setDefaultVoiceOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
   const [category, setCategory] = useState<PassportCategory>('projects');
@@ -80,6 +96,29 @@ export default function CareerPassportPage() {
     careerGoals: '',
     bio: '',
   });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('voice') === '1') {
+      setDefaultVoiceOpen(true);
+    }
+  }, []);
+
+  const targetDisplayLang: IndianLanguage = showCanonicalOriginal
+    ? 'en'
+    : (activeLanguage as IndianLanguage) || 'en';
+  const { data: translationData, isFetching: translatingPassport } = useTranslateCanonicalPassport(
+    targetDisplayLang,
+    Boolean(user) && Boolean(canonical) && targetDisplayLang !== 'en'
+  );
+  const labels = getPassportLabels(targetDisplayLang);
+
+  const maskPhoneDisplay = (phone: string): string => {
+    const digits = phone.replace(/\D/g, '');
+    const tail = digits.slice(-4) || '0000';
+    return `••••••${tail}`;
+  };
 
   useEffect(() => {
     if (!canonical) return;
@@ -214,7 +253,19 @@ export default function CareerPassportPage() {
   const studentProfile = canonical?.studentProfile;
   const passport = canonical?.careerPassport;
   const educationRows = canonical?.education ?? [];
+  const translatedDisplay =
+    targetDisplayLang !== 'en' && translationData?.displayContent
+      ? translationData.displayContent
+      : null;
   const displayName = canonical?.fullName || user?.email?.split('@')[0] || 'Student';
+  const displayBio =
+    (typeof translatedDisplay?.bio === 'string' && translatedDisplay.bio) ||
+    studentProfile?.bio ||
+    'Complete Career Passport Headline & Goals';
+  const displayCareerGoals =
+    (typeof translatedDisplay?.careerGoals === 'string' && translatedDisplay.careerGoals) ||
+    studentProfile?.careerGoals ||
+    'Set target career goals and roles in Edit Profile.';
   const totalCredentials =
     (passport?.certifications?.length ?? 0) +
     (passport?.verifiedAchievements?.length ?? 0) +
@@ -226,17 +277,15 @@ export default function CareerPassportPage() {
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-slate-800">
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-white">Canonical Career Passport</h1>
-              <Badge variant="cyan">Single Source of Truth</Badge>
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-white">{labels.pageTitle}</h1>
+              <Badge variant="cyan">{labels.singleSourceBadge}</Badge>
               {canonical && (
                 <Badge variant={canonical.completenessScore >= 75 ? 'emerald' : 'amber'}>
-                  {canonical.completenessScore}% Complete
+                  {canonical.completenessScore}% {labels.completeLabel}
                 </Badge>
               )}
             </div>
-            <p className="text-xs sm:text-sm text-slate-400 mt-1">
-              Authoritative student record powering Semantic Matching, ATS Resume Synthesis, Applications, Agents &amp; Interviews.
-            </p>
+            <p className="text-xs sm:text-sm text-slate-400 mt-1">{labels.pageSubtitle}</p>
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -259,6 +308,62 @@ export default function CareerPassportPage() {
           </div>
         </div>
 
+        {/* Voice-First Career Passport Onboarding & Update Workspace */}
+        <VoicePassportBuilder
+          key={defaultVoiceOpen ? 'voice-open' : 'voice-compact'}
+          defaultExpanded={defaultVoiceOpen || (canonical?.completenessScore ?? 100) < 75}
+          onPassportUpdated={() =>
+            setFormMsg(
+              'Career Passport updated by voice across canonical PostgreSQL profile & embeddings.'
+            )
+          }
+        />
+
+        {/* 9-Language Canonical Passport Display Bar */}
+        <div className="rounded-xl border border-slate-800 bg-[#0B0F19] p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 mr-1">
+              <Globe className="h-4 w-4 text-cyan-400" />
+              <span>{labels.viewingInLabel}:</span>
+            </span>
+            {APP_CONFIG.SUPPORTED_LANGUAGES.map((lang) => (
+              <button
+                key={lang.code}
+                type="button"
+                onClick={() => {
+                  setShowCanonicalOriginal(false);
+                  setActiveLanguage(lang.code as IndianLanguage);
+                  if (user) {
+                    void updateProfile
+                      .mutateAsync({ preferredLanguage: lang.code })
+                      .catch(() => undefined);
+                  }
+                }}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition ${
+                  !showCanonicalOriginal && activeLanguage === lang.code
+                    ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                    : 'bg-slate-900/70 border-slate-800 text-slate-400 hover:text-white'
+                }`}
+              >
+                {lang.name} ({lang.native})
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2 text-[11px] text-slate-400">
+            {translatingPassport && <span>{labels.translatingLabel}</span>}
+            {activeLanguage !== 'en' && (
+              <button
+                type="button"
+                onClick={() => setShowCanonicalOriginal((v) => !v)}
+                className="px-2.5 py-1 rounded-lg border border-slate-700 text-cyan-300 hover:border-cyan-500 transition shrink-0"
+              >
+                {showCanonicalOriginal ? `Switch back to ${activeLanguage.toUpperCase()}` : labels.viewCanonicalOriginal}
+              </button>
+            )}
+          </div>
+        </div>
+
         {formMsg && (
           <div className="p-3 rounded-xl border border-cyan-500/30 bg-cyan-950/20 text-xs text-cyan-200">
             {formMsg}
@@ -267,7 +372,7 @@ export default function CareerPassportPage() {
 
         {error && (
           <div className="p-4 rounded-xl border border-amber-500/40 bg-amber-950/30 text-xs text-amber-200">
-            Sign in or edit your profile below to initialize your Canonical Career Passport.
+            Sign in or speak/edit above to initialize your Canonical Career Passport.
           </div>
         )}
 
@@ -288,17 +393,35 @@ export default function CareerPassportPage() {
                     </div>
                   </div>
                   <div>
-                    <h2 className="text-xl sm:text-2xl font-black text-white">{displayName}</h2>
-                    <p className="text-xs sm:text-sm text-cyan-300 font-medium">
-                      {studentProfile?.bio || 'Complete Career Passport Headline & Goals'}
-                    </p>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h2 className="text-xl sm:text-2xl font-black text-white">{displayName}</h2>
+                      <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-300">
+                        {targetDisplayLang.toUpperCase()}
+                      </span>
+                    </div>
+                    <p className="text-xs sm:text-sm text-cyan-300 font-medium">{displayBio}</p>
                     <div className="text-xs text-slate-400 mt-0.5">
                       {studentProfile?.collegeName || 'Set your college'} • Batch of{' '}
                       {studentProfile?.graduationYear || 2027}
                     </div>
+                    <div className="text-[10px] text-slate-500 mt-1">{labels.canonicalNote}</div>
                     {(studentProfile?.phone || studentProfile?.githubUrl || studentProfile?.linkedinUrl) && (
-                      <div className="flex flex-wrap gap-3 text-[11px] text-slate-300 mt-2">
-                        {studentProfile.phone && <span>Phone: {studentProfile.phone}</span>}
+                      <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-300 mt-2">
+                        {studentProfile.phone && (
+                          <span className="inline-flex items-center gap-1.5">
+                            <span>
+                              Phone: {revealPhone ? studentProfile.phone : maskPhoneDisplay(studentProfile.phone)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setRevealPhone((v) => !v)}
+                              className="text-cyan-400 hover:text-cyan-300 inline-flex items-center"
+                              aria-label={revealPhone ? 'Hide phone number' : 'Reveal phone number'}
+                            >
+                              {revealPhone ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                            </button>
+                          </span>
+                        )}
                         {studentProfile.githubUrl && <span>GitHub: {studentProfile.githubUrl}</span>}
                         {studentProfile.linkedinUrl && <span>LinkedIn: {studentProfile.linkedinUrl}</span>}
                       </div>
@@ -320,25 +443,25 @@ export default function CareerPassportPage() {
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-6 relative z-10 text-xs">
                 <div className="p-3 rounded-xl border border-slate-800 bg-[#0B0F19]/80">
-                  <span className="text-slate-400">Cumulative CGPA</span>
+                  <span className="text-slate-400">{labels.cumulativeCgpa}</span>
                   <div className="text-lg font-bold text-white mt-1">
                     {studentProfile?.cgpa != null ? `${studentProfile.cgpa} / 10.0` : '—'}
                   </div>
                 </div>
                 <div className="p-3 rounded-xl border border-slate-800 bg-[#0B0F19]/80">
-                  <span className="text-slate-400">Degree &amp; Branch</span>
+                  <span className="text-slate-400">{labels.degreeAndBranch}</span>
                   <div className="text-lg font-bold text-white mt-1 truncate">
                     {studentProfile ? `${studentProfile.degree} ${studentProfile.branch}` : '—'}
                   </div>
                 </div>
                 <div className="p-3 rounded-xl border border-slate-800 bg-[#0B0F19]/80">
-                  <span className="text-slate-400">Projects &amp; Experience</span>
+                  <span className="text-slate-400">{labels.projectsAndExperience}</span>
                   <div className="text-lg font-bold text-cyan-400 mt-1">
                     {(passport?.projects?.length ?? 0) + (passport?.workExperience?.length ?? 0)}
                   </div>
                 </div>
                 <div className="p-3 rounded-xl border border-slate-800 bg-[#0B0F19]/80">
-                  <span className="text-slate-400">Credentials &amp; Coursework</span>
+                  <span className="text-slate-400">{labels.credentialsAndCoursework}</span>
                   <div className="text-lg font-bold text-emerald-400 mt-1">{totalCredentials}</div>
                 </div>
               </div>
@@ -346,10 +469,10 @@ export default function CareerPassportPage() {
               {studentProfile && (
                 <div className="pt-5 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs relative z-10">
                   <div className="p-3 rounded-xl border border-slate-800 bg-[#0B0F19]/70 space-y-1.5">
-                    <div className="text-slate-400 font-semibold">Technical Skills</div>
+                    <div className="text-slate-400 font-semibold">{labels.technicalSkills}</div>
                     <div className="flex flex-wrap gap-1.5">
                       {(studentProfile.skills ?? []).length === 0 ? (
-                        <span className="text-slate-500">None listed</span>
+                        <span className="text-slate-500">{labels.noItems}</span>
                       ) : (
                         (studentProfile.skills ?? []).map((sk) => (
                           <span
@@ -363,13 +486,11 @@ export default function CareerPassportPage() {
                     </div>
                   </div>
                   <div className="p-3 rounded-xl border border-slate-800 bg-[#0B0F19]/70 space-y-1.5">
-                    <div className="text-slate-400 font-semibold">Career Goals, Roles &amp; Locations</div>
-                    <div className="text-slate-200">
-                      {studentProfile.careerGoals || 'Set target career goals and roles in Edit Profile.'}
-                    </div>
+                    <div className="text-slate-400 font-semibold">{labels.careerGoalsRolesLocations}</div>
+                    <div className="text-slate-200">{displayCareerGoals}</div>
                     <div className="text-[11px] text-slate-400">
-                      Roles: {(studentProfile.preferredRoles ?? []).join(', ') || '—'} • Locations:{' '}
-                      {(studentProfile.preferredLocations ?? []).join(', ') || '—'}
+                      {labels.rolesPrefix}: {(studentProfile.preferredRoles ?? []).join(', ') || '—'} •{' '}
+                      {labels.locationsPrefix}: {(studentProfile.preferredLocations ?? []).join(', ') || '—'}
                     </div>
                   </div>
                 </div>
@@ -395,7 +516,7 @@ export default function CareerPassportPage() {
                         label="Phone"
                         value={draft.phone}
                         onChange={(e) => setDraft({ ...draft, phone: e.target.value })}
-                        placeholder="+91 9876543210"
+                        placeholder="+91 90000 00000"
                       />
                       <Input
                         label="Headline / Bio"
@@ -545,25 +666,26 @@ export default function CareerPassportPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {[
-                { label: 'Projects', items: passport?.projects ?? [] },
-                { label: 'Work & Research Experience', items: passport?.workExperience ?? [] },
-                { label: 'Certifications', items: passport?.certifications ?? [] },
-                { label: 'Coursework', items: passport?.coursework ?? [] },
-                { label: 'Verified Achievements', items: passport?.verifiedAchievements ?? [] },
+                { key: 'projects', label: labels.projects, items: passport?.projects ?? [], translatedItems: Array.isArray(translatedDisplay?.projects) ? translatedDisplay.projects : null },
+                { key: 'workExperience', label: labels.workExperience, items: passport?.workExperience ?? [], translatedItems: Array.isArray(translatedDisplay?.workExperience) ? translatedDisplay.workExperience : null },
+                { key: 'certifications', label: labels.certifications, items: passport?.certifications ?? [], translatedItems: Array.isArray(translatedDisplay?.certifications) ? translatedDisplay.certifications : null },
+                { key: 'coursework', label: labels.coursework, items: passport?.coursework ?? [], translatedItems: Array.isArray(translatedDisplay?.coursework) ? translatedDisplay.coursework : null },
+                { key: 'verifiedAchievements', label: labels.verifiedAchievements, items: passport?.verifiedAchievements ?? [], translatedItems: Array.isArray(translatedDisplay?.verifiedAchievements) ? translatedDisplay.verifiedAchievements : null },
               ].map((section) => (
-                <Card key={section.label}>
+                <Card key={section.key}>
                   <CardContent className="p-5 space-y-3">
                     <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                      {section.label.includes('Experience') && (
+                      {section.key === 'workExperience' && (
                         <Briefcase className="h-4 w-4 text-cyan-400" />
                       )}
                       <span>{section.label}</span>
                     </h3>
                     {section.items.length === 0 ? (
-                      <p className="text-xs text-slate-500">No items added yet.</p>
+                      <p className="text-xs text-slate-500">{labels.noItems}</p>
                     ) : (
                       section.items.map((item, idx) => {
                         const rec = item as Record<string, unknown>;
+                        const tRec = (section.translatedItems?.[idx] ?? null) as Record<string, unknown> | null;
                         const itemId = typeof rec.id === 'string' ? rec.id : null;
                         return (
                           <div
@@ -572,10 +694,10 @@ export default function CareerPassportPage() {
                           >
                             <div className="space-y-1">
                               <div className="font-bold text-white">
-                                {String(rec.title || rec.role || 'Passport Item')}
+                                {String(tRec?.title || rec.title || tRec?.role || rec.role || 'Passport Item')}
                               </div>
                               <p className="text-slate-300">
-                                {String(rec.description || '')}
+                                {String(tRec?.description || rec.description || '')}
                               </p>
                             </div>
                             {itemId && user && (
@@ -603,7 +725,7 @@ export default function CareerPassportPage() {
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     <div className="text-sm font-bold text-white flex items-center gap-2">
                       <GraduationCap className="h-4 w-4 text-cyan-400" />
-                      <span>Academic Education History</span>
+                      <span>{labels.educationHistory}</span>
                     </div>
                     <span className="text-[10px] font-mono text-slate-400">
                       University Portal Attestation + Student Academic Records (DigiLocker integration planned post-hackathon)
