@@ -121,12 +121,29 @@ def test_adapter_rejects_invalid_inputs_and_outputs() -> None:
         CanonicalEmbeddingAdapter(encoder_override=_FakeEncoder([zero_vec])).embed_one("hello")
 
 
-def test_adapter_missing_backend_fails_safely_and_no_model_loaded_on_api_import() -> None:
+def test_adapter_missing_backend_fails_safely_and_no_model_loaded_on_api_import(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     import app.main  # noqa: F401
+    import app.ml.embeddings as emb_mod
 
     assert "sentence_transformers" not in sys.modules
     assert "torch" not in sys.modules
+    # Importing app.main must keep embedding adapter lazy until first inference call
+    fresh_adapter = CanonicalEmbeddingAdapter(prefer_onnx=True)
+    assert fresh_adapter.resolved_model_version is None
 
+    # Real bundled ONNX runtime loads cleanly without torch or sentence_transformers
+    vec, mid, mver = fresh_adapter.embed_one("Title: Python Backend Internship")
+    assert len(vec) == 384
+    assert mid == CANONICAL_MODEL_ID
+    assert mver == CANONICAL_FINETUNED_VERSION
+    assert "torch" not in sys.modules
+    assert "sentence_transformers" not in sys.modules
+
+    # When all backends are absent, fail safely with EmbeddingSubsystemUnavailableError
+    monkeypatch.setattr(emb_mod, "_try_load_onnx_backend", lambda **_kw: None)
+    monkeypatch.setattr(emb_mod, "_safe_module_available", lambda _name: False)
     adapter = CanonicalEmbeddingAdapter()
     with pytest.raises(EmbeddingSubsystemUnavailableError, match="No ML embedding backend"):
         adapter.embed_one("Title: Test")

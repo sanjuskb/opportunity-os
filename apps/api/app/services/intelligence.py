@@ -648,8 +648,8 @@ class IntelligenceService:
                             "explicit_location": cj_loc,
                         }
                     )
-            except CrustdataError as exc:
-                logger.info("Crustdata /job/search fallback skipped (%s).", exc)
+            except Exception as exc:
+                logger.warning("Crustdata /job/search fallback skipped cleanly (%s).", exc)
 
         persisted: list[Opportunity] = []
         dedup_count = 0
@@ -798,8 +798,12 @@ class IntelligenceService:
                         CompanyEnrichRequest(domain=domain, company_name=org_name)
                     )
                     opp.organization_id = enriched.id
-                except ProblemDetailError:
-                    pass
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning(
+                        "Crustdata company enrichment degraded cleanly for org=%s (%s).",
+                        org_name,
+                        type(exc).__name__,
+                    )
 
         if len(persisted) > dedup_count and persisted:
             from app.services.automation_outbox import enqueue_outbox_event

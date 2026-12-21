@@ -1,0 +1,9 @@
+{
+  "model_id": "sentence-transformers/all-MiniLM-L6-v2",
+  "model_version": "1.0.0-nexteras-v1",
+  "dimension": 384,
+  "onnx_filename": "model.onnx",
+  "onnx_sha256": "87ff4288c299d984563b41b2bfb1ce5d1e73c6ef3ba8e981d370374d1d5f9b5f",
+  "size_bytes": 90365721,
+  "notes": "Exported directly from ml/artifacts/minilm-nexteras-v1 MeanPool+L2-Norm ONNX opset 17 (FP32 cosine 1.000000 vs PyTorch)."
+}

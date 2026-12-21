@@ -9,7 +9,9 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.errors import ProblemDetailError
+from app.ml.embeddings import get_shared_embedding_adapter
 from app.models.entities import Opportunity, StudentEmbedding
 from app.repositories.career_passports import CareerPassportRepository
 from app.repositories.opportunities import OpportunityRepository
@@ -17,6 +19,7 @@ from app.repositories.resumes import ResumeRepository
 from app.repositories.student_profiles import StudentProfileRepository
 from app.schemas.common import (
     OpportunityDiscoverRequest,
+    OpportunityDiscoveryMetadata,
     OpportunityResponse,
     PaginatedOpportunitiesResponse,
     SaveOpportunityRequest,
@@ -98,9 +101,16 @@ class OpportunityService:
         resumes = await self._resume_repo.list_for_user(user_id, limit=3)
 
         stu_emb_vec = await self._get_student_vector(user_id)
-        query_vector = await self._resolve_query_vector(query_text, fallback_vector=stu_emb_vec)
+        (
+            query_vector,
+            query_embedded,
+            emb_model_id,
+            emb_model_version,
+            degraded_reason,
+        ) = await self._resolve_query_vector(query_text, fallback_vector=stu_emb_vec)
 
         semantic_by_id: dict[UUID, tuple[Opportunity, float]] = {}
+        vector_error_reason: str | None = None
         if query_vector is not None:
             try:
                 vec_hits = await self._repo.search_similar_by_vector(
@@ -119,7 +129,10 @@ class OpportunityService:
                         continue
                     semantic_by_id[opp.id] = (opp, score)
             except Exception as exc:  # noqa: BLE001
-                logger.debug("Vector search unavailable (%s); continuing with SQL recall.", exc)
+                vector_error_reason = f"pgvector search failed ({type(exc).__name__})"
+                logger.warning(
+                    "Vector search unavailable (%s); continuing with SQL recall.", exc
+                )
 
         # Hybrid SQL keyword recall guarantees newly inserted/un-embedded matches still surface
         sql_page = await self._repo.list_paginated(
@@ -205,10 +218,48 @@ class OpportunityService:
         scored_items.sort(key=lambda pair: (bool(pair[1].is_eligible), pair[0]), reverse=True)
         limited = [dto for _, dto in scored_items[: payload.limit]]
 
+        effective_reason = vector_error_reason or degraded_reason
+        if vector_error_reason or query_vector is None:
+            pipeline_mode: Literal[
+                "hybrid_semantic_pgvector",
+                "hybrid_student_vector_fallback",
+                "basic_sql_fallback",
+            ] = "basic_sql_fallback"
+            semantic_available = False
+        elif query_embedded:
+            pipeline_mode = "hybrid_semantic_pgvector"
+            semantic_available = True
+        else:
+            pipeline_mode = "hybrid_student_vector_fallback"
+            semantic_available = bool(semantic_by_id)
+
+        crustdata_enriched_count = sum(
+            1
+            for opp in merged.values()
+            if getattr(opp, "organization_id", None) is not None
+        )
+        olostep_status = (
+            "live_configured"
+            if (settings.OLOSTEP_ALLOWED and settings.OLOSTEP_API_KEY)
+            else "cached_catalog"
+        )
+
         return PaginatedOpportunitiesResponse(
             items=limited,
             next_cursor=None,
             has_more=len(scored_items) > payload.limit,
+            discovery_metadata=OpportunityDiscoveryMetadata(
+                pipeline_mode=pipeline_mode,
+                semantic_available=semantic_available,
+                query_embedded=query_embedded,
+                embedding_model_id=emb_model_id,
+                embedding_model_version=emb_model_version,
+                vector_hits_count=len(semantic_by_id),
+                sql_hits_count=len(sql_page.items),
+                degraded_reason=effective_reason,
+                olostep_status=olostep_status,
+                crustdata_enriched_count=crustdata_enriched_count,
+            ),
         )
 
     async def _get_student_vector(self, user_id: UUID) -> list[float] | None:
@@ -223,14 +274,36 @@ class OpportunityService:
         query_text: str,
         *,
         fallback_vector: list[float] | None = None,
-    ) -> list[float] | None:
-        if self._embedding_adapter is not None:
+    ) -> tuple[list[float] | None, bool, str | None, str | None, str | None]:
+        adapter = self._embedding_adapter or get_shared_embedding_adapter(
+            cpu_threads=settings.TORCH_NUM_THREADS
+        )
+        if adapter is not None:
             try:
-                vec, _, _ = self._embedding_adapter.embed_one(query_text)
-                return list(vec)
+                vec, model_id, model_version = adapter.embed_one(query_text)
+                return list(vec), True, model_id, model_version, None
             except Exception as exc:  # noqa: BLE001
-                logger.debug("Injected embedding_adapter failed (%s); falling back.", exc)
-        return fallback_vector
+                logger.warning(
+                    "Query embedding generation failed (%s: %s); falling back to %s.",
+                    type(exc).__name__,
+                    exc,
+                    "student_profile_vector" if fallback_vector is not None else "basic_sql_search",
+                )
+                reason = f"Query embedding unavailable ({type(exc).__name__})"
+                return (
+                    fallback_vector,
+                    False,
+                    None,
+                    None,
+                    reason,
+                )
+        return (
+            fallback_vector,
+            False,
+            None,
+            None,
+            "No embedding adapter initialized in API worker",
+        )
 
     async def get_opportunity(self, opportunity_id: UUID) -> OpportunityResponse:
         opp = await self._repo.get_by_id(opportunity_id)

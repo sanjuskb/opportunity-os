@@ -101,3 +101,8 @@ ml/experiments/runs/*
 *.ckpt
 logs/
 *.log
+
+# Production fine-tuned MiniLM ONNX bi-encoder (lightweight CPU inference without PyTorch)
+!apps/api/app/ml/models/
+!apps/api/app/ml/models/**
+!apps/api/app/ml/models/**/*.onnx

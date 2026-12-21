@@ -37,6 +37,7 @@ def create_application(app_settings: Settings | None = None) -> FastAPI:
             app.state.embedding_adapter = CanonicalEmbeddingAdapter(
                 cpu_threads=cfg.TORCH_NUM_THREADS,
                 allow_subprocess_bridge=(not cfg.is_production),
+                prefer_onnx=True,
             )
         app.state.voice_ticket_store = VoiceTicketStore(
             ttl_seconds=cfg.VOICE_TICKET_TTL_SECONDS,

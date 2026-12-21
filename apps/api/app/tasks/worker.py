@@ -157,6 +157,7 @@ async def on_startup(ctx: dict[str, Any]) -> None:
     ctx["embedding_adapter"] = CanonicalEmbeddingAdapter(
         cpu_threads=settings.TORCH_NUM_THREADS,
         allow_subprocess_bridge=(not settings.is_production),
+        prefer_onnx=True,
     )
     if hasattr(db, "engine"):
         deps = await check_worker_dependencies(db, ctx.get("redis"))

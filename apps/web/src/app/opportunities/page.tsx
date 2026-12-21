@@ -43,7 +43,10 @@ import {
   useToggleSaveOpportunity,
   useUserProfile,
 } from '@/lib/queries/useOpportunityOs';
-import type { ApiOpportunity } from '@opportunity-os/shared-types';
+import type {
+  ApiOpportunity,
+  OpportunityDiscoveryMetadata,
+} from '@opportunity-os/shared-types';
 
 export default function OpportunitiesPage() {
   const qc = useQueryClient();
@@ -55,6 +58,8 @@ export default function OpportunitiesPage() {
   const [selectedCity, setSelectedCity] = useState<string>('');
   const [selectedWorkMode, setSelectedWorkMode] = useState<string>('all');
   const [semanticHits, setSemanticHits] = useState<ApiOpportunity[] | null>(null);
+  const [discoveryMeta, setDiscoveryMeta] = useState<OpportunityDiscoveryMetadata | null>(null);
+  const [searchFallbackError, setSearchFallbackError] = useState<string | null>(null);
   const [extraOpportunities, setExtraOpportunities] = useState<ApiOpportunity[]>([]);
   const [extraNextCursor, setExtraNextCursor] = useState<string | null>(null);
   const [extraHasMore, setExtraHasMore] = useState<boolean | null>(null);
@@ -182,8 +187,11 @@ export default function OpportunitiesPage() {
     const q = searchQuery.trim();
     if (q.length < 2) {
       setSemanticHits(null);
+      setDiscoveryMeta(null);
+      setSearchFallbackError(null);
       return;
     }
+    setSearchFallbackError(null);
     try {
       const res = await discoverMutation.mutateAsync({
         query: q,
@@ -199,15 +207,22 @@ export default function OpportunitiesPage() {
         limit: 25,
       });
       setSemanticHits(res.items);
+      setDiscoveryMeta(res.discoveryMetadata ?? null);
       trackEvent('opportunity_search_performed', {
-        mode: 'semantic',
+        mode: res.discoveryMetadata?.pipelineMode ?? 'semantic',
         environmentFilter,
         resultsCount: res.items.length,
         hasState: Boolean(selectedState),
         hasCity: Boolean(selectedCity),
       });
-    } catch {
+    } catch (err) {
       setSemanticHits(null);
+      setDiscoveryMeta(null);
+      setSearchFallbackError(
+        err instanceof Error
+          ? `Semantic discovery unavailable (${err.message}); showing basic catalog filter instead.`
+          : 'Semantic discovery unavailable; showing basic catalog filter instead.'
+      );
     }
   };
 
@@ -373,7 +388,11 @@ export default function OpportunitiesPage() {
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
-                if (!e.target.value.trim()) setSemanticHits(null);
+                if (!e.target.value.trim()) {
+                  setSemanticHits(null);
+                  setDiscoveryMeta(null);
+                  setSearchFallbackError(null);
+                }
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && searchQuery.trim().length >= 2) {
@@ -475,6 +494,33 @@ export default function OpportunitiesPage() {
               </span>
             </div>
           </div>
+
+          {(discoveryMeta || searchFallbackError) && (
+            <div
+              className={`md:col-span-6 rounded-lg border px-3 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2 ${
+                searchFallbackError || !discoveryMeta?.semanticAvailable
+                  ? 'border-amber-500/40 bg-amber-950/25 text-amber-200'
+                  : 'border-emerald-500/35 bg-emerald-950/20 text-emerald-200'
+              }`}
+            >
+              {searchFallbackError ? (
+                <span>{searchFallbackError}</span>
+              ) : discoveryMeta ? (
+                <>
+                  <span className="font-medium">
+                    Pipeline: <strong>{discoveryMeta.pipelineMode.replace(/_/g, ' ')}</strong>
+                    {discoveryMeta.embeddingModelVersion
+                      ? ` • Model: ${discoveryMeta.embeddingModelVersion}`
+                      : ''}
+                    {discoveryMeta.degradedReason ? ` • ${discoveryMeta.degradedReason}` : ''}
+                  </span>
+                  <span className="font-mono text-[10px]">
+                    pgvector hits: {discoveryMeta.vectorHitsCount} • SQL hits: {discoveryMeta.sqlHitsCount} • Crustdata linked: {discoveryMeta.crustdataEnrichedCount ?? 0}
+                  </span>
+                </>
+              ) : null}
+            </div>
+          )}
         </div>
 
         {isAdmin && environmentFilter !== 'simulation' && (
@@ -769,6 +815,22 @@ export default function OpportunitiesPage() {
                             </span>
                           ))}
                         </div>
+
+                        {((opp.matchReasons && opp.matchReasons.length > 0) ||
+                          (opp.missingSkills && opp.missingSkills.length > 0)) && (
+                          <div className="pt-1 text-[11px] text-slate-400 space-y-0.5">
+                            {opp.matchReasons && opp.matchReasons.length > 0 && (
+                              <div className="text-cyan-200/90">
+                                {opp.matchReasons.slice(0, 2).join(' • ')}
+                              </div>
+                            )}
+                            {opp.missingSkills && opp.missingSkills.length > 0 && (
+                              <div className="text-amber-300/90">
+                                Missing skills: {opp.missingSkills.slice(0, 4).join(', ')}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-end border-t lg:border-t-0 pt-3 lg:pt-0 border-slate-800">

@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import hashlib
+import importlib.util
+import json
 import math
 import os
 import threading
 from array import array
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Protocol, cast
 
 from app.repositories.embeddings import CANONICAL_MODEL_ID, CANONICAL_VECTOR_DIM
@@ -16,6 +20,9 @@ CANONICAL_FINETUNED_VERSION = "1.0.0-nexteras-v1"
 CANONICAL_PRETRAINED_VERSION = "1.0.0-pretrained"
 DEFAULT_MAX_BATCH_SIZE = 64
 _ZERO_NORM_EPSILON = 1e-12
+_BUNDLED_ONNX_DIR = Path(__file__).resolve().parent / "models" / "minilm-nexteras-v1"
+_SHARED_ADAPTER_LOCK = threading.Lock()
+_SHARED_ADAPTER: CanonicalEmbeddingAdapter | None = None
 
 
 class EmbeddingSubsystemUnavailableError(RuntimeError):
@@ -90,6 +97,7 @@ class CanonicalEmbeddingAdapter:
         cpu_threads: int | None = None,
         encoder_override: TextEncoderBackend | None = None,
         allow_subprocess_bridge: bool = False,
+        prefer_onnx: bool = False,
     ) -> None:
         if max_batch_size < 1:
             raise ValueError("max_batch_size must be at least 1.")
@@ -102,6 +110,7 @@ class CanonicalEmbeddingAdapter:
         self.cpu_threads = cpu_threads
         self._encoder_override = encoder_override
         self._allow_subprocess_bridge = allow_subprocess_bridge
+        self.prefer_onnx = prefer_onnx
         self._backend: TextEncoderBackend | None = encoder_override
         self._resolved_version: str | None = None
         self._init_lock = threading.Lock()
@@ -162,32 +171,60 @@ class CanonicalEmbeddingAdapter:
                 self._resolved_version = self._resolve_override_version(self._backend)
             return self._backend, self._resolved_version
 
-        # 1. Prefer origin/ml SemanticMatcher using ModelRegistry (model_name_or_path=None)
-        self._configure_torch_threads()
-        try:
-            from ml.src.matching.semantic_matcher import SemanticMatcher
+        # 0. When prefer_onnx=True (API & slim worker deployments), prefer verified bundled ONNX bi-encoder
+        if self.prefer_onnx and self.model_id == CANONICAL_MODEL_ID:
+            onnx_backend = _try_load_onnx_backend(cpu_threads=self.cpu_threads)
+            if onnx_backend is not None:
+                self._backend = onnx_backend
+                self._resolved_version = onnx_backend.model_version
+                return self._backend, self._resolved_version
 
-            matcher = SemanticMatcher(device=self.device)
-            flag = getattr(matcher, "using_finetuned_checkpoint", None)
-            if not isinstance(flag, bool):
-                raise EmbeddingSubsystemUnavailableError(
-                    "Unable to verify SemanticMatcher checkpoint provenance."
+        # 1. Prefer origin/ml SemanticMatcher when sentence_transformers or test double is available
+        import sys
+
+        if (
+            "ml.src.matching.semantic_matcher" in sys.modules
+            or _safe_module_available("sentence_transformers")
+        ):
+            self._configure_torch_threads()
+            try:
+                from ml.src.matching.semantic_matcher import SemanticMatcher
+
+                matcher = SemanticMatcher(device=self.device)
+                flag = getattr(matcher, "using_finetuned_checkpoint", None)
+                if not isinstance(flag, bool):
+                    raise EmbeddingSubsystemUnavailableError(
+                        "Unable to verify SemanticMatcher checkpoint provenance."
+                    )
+                resolved_version = (
+                    CANONICAL_FINETUNED_VERSION if flag else CANONICAL_PRETRAINED_VERSION
                 )
-            resolved_version = CANONICAL_FINETUNED_VERSION if flag else CANONICAL_PRETRAINED_VERSION
-            backend = cast(TextEncoderBackend, matcher)
-            self._backend = backend
-            self._resolved_version = resolved_version
-            return backend, resolved_version
-        except ImportError:
-            pass
-        except EmbeddingSubsystemUnavailableError:
-            raise
-        except Exception as exc:
-            raise EmbeddingSubsystemUnavailableError(
-                "Failed to initialize canonical SemanticMatcher backend."
-            ) from exc
+                backend = cast(TextEncoderBackend, matcher)
+                self._backend = backend
+                self._resolved_version = resolved_version
+                return backend, resolved_version
+            except ImportError:
+                pass
+            except EmbeddingSubsystemUnavailableError:
+                raise
+            except Exception as exc:
+                raise EmbeddingSubsystemUnavailableError(
+                    "Failed to initialize canonical SemanticMatcher backend."
+                ) from exc
 
-        # 2. Direct SentenceTransformer fallback: explicitly pretrained provenance only
+        # 2. Verified bundled ONNX MiniLM runtime (zero PyTorch required)
+        if (
+            not self.prefer_onnx
+            and self.model_id == CANONICAL_MODEL_ID
+            and "sentence_transformers" not in sys.modules
+        ):
+            onnx_backend = _try_load_onnx_backend(cpu_threads=self.cpu_threads)
+            if onnx_backend is not None:
+                self._backend = onnx_backend
+                self._resolved_version = onnx_backend.model_version
+                return self._backend, self._resolved_version
+
+        # 3. Direct SentenceTransformer fallback: explicitly pretrained provenance only
         if self.model_id != CANONICAL_MODEL_ID:
             raise EmbeddingSubsystemUnavailableError(
                 "Direct SentenceTransformer fallback only supports the canonical MiniLM model ID."
@@ -327,11 +364,131 @@ class _SubprocessMLVenvBackend:
 
 
 def _find_ml_venv_bridge() -> _SubprocessMLVenvBackend | None:
-    from pathlib import Path
-
     repo_root = Path(__file__).resolve().parents[4]
     for rel in ("ml/.venv/Scripts/python.exe", "ml/.venv/bin/python"):
         candidate = repo_root / rel
         if candidate.is_file():
             return _SubprocessMLVenvBackend(str(candidate), str(repo_root))
     return None
+
+
+class _OnnxMiniLMBackend:
+    """Zero-PyTorch CPU bi-encoder using verified exported all-MiniLM-L6-v2 ONNX artifact."""
+
+    def __init__(
+        self,
+        *,
+        onnx_path: Path,
+        tokenizer_path: Path,
+        model_version: str,
+        cpu_threads: int | None = None,
+    ) -> None:
+        import onnxruntime as ort
+        from tokenizers import Tokenizer
+
+        sess_opts = ort.SessionOptions()
+        if cpu_threads is not None and cpu_threads >= 1:
+            sess_opts.intra_op_num_threads = cpu_threads
+            sess_opts.inter_op_num_threads = 1
+        self._session = ort.InferenceSession(
+            str(onnx_path),
+            sess_options=sess_opts,
+            providers=["CPUExecutionProvider"],
+        )
+        self._input_names = {inp.name for inp in self._session.get_inputs()}
+        tok = Tokenizer.from_file(str(tokenizer_path))
+        tok.enable_truncation(max_length=384)
+        pad_id = tok.token_to_id("[PAD]")
+        tok.enable_padding(pad_id=pad_id if pad_id is not None else 0, pad_token="[PAD]")
+        self._tokenizer = tok
+        self.model_version = model_version
+        self.using_finetuned_checkpoint = model_version == CANONICAL_FINETUNED_VERSION
+
+    def encode(self, texts: Sequence[str]) -> Any:
+        import numpy as np
+
+        encoded = self._tokenizer.encode_batch(list(texts))
+        input_ids = np.asarray([e.ids for e in encoded], dtype=np.int64)
+        attention_mask = np.asarray([e.attention_mask for e in encoded], dtype=np.int64)
+        token_type_ids = np.asarray([e.type_ids for e in encoded], dtype=np.int64)
+        feeds: dict[str, Any] = {
+            "input_ids": input_ids,
+            "attention_mask": attention_mask,
+        }
+        if "token_type_ids" in self._input_names:
+            feeds["token_type_ids"] = token_type_ids
+        outputs = self._session.run(None, feeds)
+        vecs = np.asarray(outputs[0], dtype=np.float32)
+        if vecs.ndim == 3:
+            mask = attention_mask[..., None].astype(np.float32)
+            pooled = (vecs * mask).sum(axis=1) / np.clip(mask.sum(axis=1), 1e-9, None)
+            norms = np.linalg.norm(pooled, axis=1, keepdims=True)
+            return pooled / np.clip(norms, 1e-12, None)
+        return vecs
+
+
+def _safe_module_available(name: str) -> bool:
+    import sys
+
+    if name in sys.modules:
+        return True
+    try:
+        return importlib.util.find_spec(name) is not None
+    except ValueError:
+        return False
+
+
+def _try_load_onnx_backend(*, cpu_threads: int | None = None) -> _OnnxMiniLMBackend | None:
+    if (
+        not _safe_module_available("onnxruntime")
+        or not _safe_module_available("tokenizers")
+        or not _safe_module_available("numpy")
+    ):
+        return None
+    onnx_path = _BUNDLED_ONNX_DIR / "model.onnx"
+    tokenizer_path = _BUNDLED_ONNX_DIR / "tokenizer.json"
+    manifest_path = _BUNDLED_ONNX_DIR / "manifest.json"
+    if not onnx_path.is_file() or not tokenizer_path.is_file():
+        return None
+
+    model_version = CANONICAL_FINETUNED_VERSION
+    if manifest_path.is_file():
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            expected_sha = str(manifest.get("onnx_sha256") or "").strip().lower()
+            if expected_sha:
+                actual_sha = hashlib.sha256(onnx_path.read_bytes()).hexdigest().lower()
+                if actual_sha != expected_sha:
+                    raise EmbeddingSubsystemUnavailableError(
+                        "ONNX checkpoint SHA-256 verification failed."
+                    )
+            mv = str(manifest.get("model_version") or "").strip()
+            if mv:
+                model_version = mv
+        except EmbeddingSubsystemUnavailableError:
+            raise
+        except Exception:
+            return None
+
+    try:
+        return _OnnxMiniLMBackend(
+            onnx_path=onnx_path,
+            tokenizer_path=tokenizer_path,
+            model_version=model_version,
+            cpu_threads=cpu_threads,
+        )
+    except Exception:
+        return None
+
+
+def get_shared_embedding_adapter(*, cpu_threads: int | None = None) -> CanonicalEmbeddingAdapter:
+    """Return a lazy process-wide ONNX-preferring embedding adapter."""
+    global _SHARED_ADAPTER
+    if _SHARED_ADAPTER is None:
+        with _SHARED_ADAPTER_LOCK:
+            if _SHARED_ADAPTER is None:
+                _SHARED_ADAPTER = CanonicalEmbeddingAdapter(
+                    cpu_threads=cpu_threads,
+                    prefer_onnx=True,
+                )
+    return _SHARED_ADAPTER
