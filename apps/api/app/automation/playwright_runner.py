@@ -658,7 +658,8 @@ async def execute_approved_submission(
         .where(Application.id == application_id, Application.user_id == user_id)
         .values(status="submission_initiated", last_error=None)
     )
-    await session.flush()
+    # Commit immediately so Playwright's cross-request portal POST does not block on this row lock.
+    await session.commit()
 
     extracted_receipt_code: str | None = None
     gate_on_submit: str | None = None
@@ -712,7 +713,7 @@ async def execute_approved_submission(
                     else:
                         await submit_btn.click()
                         receipt_loc = page.locator("[data-testid='sandbox-receipt']").first
-                        await receipt_loc.wait_for(state="visible", timeout=12000)
+                        await receipt_loc.wait_for(state="visible", timeout=20000)
                         await page.wait_for_timeout(300)
                         receipt_dom_text = await receipt_loc.inner_text()
                         extracted_receipt_code = extract_sandbox_receipt_code(receipt_dom_text)
