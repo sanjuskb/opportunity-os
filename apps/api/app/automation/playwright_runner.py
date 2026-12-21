@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.errors import ProblemDetailError
 from app.core.observability import track_product_event
+from app.integrations.supabase_storage import ResumeStorageClient
 from app.models.entities import (
     AgentSession,
     Application,
@@ -31,9 +32,29 @@ from app.models.entities import (
     Resume,
     StudentProfile,
 )
+from app.services.receipts import (
+    SubmissionReceiptService,
+    extract_sandbox_receipt_code,
+)
 from app.services.resume_pdf import render_resume_pdf
 
 logger = logging.getLogger("opportunity_os.automation.playwright")
+
+
+async def _persist_screenshot_copy(user_id: UUID, shot_path: Path) -> None:
+    """Persist Playwright PNG artifact to durable Supabase Storage when available."""
+    if not shot_path.is_file():
+        return
+    try:
+        storage = ResumeStorageClient()
+        if storage._has_remote_storage():
+            await storage.upload_bytes(
+                storage_path=f"screenshots/{user_id}/{shot_path.name}",
+                raw_bytes=shot_path.read_bytes(),
+                content_type="image/png",
+            )
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Screenshot remote mirror skipped (%s).", type(exc).__name__)
 
 
 async def _emit_agent_event(
@@ -336,6 +357,7 @@ async def prepare_application_automation(
             gate_detected = await _detect_manual_gate(page)
             if gate_detected:
                 await page.screenshot(path=str(pre_shot_path), full_page=True)
+                await _persist_screenshot_copy(user_id, pre_shot_path)
                 await _add_log(
                     session,
                     logs,
@@ -425,6 +447,7 @@ async def prepare_application_automation(
                 )
 
             await page.screenshot(path=str(pre_shot_path), full_page=True)
+            await _persist_screenshot_copy(user_id, pre_shot_path)
             await _add_log(
                 session,
                 logs,
@@ -598,6 +621,49 @@ async def execute_approved_submission(
 
     from playwright.async_api import async_playwright
 
+    app_row = (
+        await session.execute(
+            select(Application).where(
+                Application.id == application_id,
+                Application.user_id == user_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if app_row is None:
+        temp_resume_pdf.unlink(missing_ok=True)
+        raise ProblemDetailError(
+            status_code=404,
+            problem_type="urn:problem:not_found",
+            title="Application Not Found",
+            detail="Linked application record does not exist.",
+        )
+
+    receipt_svc = SubmissionReceiptService(session)
+    existing_verified = await receipt_svc.get_active_receipt_for_application(application_id)
+    if existing_verified is not None and app_row.status == "submitted":
+        temp_resume_pdf.unlink(missing_ok=True)
+        return AutomationPrepareResult(
+            application_id=application_id,
+            session_id=approval.session_id,
+            status="submitted",
+            approval_request_id=approval.id,
+            screenshot_path=str(post_shot_path) if post_shot_path.is_file() else None,
+            filled_fields=filled_fields,
+            logs=logs,
+            message=f"Application already verified idempotently with receipt {existing_verified.receipt_code}.",
+        )
+
+    await session.execute(
+        update(Application)
+        .where(Application.id == application_id, Application.user_id == user_id)
+        .values(status="submission_initiated", last_error=None)
+    )
+    await session.flush()
+
+    extracted_receipt_code: str | None = None
+    gate_on_submit: str | None = None
+    failure_detail: str | None = None
+
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(
             headless=settings.PLAYWRIGHT_HEADLESS,
@@ -608,57 +674,169 @@ async def execute_approved_submission(
         page.set_default_timeout(settings.PLAYWRIGHT_TIMEOUT_MS)
         try:
             await page.goto(exec_url, wait_until="domcontentloaded")
-            with contextlib.suppress(Exception):
-                await page.locator("form, [data-testid='sandbox-receipt']").first.wait_for(
-                    state="visible", timeout=12000
-                )
-            for sel, val in filled_fields.items():
-                if "file" in sel or not val:
-                    continue
-                loc = page.locator(sel).first
-                if await loc.count() > 0 and await loc.is_visible():
-                    await loc.fill(val)
-            for selector_keys, value in candidate_values.items():
-                if not value:
-                    continue
-                for sel in selector_keys:
-                    loc = page.locator(sel).first
-                    if await loc.count() > 0 and await loc.is_visible():
-                        if not (await loc.input_value()).strip():
-                            await loc.fill(value)
-                        break
-            file_input = page.locator("input[type='file'][name='resume'], input[type='file']").first
-            if await file_input.count() > 0:
-                await file_input.set_input_files(str(temp_resume_pdf))
-            submit_btn = page.locator("button[type='submit'], input[type='submit']").first
-            if await submit_btn.count() > 0:
-                await submit_btn.click()
-                with contextlib.suppress(Exception):
-                    await page.locator("[data-testid='sandbox-receipt']").wait_for(
-                        state="visible", timeout=12000
-                    )
-                await page.wait_for_timeout(400)
+            await page.locator("form, [data-testid='sandbox-receipt']").first.wait_for(
+                state="visible", timeout=12000
+            )
+            gate_on_submit = await _detect_manual_gate(page)
+            if gate_on_submit:
+                failure_detail = f"Portal requested manual verification ({gate_on_submit})."
+            else:
+                # Only fill & click submit when not already displaying a confirmed receipt
+                already_receipt = page.locator("[data-testid='sandbox-receipt']").first
+                if await already_receipt.count() == 0:
+                    for sel, val in filled_fields.items():
+                        if "file" in sel or not val:
+                            continue
+                        loc = page.locator(sel).first
+                        if await loc.count() > 0 and await loc.is_visible():
+                            await loc.fill(val)
+                    for selector_keys, value in candidate_values.items():
+                        if not value:
+                            continue
+                        for sel in selector_keys:
+                            loc = page.locator(sel).first
+                            if await loc.count() > 0 and await loc.is_visible():
+                                if not (await loc.input_value()).strip():
+                                    await loc.fill(value)
+                                break
+                    file_input = page.locator(
+                        "input[type='file'][name='resume'], input[type='file']"
+                    ).first
+                    if await file_input.count() > 0:
+                        await file_input.set_input_files(str(temp_resume_pdf))
+                    submit_btn = page.locator(
+                        "button[type='submit'], input[type='submit']"
+                    ).first
+                    if await submit_btn.count() == 0:
+                        failure_detail = "Sandbox portal submit control was not found."
+                    else:
+                        await submit_btn.click()
+                        receipt_loc = page.locator("[data-testid='sandbox-receipt']").first
+                        await receipt_loc.wait_for(state="visible", timeout=12000)
+                        await page.wait_for_timeout(300)
+                        receipt_dom_text = await receipt_loc.inner_text()
+                        extracted_receipt_code = extract_sandbox_receipt_code(receipt_dom_text)
+                        if not extracted_receipt_code:
+                            failure_detail = (
+                                "Sandbox portal rendered confirmation container without a valid "
+                                "verifiable NX-SBX-* receipt code."
+                            )
+                else:
+                    receipt_dom_text = await already_receipt.inner_text()
+                    extracted_receipt_code = extract_sandbox_receipt_code(receipt_dom_text)
+                    if not extracted_receipt_code:
+                        failure_detail = (
+                            "Confirmation container missing verifiable NX-SBX-* receipt code."
+                        )
+
             await page.screenshot(path=str(post_shot_path), full_page=True)
+            await _persist_screenshot_copy(user_id, post_shot_path)
             await _add_log(
                 session,
                 logs,
                 session_id=approval.session_id,
                 approval_request_id=approval.id,
-                step_description="Executed user-approved application submission",
-                action_type="submit",
-                target_selector="button[type='submit']",
+                step_description=(
+                    f"Verified sandbox submission receipt {extracted_receipt_code}"
+                    if extracted_receipt_code and not failure_detail
+                    else f"Submission failed receipt validation: {failure_detail or 'unknown error'}"
+                ),
+                action_type="submit" if extracted_receipt_code and not failure_detail else "submit_failed",
+                target_selector="[data-testid='sandbox-receipt']",
                 screenshot_url=str(post_shot_path),
-                is_success=True,
+                is_success=bool(extracted_receipt_code and not failure_detail),
+                error_message=failure_detail,
+            )
+        except Exception as exc:  # noqa: BLE001
+            failure_detail = failure_detail or (
+                f"Submission receipt was not produced or portal execution failed ({type(exc).__name__})."
+            )
+            with contextlib.suppress(Exception):
+                await page.screenshot(path=str(post_shot_path), full_page=True)
+                await _persist_screenshot_copy(user_id, post_shot_path)
+            await _add_log(
+                session,
+                logs,
+                session_id=approval.session_id,
+                approval_request_id=approval.id,
+                step_description="Sandbox submission did not produce a verified receipt",
+                action_type="submit_failed",
+                target_selector="[data-testid='sandbox-receipt']",
+                screenshot_url=str(post_shot_path) if post_shot_path.is_file() else None,
+                is_success=False,
+                error_message=failure_detail,
             )
         finally:
             temp_resume_pdf.unlink(missing_ok=True)
             await context.close()
             await browser.close()
 
-    await session.execute(
-        update(Application)
-        .where(Application.id == application_id, Application.user_id == user_id)
-        .values(status="submitted", applied_at=datetime.now(UTC))
+    if gate_on_submit:
+        await receipt_svc.mark_submission_failed(
+            application_id=application_id,
+            user_id=user_id,
+            reason=failure_detail or "CAPTCHA/MFA requires manual user action.",
+            target_status="requires_manual_completion",
+        )
+        await session.execute(
+            update(AgentSession).where(AgentSession.id == approval.session_id).values(is_active=False)
+        )
+        await session.commit()
+        return AutomationPrepareResult(
+            application_id=application_id,
+            session_id=approval.session_id,
+            status="requires_manual_completion",
+            approval_request_id=approval.id,
+            screenshot_path=str(post_shot_path) if post_shot_path.is_file() else None,
+            filled_fields=filled_fields,
+            logs=logs,
+            message=failure_detail or "Manual portal completion required.",
+        )
+
+    if failure_detail or not extracted_receipt_code:
+        err_msg = failure_detail or "Missing valid sandbox submission receipt."
+        await receipt_svc.mark_submission_failed(
+            application_id=application_id,
+            user_id=user_id,
+            reason=err_msg,
+            target_status="failed",
+        )
+        await _emit_agent_event(
+            session,
+            session_id=approval.session_id,
+            node_name="playwright_runner",
+            event_type="submission_failed",
+            payload={
+                "applicationId": str(application_id),
+                "approvalId": str(approval.id),
+                "error": err_msg,
+            },
+        )
+        await session.execute(
+            update(AgentSession).where(AgentSession.id == approval.session_id).values(is_active=False)
+        )
+        await session.commit()
+        raise ProblemDetailError(
+            status_code=502,
+            problem_type="urn:problem:receipt_validation_failed",
+            title="Submission Failed — No Valid Receipt",
+            detail=err_msg,
+        )
+
+    await session.refresh(app_row)
+    verified_receipt = await receipt_svc.record_verified_receipt(
+        application=app_row,
+        opportunity=opp,
+        receipt_code=extracted_receipt_code,
+        environment="simulation",
+        portal_identifier=safe_url,
+        submission_method="playwright_assisted",
+        evidence_reference=f"screenshots/{user_id}/{post_shot_path.name}",
+        metadata={
+            "approvalId": str(approval.id),
+            "sessionId": str(approval.session_id),
+            "verifiedFromDom": True,
+        },
     )
     await session.execute(
         update(AgentSession).where(AgentSession.id == approval.session_id).values(is_active=False)
@@ -668,13 +846,21 @@ async def execute_approved_submission(
         session_id=approval.session_id,
         node_name="playwright_runner",
         event_type="application_submitted",
-        payload={"applicationId": str(application_id), "approvalId": str(approval.id)},
+        payload={
+            "applicationId": str(application_id),
+            "approvalId": str(approval.id),
+            "receiptId": str(verified_receipt.id),
+            "receiptCode": verified_receipt.receipt_code,
+        },
     )
     session.add(
         Notification(
             user_id=user_id,
-            title="Application Submitted",
-            message="Your approved application submission completed and was archived.",
+            title="Application Receipt Verified",
+            message=(
+                f"Your approved sandbox submission was verified with receipt "
+                f"{verified_receipt.receipt_code}."
+            ),
             type="application_status",
         )
     )
@@ -691,6 +877,8 @@ async def execute_approved_submission(
             "applicationId": str(application_id),
             "approvalRequestId": str(approval.id),
             "opportunityId": str(approval.opportunity_id),
+            "receiptId": str(verified_receipt.id),
+            "receiptCode": verified_receipt.receipt_code,
             "status": "submitted",
         },
     )
@@ -704,7 +892,7 @@ async def execute_approved_submission(
         screenshot_path=str(post_shot_path),
         filled_fields=filled_fields,
         logs=logs,
-        message="Approved application submitted cleanly.",
+        message=f"Approved application submitted and verified with receipt {verified_receipt.receipt_code}.",
     )
 
 
@@ -856,6 +1044,11 @@ async def load_owned_screenshot_bytes(
         ) from exc
 
     if not candidate.is_file():
+        remote_bytes = await ResumeStorageClient().download_bytes(
+            storage_path=f"screenshots/{user_id}/{candidate.name}"
+        )
+        if remote_bytes is not None:
+            return remote_bytes, candidate.name
         raise ProblemDetailError(
             status_code=404,
             problem_type="urn:problem:not_found",

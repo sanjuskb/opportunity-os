@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ProblemDetailError
 from app.core.observability import track_product_event
-from app.models.entities import Application, ApprovalRequest, Opportunity
+from app.models.entities import Application, ApprovalRequest, Opportunity, SubmissionReceipt
 from app.repositories.applications import ApplicationRepository
 from app.repositories.opportunities import OpportunityRepository
 from app.repositories.profiles import ProfileRepository
@@ -18,10 +18,13 @@ from app.schemas.common import (
     ApplicationCreateRequest,
     ApplicationResponse,
     ApplicationStatusUpdateRequest,
+    ManualReceiptVerifyRequest,
+    SubmissionReceiptResponse,
 )
+from app.services.receipts import SubmissionReceiptService, verify_receipt_record
 
 # Client-allowed pre-approval state transitions.
-# 'approved' can only be set by ApprovalService; 'submitted'/'accepted'/'rejected' only by backend workers.
+# 'approved' can only be set by ApprovalService; 'submission_initiated'/'submitted'/'receipt_verified'/'accepted'/'rejected' only by verified backend workflows.
 _CLIENT_ALLOWED_TRANSITIONS: dict[str, set[str]] = {
     "discovered": {"saved", "evaluating", "drafting"},
     "saved": {"evaluating", "drafting"},
@@ -29,9 +32,18 @@ _CLIENT_ALLOWED_TRANSITIONS: dict[str, set[str]] = {
     "eligible": {"drafting", "ready_for_review"},
     "drafting": {"ready_for_review", "saved"},
     "ready_for_review": {"drafting"},
+    "failed": {"drafting", "ready_for_review"},
+    "requires_manual_completion": {"drafting", "ready_for_review"},
 }
 
-_PRIVILEGED_TARGET_STATES = {"approved", "submitted", "rejected", "accepted"}
+_PRIVILEGED_TARGET_STATES = {
+    "approved",
+    "submission_initiated",
+    "submitted",
+    "receipt_verified",
+    "rejected",
+    "accepted",
+}
 
 
 class ApplicationService:
@@ -201,6 +213,66 @@ class ApplicationService:
             )
         await self._session.commit()
 
+    async def get_application_receipt(
+        self, application_id: UUID, user_id: UUID
+    ) -> SubmissionReceiptResponse:
+        receipt = await SubmissionReceiptService(self._session).get_verified_receipt_for_user(
+            application_id=application_id,
+            user_id=user_id,
+        )
+        return self._receipt_to_response(receipt)
+
+    async def verify_manual_receipt(
+        self,
+        application_id: UUID,
+        user_id: UUID,
+        payload: ManualReceiptVerifyRequest,
+    ) -> ApplicationResponse:
+        """Record a validated receipt for a real-world manual Environment A application."""
+        app_row = await self._repo.get_for_user(application_id, user_id)
+        if app_row is None:
+            raise ProblemDetailError(
+                status_code=404,
+                problem_type="urn:problem:not_found",
+                title="Application Not Found",
+                detail="Requested application does not exist.",
+            )
+        opp = await self._opp_repo.get_by_id(app_row.opportunity_id)
+        if opp is None:
+            raise ProblemDetailError(
+                status_code=404,
+                problem_type="urn:problem:not_found",
+                title="Opportunity Not Found",
+                detail="Linked opportunity does not exist.",
+            )
+        is_sim = bool(getattr(opp, "is_simulated", False)) or (
+            getattr(opp, "opportunity_environment", "real") == "simulation"
+        )
+        if is_sim:
+            raise ProblemDetailError(
+                status_code=403,
+                problem_type="urn:problem:sandbox_verification_required",
+                title="Sandbox Portal Receipt Required",
+                detail="Environment B sandbox opportunities must be submitted through the sandbox portal or approved automation.",
+            )
+
+        receipt_svc = SubmissionReceiptService(self._session)
+        await receipt_svc.record_verified_receipt(
+            application=app_row,
+            opportunity=opp,
+            receipt_code=payload.confirmation_code,
+            environment="real_manual",
+            portal_identifier=(payload.portal_url or opp.source_url or "").strip(),
+            submission_method="manual",
+            evidence_reference=payload.evidence_reference,
+            metadata={"manualConfirmation": True},
+        )
+        await self._session.commit()
+        refreshed = await self._repo.get_for_user(application_id, user_id)
+        assert refreshed is not None
+        hydrated = await self._hydrate_responses([refreshed], user_id=user_id)
+        return hydrated[0]
+
     async def _hydrate_responses(
         self, rows: list[Application], *, user_id: UUID
     ) -> list[ApplicationResponse]:
@@ -209,8 +281,10 @@ class ApplicationService:
         opp_map: dict[UUID, Opportunity] = {}
         latest_approval_map: dict[UUID, ApprovalRequest] = {}
         approved_approval_map: dict[UUID, ApprovalRequest] = {}
+        receipt_map: dict[UUID, SubmissionReceipt] = {}
         if hasattr(self._session, "execute"):
             opp_ids = list({r.opportunity_id for r in rows})
+            app_ids = [r.id for r in rows]
             try:
                 opp_res = await self._session.execute(
                     select(Opportunity).where(Opportunity.id.in_(opp_ids))
@@ -228,10 +302,21 @@ class ApplicationService:
                     latest_approval_map.setdefault(apr.opportunity_id, apr)
                     if apr.status == "approved":
                         approved_approval_map.setdefault(apr.opportunity_id, apr)
+                rec_res = await self._session.execute(
+                    select(SubmissionReceipt)
+                    .where(
+                        SubmissionReceipt.application_id.in_(app_ids),
+                        SubmissionReceipt.submission_status.in_(("submitted", "receipt_verified")),
+                    )
+                    .order_by(SubmissionReceipt.created_at.desc())
+                )
+                for rec in rec_res.scalars().all():
+                    receipt_map.setdefault(rec.application_id, rec)
             except Exception:
                 opp_map = {}
                 latest_approval_map = {}
                 approved_approval_map = {}
+                receipt_map = {}
         return [
             self._to_response(
                 r,
@@ -242,17 +327,40 @@ class ApplicationService:
                     if r.status == "approved"
                     else latest_approval_map.get(r.opportunity_id)
                 ),
+                receipt=receipt_map.get(r.id),
             )
             for r in rows
         ]
 
     @staticmethod
+    def _receipt_to_response(receipt: SubmissionReceipt) -> SubmissionReceiptResponse:
+        env: str = "simulation" if receipt.environment == "simulation" else "real_manual"
+        return SubmissionReceiptResponse(
+            id=receipt.id,
+            receipt_code=receipt.receipt_code,
+            application_id=receipt.application_id,
+            user_id=receipt.user_id,
+            opportunity_id=receipt.opportunity_id,
+            environment="simulation" if env == "simulation" else "real_manual",
+            portal_identifier=receipt.portal_identifier,
+            submission_status=receipt.submission_status,
+            evidence_reference=receipt.evidence_reference,
+            integrity_hash=receipt.integrity_hash,
+            issued_at=receipt.issued_at,
+            verified_at=receipt.verified_at,
+            metadata=dict(receipt.metadata_json or {}),
+        )
+
+    @classmethod
     def _to_response(
+        cls,
         record: Application,
         *,
         opp: Opportunity | None = None,
         approval: ApprovalRequest | None = None,
+        receipt: SubmissionReceipt | None = None,
     ) -> ApplicationResponse:
+        verified_receipt = receipt if verify_receipt_record(receipt, record) else None
         return ApplicationResponse(
             id=record.id,
             user_id=record.user_id,
@@ -261,6 +369,10 @@ class ApplicationService:
             applied_at=record.applied_at,
             submission_method=record.submission_method or "manual",
             confirmation_code=record.confirmation_code,
+            receipt_id=getattr(record, "receipt_id", None),
+            receipt_verified_at=getattr(record, "receipt_verified_at", None),
+            last_error=getattr(record, "last_error", None),
+            receipt=cls._receipt_to_response(verified_receipt) if verified_receipt is not None else None,
             created_at=record.created_at,
             opportunity_title=opp.title if opp is not None else None,
             organization_name=opp.organization if opp is not None else None,

@@ -96,6 +96,34 @@ class ResumeStorageClient:
         local_file.write_bytes(raw_bytes)
         return "local_sandbox"
 
+    async def download_bytes(self, *, storage_path: str) -> bytes | None:
+        """Retrieve stored artifact bytes from local sandbox cache or private Supabase Storage."""
+        try:
+            local_file = self._local_object_path(storage_path)
+            if local_file.is_file():
+                return local_file.read_bytes()
+        except ValueError:
+            return None
+
+        if not self._has_remote_storage():
+            return None
+
+        endpoint = f"{self._settings.SUPABASE_URL.rstrip('/')}/storage/v1/object/{self.bucket}/{storage_path}"
+        headers = {
+            "Authorization": f"Bearer {self._settings.SUPABASE_SERVICE_ROLE_KEY}",
+            "apikey": self._settings.SUPABASE_SERVICE_ROLE_KEY,
+        }
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                resp = await client.get(endpoint, headers=headers)
+                if resp.status_code == 200 and resp.content:
+                    return resp.content
+        except httpx.HTTPError as exc:
+            logger.warning(
+                "Supabase Storage fetch failed for %s (%s).", storage_path, type(exc).__name__
+            )
+        return None
+
     async def create_signed_url(
         self,
         *,

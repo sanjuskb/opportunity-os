@@ -34,6 +34,7 @@ from app.schemas.common import (
     SimulationCompanyResponse,
 )
 from app.services.opportunities import OpportunityService
+from app.services.receipts import SubmissionReceiptService
 
 sandbox_router = APIRouter(prefix="/sandbox", tags=["Environment B Sandbox"])
 
@@ -240,67 +241,80 @@ async def submit_sandbox_application(
         .values(
             user_id=actor_user_id,
             opportunity_id=opp.id,
-            status="submitted",
-            applied_at=now,
+            status="submission_initiated",
             submission_method="sandbox_portal",
             resume_id=payload.resume_id,
             applicant_notes=payload.summary,
             questionnaire_answers=questionnaire,
-            confirmation_code=confirmation_code,
         )
         .on_conflict_do_update(
             index_elements=["user_id", "opportunity_id"],
             set_={
-                "status": "submitted",
-                "applied_at": now,
                 "submission_method": "sandbox_portal",
                 "resume_id": payload.resume_id,
                 "applicant_notes": payload.summary,
                 "questionnaire_answers": questionnaire,
-                "confirmation_code": confirmation_code,
             },
         )
         .returning(Application)
     )
     app_row = (await session.execute(stmt)).scalar_one()
 
-    session.add(
-        Notification(
-            user_id=actor_user_id,
-            title=f"[SANDBOX] Receipt Confirmed: {opp.title}",
-            message=(
-                f"Simulated submission to {company_name} succeeded ({confirmation_code}). "
-                "No real employer was contacted."
-            ),
-            type="sandbox_confirmation",
-            is_read=False,
-        )
+    receipt_svc = SubmissionReceiptService(session)
+    existing_receipt = await receipt_svc.get_active_receipt_for_application(app_row.id)
+    verified_receipt = await receipt_svc.record_verified_receipt(
+        application=app_row,
+        opportunity=opp,
+        receipt_code=(
+            existing_receipt.receipt_code if existing_receipt is not None else confirmation_code
+        ),
+        environment="simulation",
+        portal_identifier=str(opp.source_url or f"/sandbox/apply/{opp.id}"),
+        submission_method="sandbox_portal",
+        evidence_reference=f"sandbox_portal:{opp.id}",
+        metadata={"companyName": company_name, "resumeFilename": payload.resume_filename},
     )
-    session.add(
-        AnalyticsEvent(
-            user_id=actor_user_id,
-            event_name="sandbox_application_submitted",
-            event_metadata={
-                "opportunityId": str(opp.id),
-                "confirmationCode": confirmation_code,
-                "environment": "simulation",
-                "resumeFilename": payload.resume_filename,
-            },
+    final_code = verified_receipt.receipt_code
+
+    if existing_receipt is None:
+        session.add(
+            Notification(
+                user_id=actor_user_id,
+                title=f"[SANDBOX] Receipt Confirmed: {opp.title}",
+                message=(
+                    f"Simulated submission to {company_name} succeeded ({final_code}). "
+                    "No real employer was contacted."
+                ),
+                type="sandbox_confirmation",
+                is_read=False,
+            )
         )
-    )
+        session.add(
+            AnalyticsEvent(
+                user_id=actor_user_id,
+                event_name="sandbox_application_submitted",
+                event_metadata={
+                    "opportunityId": str(opp.id),
+                    "receiptId": str(verified_receipt.id),
+                    "confirmationCode": final_code,
+                    "environment": "simulation",
+                    "resumeFilename": payload.resume_filename,
+                },
+            )
+        )
     await session.commit()
     track_product_event(
         actor_user_id,
         "sandbox_application_submitted",
-        {"opportunityId": str(opp.id), "confirmationCode": confirmation_code},
+        {"opportunityId": str(opp.id), "confirmationCode": final_code},
     )
     return SandboxSubmissionResponse(
         application_id=app_row.id,
         opportunity_id=opp.id,
         simulation_company_name=company_name,
-        confirmation_code=confirmation_code,
+        confirmation_code=final_code,
         status="submitted",
-        submitted_at=now,
+        submitted_at=verified_receipt.issued_at or now,
         resume_filename=payload.resume_filename,
         questionnaire_summary=questionnaire,
     )

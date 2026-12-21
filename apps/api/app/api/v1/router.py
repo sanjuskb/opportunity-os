@@ -52,6 +52,7 @@ from app.schemas.common import (
     EligibilityCheckResponse,
     EligibilityEvaluateRequest,
     HealthResponse,
+    ManualReceiptVerifyRequest,
     MonitorCreateRequest,
     MonitorResponse,
     MonitorUpdateRequest,
@@ -85,6 +86,7 @@ from app.schemas.common import (
     SaveOpportunityResponse,
     StudentProfileResponse,
     StudentProfileUpsertRequest,
+    SubmissionReceiptResponse,
 )
 from app.services import (
     ApplicationService,
@@ -567,6 +569,39 @@ async def delete_application(
 ) -> None:
     """Delete a draft/saved application owned by the authenticated user."""
     await ApplicationService(session).delete_draft(application_id, current_user.user_id)
+
+
+@v1_router.get(
+    "/applications/{application_id}/receipt",
+    response_model=SubmissionReceiptResponse,
+    tags=["Applications"],
+)
+async def get_application_receipt(
+    application_id: UUID,
+    current_user: _AuthenticatedUser,
+    session: _DbSession,
+) -> SubmissionReceiptResponse:
+    """Return the server-verified submission receipt for an owned application."""
+    return await ApplicationService(session).get_application_receipt(
+        application_id, current_user.user_id
+    )
+
+
+@v1_router.post(
+    "/applications/{application_id}/verify-receipt",
+    response_model=ApplicationResponse,
+    tags=["Applications"],
+)
+async def verify_manual_application_receipt(
+    application_id: UUID,
+    payload: ManualReceiptVerifyRequest,
+    current_user: _AuthenticatedUser,
+    session: _DbSession,
+) -> ApplicationResponse:
+    """Verify and record a confirmation receipt for a manually completed Environment A submission."""
+    return await ApplicationService(session).verify_manual_receipt(
+        application_id, current_user.user_id, payload
+    )
 
 
 @v1_router.get(

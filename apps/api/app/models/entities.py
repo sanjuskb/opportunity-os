@@ -405,6 +405,55 @@ class Application(Base):
         JSONB, nullable=True, server_default="{}"
     )
     confirmation_code: Mapped[str | None] = mapped_column(Text, nullable=True)
+    receipt_id: Mapped[uuid.UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.submission_receipts.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    receipt_verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class SubmissionReceipt(Base):
+    __tablename__ = "submission_receipts"
+    __table_args__ = {"schema": "public"}
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, server_default=func.uuid_generate_v4()
+    )
+    receipt_code: Mapped[str] = mapped_column(String(80), nullable=False, unique=True)
+    application_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.applications.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.profiles.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    opportunity_id: Mapped[uuid.UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("public.opportunities.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    environment: Mapped[str] = mapped_column(String(20), nullable=False)
+    portal_identifier: Mapped[str] = mapped_column(Text, nullable=False)
+    submission_status: Mapped[str] = mapped_column(String(40), nullable=False)
+    evidence_reference: Mapped[str | None] = mapped_column(Text, nullable=True)
+    integrity_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    issued_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(
+        "metadata", JSONB, nullable=False, server_default="{}"
+    )
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

@@ -17,8 +17,25 @@ import {
   useOpportunities,
   usePendingApprovals,
   usePrepareAutomation,
+  useVerifyManualApplicationReceipt,
 } from '@/lib/queries/useOpportunityOs';
 import { BrowserScreenshotPreview } from '../../components/agent-control/BrowserScreenshotPreview';
+
+function maskPacketFieldValue(key: string, val: unknown): string {
+  const raw = String(val ?? '').trim();
+  if (!raw) return '';
+  const lowKey = key.toLowerCase();
+  if (lowKey.includes('email') && raw.includes('@')) {
+    const [local, domain] = raw.split('@', 2);
+    const prefix = local.slice(0, 2);
+    return `${prefix}***@${domain}`;
+  }
+  if (lowKey.includes('phone') || lowKey.includes('mobile')) {
+    const digits = raw.replace(/\D/g, '');
+    return `••••••${digits.slice(-4) || '0000'}`;
+  }
+  return raw;
+}
 
 export default function ApplicationsPage() {
   const { user } = useAuth();
@@ -30,8 +47,11 @@ export default function ApplicationsPage() {
   const prepareMutation = usePrepareAutomation();
   const decideMutation = useDecideApproval();
   const executeMutation = useExecuteApprovedApplication();
+  const verifyManualMutation = useVerifyManualApplicationReceipt();
 
   const [activeTab, setActiveTab] = useState('all');
+  const [manualReceiptAppId, setManualReceiptAppId] = useState<string | null>(null);
+  const [manualReceiptCode, setManualReceiptCode] = useState('');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -100,6 +120,27 @@ export default function ApplicationsPage() {
       setStatusMessage(res.message);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Approved execution failed.');
+    }
+  };
+
+  const handleSubmitManualReceipt = async (applicationId: string, sourceUrl?: string | null) => {
+    setErrorMsg(null);
+    setStatusMessage(null);
+    try {
+      const updated = await verifyManualMutation.mutateAsync({
+        applicationId,
+        payload: {
+          confirmationCode: manualReceiptCode.trim(),
+          portalUrl: sourceUrl ?? null,
+        },
+      });
+      setManualReceiptAppId(null);
+      setManualReceiptCode('');
+      setStatusMessage(
+        `Verified manual external receipt ${updated.confirmationCode} cleanly in ledger.`
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Manual receipt verification failed.');
     }
   };
 
@@ -191,7 +232,7 @@ export default function ApplicationsPage() {
                           {filledFields.slice(0, 8).map(([k, v]) => (
                             <div key={k} className="truncate">
                               <span className="text-slate-500">{k}:</span>{' '}
-                              <span className="text-slate-200">{String(v ?? '')}</span>
+                              <span className="text-slate-200">{maskPacketFieldValue(k, v)}</span>
                             </div>
                           ))}
                         </div>
@@ -235,51 +276,114 @@ export default function ApplicationsPage() {
                         <span className="font-bold text-white text-base">{oppTitle}</span>
                         <Badge
                           variant={
-                            app.status === 'submitted'
+                            app.status === 'submitted' || app.status === 'receipt_verified'
                               ? 'emerald'
-                              : app.status === 'ready_for_review'
+                              : app.status === 'failed' || app.status === 'rejected'
+                              ? 'danger'
+                              : app.status === 'ready_for_review' ||
+                                app.status === 'requires_manual_completion'
                               ? 'amber'
                               : 'slate'
                           }
                         >
                           {app.status.replace(/_/g, ' ')}
                         </Badge>
-                        {app.confirmationCode && (
-                          <Badge variant="emerald">Receipt: {app.confirmationCode}</Badge>
-                        )}
+                        {app.receipt ? (
+                          <Badge variant="emerald">
+                            Verified Receipt: {app.receipt.receiptCode}
+                          </Badge>
+                        ) : app.confirmationCode ? (
+                          <Badge variant="slate">Unverified Ref: {app.confirmationCode}</Badge>
+                        ) : null}
                       </div>
-                      <div className="text-xs text-slate-400 flex items-center gap-3">
+                      <div className="text-xs text-slate-400 flex items-center gap-3 flex-wrap">
                         <span className="font-medium text-slate-200">{oppOrg}</span>
                         <span>•</span>
                         <span>Method: {app.submissionMethod}</span>
                         <span>•</span>
                         <span>Created {app.createdAt ? new Date(app.createdAt).toLocaleDateString() : 'Recent'}</span>
+                        {app.receipt?.integrityHash && (
+                          <>
+                            <span>•</span>
+                            <span className="font-mono text-[10px] text-emerald-300">
+                              Hash: {app.receipt.integrityHash.slice(0, 12)}…
+                            </span>
+                          </>
+                        )}
                       </div>
+                      {app.lastError && (
+                        <div className="text-[11px] text-rose-300 mt-1">
+                          Submission Error: {app.lastError}
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
                       {!isSimulation ? (
-                        oppSourceUrl ? (
-                          <a
-                            href={oppSourceUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center px-3 py-1.5 rounded-lg border border-cyan-500/40 bg-cyan-950/30 text-xs font-semibold text-cyan-300 hover:bg-cyan-950/60"
-                          >
-                            <span>Apply Externally (Manual)</span>
-                            <ArrowRight className="h-3.5 w-3.5 ml-1" />
-                          </a>
-                        ) : (
-                          <Link
-                            href={`/opportunities/${app.opportunityId}`}
-                            className="inline-flex items-center px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900/60 text-xs font-semibold text-slate-200 hover:bg-slate-800"
-                          >
-                            <span>View Opportunity Details</span>
-                            <ArrowRight className="h-3.5 w-3.5 ml-1" />
-                          </Link>
-                        )
+                        <div className="flex flex-wrap items-center gap-2">
+                          {oppSourceUrl ? (
+                            <a
+                              href={oppSourceUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center px-3 py-1.5 rounded-lg border border-cyan-500/40 bg-cyan-950/30 text-xs font-semibold text-cyan-300 hover:bg-cyan-950/60"
+                            >
+                              <span>Apply Externally (Manual)</span>
+                              <ArrowRight className="h-3.5 w-3.5 ml-1" />
+                            </a>
+                          ) : (
+                            <Link
+                              href={`/opportunities/${app.opportunityId}`}
+                              className="inline-flex items-center px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900/60 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+                            >
+                              <span>View Opportunity Details</span>
+                              <ArrowRight className="h-3.5 w-3.5 ml-1" />
+                            </Link>
+                          )}
+                          {!app.receipt && (
+                            manualReceiptAppId === app.id ? (
+                              <form
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  void handleSubmitManualReceipt(app.id, oppSourceUrl);
+                                }}
+                                className="flex items-center gap-1.5"
+                              >
+                                <input
+                                  type="text"
+                                  value={manualReceiptCode}
+                                  onChange={(e) => setManualReceiptCode(e.target.value)}
+                                  placeholder="Portal receipt ID (min 6 chars)"
+                                  aria-label="External confirmation receipt ID"
+                                  className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                                  required
+                                />
+                                <Button
+                                  type="submit"
+                                  variant="primary"
+                                  size="sm"
+                                  isLoading={verifyManualMutation.isPending}
+                                >
+                                  Verify
+                                </Button>
+                              </form>
+                            ) : (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={!user}
+                                onClick={() => {
+                                  setManualReceiptAppId(app.id);
+                                  setManualReceiptCode('');
+                                }}
+                              >
+                                Record Receipt
+                              </Button>
+                            )
+                          )}
+                        </div>
                       ) : (
-                        (app.status === 'drafting' || app.status === 'eligible') && (
+                        (app.status === 'drafting' || app.status === 'eligible' || app.status === 'failed') && (
                           <Button
                             variant="primary"
                             size="sm"
