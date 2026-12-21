@@ -45,7 +45,21 @@ def _start_sandbox_portal_server() -> tuple[HTTPServer, str]:
                     "</body></html>"
                 )
             elif self.path.startswith("/sandbox/submitted"):
-                html = "<html><body><h1>Application Confirmed</h1></body></html>"
+                html = (
+                    "<html><body>"
+                    "<h1>Application Confirmed</h1>"
+                    "<div data-testid='sandbox-receipt'>Confirmation Receipt: NX-SBX-TEST0001</div>"
+                    "</body></html>"
+                )
+            elif self.path.startswith("/sandbox/no-receipt"):
+                html = (
+                    "<html><body><h1>Broken Portal</h1>"
+                    "<form action='/sandbox/silent-fail' method='get'>"
+                    "<input name='full_name' /><button type='submit'>Submit</button>"
+                    "</form></body></html>"
+                )
+            elif self.path.startswith("/sandbox/silent-fail"):
+                html = "<html><body><p>Form closed without confirmation receipt.</p></body></html>"
             else:
                 html = (
                     "<html><body><h1>Intern Portal</h1>"
@@ -85,7 +99,7 @@ def test_agent_checkpoint_contract_and_envelope() -> None:
 @pytest.mark.asyncio
 async def test_playwright_sandbox_prepare_halt_captcha_and_approved_submit_live() -> None:
     db = DatabaseManager()
-    if not await check_db_health(db):
+    if not await db.health_check(timeout_seconds=15.0):
         await db.dispose()
         pytest.skip("Live PostgreSQL instance unavailable for WS7/WS9 automation integration test")
 
@@ -104,6 +118,8 @@ async def test_playwright_sandbox_prepare_halt_captcha_and_approved_submit_live(
     user_id = uuid4()
     opp_id = uuid4()
     app_id = uuid4()
+    no_receipt_opp_id = uuid4()
+    no_receipt_app_id = uuid4()
 
     try:
         async with db.session_factory() as session:
@@ -247,13 +263,73 @@ async def test_playwright_sandbox_prepare_halt_captcha_and_approved_submit_live(
             assert halted.status == "requires_manual_completion"
             assert halted.approval_request_id is None
 
+        # 4b. Portal missing [data-testid='sandbox-receipt'] MUST fail 502 and NEVER become submitted
+        async with db.session_factory() as session:
+            session.add(
+                Opportunity(
+                    id=no_receipt_opp_id,
+                    title="No Receipt Sandbox Internship",
+                    organization="Broken Portal Corp",
+                    location="Bengaluru",
+                    description="Sandbox portal omitting confirmation receipt.",
+                    type="internship",
+                    source_url=f"{base_url}/sandbox/no-receipt",
+                    source_provider="simulation_sandbox",
+                    opportunity_environment="simulation",
+                    is_simulated=True,
+                    source_type="simulation_sandbox",
+                    application_execution_mode="sandbox_autonomous",
+                    is_active=True,
+                )
+            )
+            await session.flush()
+            session.add(
+                Application(
+                    id=no_receipt_app_id,
+                    user_id=user_id,
+                    opportunity_id=no_receipt_opp_id,
+                    status="drafting",
+                )
+            )
+            await session.commit()
+
+            prep_bad = await prepare_application_automation(
+                session,
+                user_id=user_id,
+                application_id=no_receipt_app_id,
+                portal_url=f"{base_url}/sandbox/no-receipt",
+            )
+            assert prep_bad.status == "awaiting_approval"
+            assert prep_bad.approval_request_id is not None
+
+            bad_approval = await session.get(ApprovalRequest, prep_bad.approval_request_id)
+            assert bad_approval is not None
+            bad_approval.status = "approved"
+            await session.commit()
+
+            with pytest.raises(ProblemDetailError) as exc_no_receipt:
+                await execute_approved_submission(
+                    session,
+                    user_id=user_id,
+                    application_id=no_receipt_app_id,
+                    approval_id=prep_bad.approval_request_id,
+                )
+            assert exc_no_receipt.value.status_code == 502
+
+            session.expire_all()
+            bad_app = await session.get(Application, no_receipt_app_id)
+            assert bad_app is not None
+            assert bad_app.status == "failed"
+            assert bad_app.receipt_id is None
+            assert bad_app.last_error is not None
+
         # 5. ARQ domain analytics aggregator executes cleanly against live DB
         agg = await aggregate_analytics_metrics({"session_factory": db.session_factory})
         assert agg["status"] == "aggregated"
         assert agg["total_users"] >= 1
     finally:
         async with db.session_factory() as session:
-            for cleanup_id in (opp_id, real_opp_id):
+            for cleanup_id in (opp_id, real_opp_id, no_receipt_opp_id):
                 opp_obj = await session.get(Opportunity, cleanup_id)
                 if opp_obj is not None:
                     await session.delete(opp_obj)

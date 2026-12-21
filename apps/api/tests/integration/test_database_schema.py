@@ -291,14 +291,21 @@ async def test_null_email_signups_and_rls_security_matrix() -> None:
             assert deleted == "DELETE 0"
             await conn.execute("RESET ROLE")
 
-            # 6. Service-role backend access succeeds for status & approval transitions
+            # 6. Service-role backend access succeeds ONLY when valid receipt confirmation is provided
             await conn.execute("SET LOCAL ROLE service_role")
             await conn.execute(
                 "UPDATE public.approval_requests SET status = 'approved' WHERE id = $1",
                 approval_id,
             )
+            with pytest.raises(asyncpg.CheckViolationError):
+                async with conn.transaction():
+                    await conn.execute(
+                        "UPDATE public.applications SET status = 'submitted' WHERE user_id = $1 AND opportunity_id = $2",
+                        user_a,
+                        opp_id,
+                    )
             await conn.execute(
-                "UPDATE public.applications SET status = 'submitted' WHERE user_id = $1 AND opportunity_id = $2",
+                "UPDATE public.applications SET status = 'submitted', confirmation_code = 'NX-SBX-DBTEST1' WHERE user_id = $1 AND opportunity_id = $2",
                 user_a,
                 opp_id,
             )
